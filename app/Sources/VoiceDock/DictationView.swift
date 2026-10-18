@@ -106,6 +106,7 @@ struct DictationView: View {
               ?? store.insertionMode)
           LabeledContent("第二遍识别", value: store.twoPass ? "开启" : "关闭")
           LabeledContent("实时纠错", value: store.contextCorrectionStatus(engine.health))
+            .id(store.contextCorrectionStatus(engine.health))
           LabeledContent("上下文", value: store.readContext ? "开启" : "关闭")
         }
         Section("热词") { Text(store.hotwords).textSelection(.enabled) }
