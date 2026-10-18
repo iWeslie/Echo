@@ -1,8 +1,39 @@
 import AppKit
+import Darwin
 import XCTest
 @testable import VoiceDock
 
 final class HotkeyTests: XCTestCase {
+  @MainActor func testRealCEventCallbackRunsOnBackgroundThreadWithoutActorTrap() async {
+    let hotkey = HotkeyService()
+    let result = await Task.detached {
+      let callback: CGEventTapCallBack = voiceDockPhysicalEventCallback
+      let ref = Unmanaged.passUnretained(hotkey).toOpaque()
+      let physicalSource = CGEventSource(stateID: .privateState)!
+      let ownSource = CGEventSource(stateID: .privateState)!
+      ownSource.userData = VoiceDockInputEvent.tag
+      var states: [Bool] = []
+      for _ in 0..<20 {
+        let event = CGEvent(keyboardEventSource: physicalSource, virtualKey: 63, keyDown: true)!
+        event.type = .flagsChanged
+        event.flags = .maskSecondaryFn
+        _ = callback(OpaquePointer(bitPattern: 1)!, .flagsChanged, event, ref)
+        states.append(hotkey.fnAudioWindow.isHeld)
+        let own = CGEvent(keyboardEventSource: ownSource, virtualKey: 0, keyDown: true)!
+        _ = callback(OpaquePointer(bitPattern: 1)!, .keyDown, own, ref)
+        states.append(hotkey.fnAudioWindow.isHeld)
+        let release = CGEvent(keyboardEventSource: physicalSource, virtualKey: 63, keyDown: false)!
+        release.type = .flagsChanged
+        release.flags = []
+        _ = callback(OpaquePointer(bitPattern: 1)!, .flagsChanged, release, ref)
+        states.append(hotkey.fnAudioWindow.isHeld)
+      }
+      return (pthread_main_np() != 0, states, hotkey.fnAudioWindow.generation)
+    }.value
+    XCTAssertFalse(result.0)
+    XCTAssertEqual(result.1, Array(repeating: [true, true, false], count: 20).flatMap { $0 })
+    XCTAssertEqual(result.2, 20)
+  }
   @MainActor func testOwnDictationKeystrokesCannotCancelFnHold() async {
     let hotkey = HotkeyService()
     hotkey.holdMs = 0

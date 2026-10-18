@@ -835,6 +835,31 @@ enum VoiceDockInputEvent {
   }
 }
 
+nonisolated func voiceDockPhysicalEventCallback(
+  _ proxy: CGEventTapProxy, _ type: CGEventType, _ event: CGEvent,
+  _ ref: UnsafeMutableRawPointer?
+) -> Unmanaged<CGEvent>? {
+  guard let ref else { return Unmanaged.passUnretained(event) }
+  let service = Unmanaged<HotkeyService>.fromOpaque(ref).takeUnretainedValue()
+  let code = event.getIntegerValueField(.keyboardEventKeycode)
+  let flags = event.flags.rawValue
+  let sourceTag = event.getIntegerValueField(.eventSourceUserData)
+  if sourceTag != VoiceDockInputEvent.tag {
+    let timestamp = InputAudioClock.seconds(eventTimestamp: event.timestamp)
+    if type == .flagsChanged && code == 63 {
+      if CGEventFlags(rawValue: flags).contains(.maskSecondaryFn) {
+        service.fnAudioWindow.press(at: timestamp)
+      } else {
+        service.fnAudioWindow.release(at: timestamp)
+      }
+    } else if type == .keyDown {
+      service.fnAudioWindow.release(at: timestamp)
+    }
+  }
+  Task { @MainActor in service.handle(type: type, code: code, flags: flags, sourceTag: sourceTag) }
+  return Unmanaged.passUnretained(event)
+}
+
 @MainActor final class HotkeyService: ObservableObject {
   @Published private(set) var status = "尚未启动"
   @Published private(set) var lastTrigger: Date?
@@ -871,27 +896,7 @@ enum VoiceDockInputEvent {
     tap = CGEvent.tapCreate(
       tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
       eventsOfInterest: CGEventMask(mask),
-      callback: { _, type, event, ref in
-        guard let ref else { return Unmanaged.passUnretained(event) }
-        let service = Unmanaged<HotkeyService>.fromOpaque(ref).takeUnretainedValue()
-        let code = event.getIntegerValueField(.keyboardEventKeycode)
-        let flags = event.flags.rawValue
-        let sourceTag = event.getIntegerValueField(.eventSourceUserData)
-        if sourceTag != VoiceDockInputEvent.tag {
-          let timestamp = InputAudioClock.seconds(eventTimestamp: event.timestamp)
-          if type == .flagsChanged && code == 63 {
-            if CGEventFlags(rawValue: flags).contains(.maskSecondaryFn) {
-              service.fnAudioWindow.press(at: timestamp)
-            } else {
-              service.fnAudioWindow.release(at: timestamp)
-            }
-          } else if type == .keyDown {
-            service.fnAudioWindow.release(at: timestamp)
-          }
-        }
-        Task { @MainActor in service.handle(type: type, code: code, flags: flags, sourceTag: sourceTag) }
-        return Unmanaged.passUnretained(event)
-      }, userInfo: ref)
+      callback: voiceDockPhysicalEventCallback, userInfo: ref)
     if let tap {
       source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
       if let source { InputEventRunLoop.install(source) }

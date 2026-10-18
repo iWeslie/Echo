@@ -166,3 +166,15 @@ outputs/editor-placeholder-tests.log：26 项相关原生测试通过，新增�
 沿用原 WaveModel、Metal shader、CAMetalDisplayLink、EDR 辉光与按波形包络变化的 variableBlur，画布和无框面板为原始 640×168pt。适配仅涉及 Swift 6 主线程隔离、系统版本保护，以及将 levelProvider 接至已有 Fn 收音 RMS，沿用 -55/-12 dBFS 映射。没有引入独立 AudioLevelMonitor，不新增空闲收音或授权。默认透明、无文本、无阴影、不抢焦点，Fn 松开隐藏逻辑不变。模糊保留原实现的私有 Core Animation 类，不可用时保留纯光效；macOS 14 使用旧波形兼容路径。
 
 接入后相关原生 34 项通过（outputs/siriglass-integration-tests.log），新增 2 项通过（outputs/siriglass-metal-tests.log）：实际设备创建 GPU render/compute pipelines；600 帧模型重生后的有限数值、子波边界与 CPU/MSL uniform 布局检查。完整引擎 293 项对应未再次更改的识别源码。效果检查窗口不收音；被完全遮挡时正式实现会暂停帧，截图夹具仅取消自身遮挡暂停以便核对像素，不改正式应用的遮挡节能路径。
+
+
+## Fn 闪退的线程回调修复
+
+用户实测 de9278d 按 Fn 闪退，按失败记录。两份本机报告 VoiceDock-2026-10-18-230547.ips / 230644.ips 均为 EXC_BREAKPOINT / SIGTRAP，线程 VoiceDock physical input，栈顶 _swift_task_checkIsolatedSwift、specialized closure #1 in HotkeyService.start()。独立 run loop 本身运行正常，但 C 回调闭包定义在 @MainActor start 内，继承了主线程隔离；真正后台事件一进来就触发运行时检查。原来的 handle() 单元测试和 GPU 初始化测试没有经过这个 C 入口，不能证明这条路径正确。SiriGlass 波形与 shader 不在该崩溃栈。
+
+回调改为类外显式 nonisolated 的 voiceDockPhysicalEventCallback，线程安全收音窗口仍在后台更新，仅提取后的键码/标记通过 MainActor Task 交给界面状态。新增后台直接调用生产 CGEventTapCallBack 的测试，20 次 Fn 按下/自身输入忽略/松开，核对每次收音门与 generation；只构造内存 CGEvent，不发送系统按键。首个测试夹具误用通用 CGEvent，键码不能写入，已改为真正 keyboardEventSource 创建并设 flagsChanged；保留夹具失败日志。最终完整测试和安装状态继续以新的验收记录为准，旧版 DMG 不代表修复版。
+
+
+后台入口专项 outputs/physical-callback-focused-tests.log：7 项通过，含生产 C 函数指针从 detached worker 连续 20 轮调用；每轮按下与自身输入后门开启、松开后门关闭，总 generation=20，确认在非主线程执行。夹具使用独立 .privateState 事件源区分物理和自身输入：CGEvent 的 eventSourceUserData 置零不会清除已有源标记，故不能复用已标记的同一事件冒充物理松开。没有放宽预期断言或发布任何系统事件。完整回归和修复安装版物理 Fn 仍待继续读回。
+
+完整原生回归 outputs/physical-callback-full-tests.log：46 项全部通过、无跳过，含后台真实 C 入口、SiriGlass GPU pipeline/模型、音频采集边界、编辑器保护与本机实际播放。引擎源码未变，完整 293 项通过结果仍适用。修复版真实 Fn 操作仍单独等待安装后验收，不用自动测试代替。
