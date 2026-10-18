@@ -13,8 +13,13 @@ ROOT = Path(
     )
 )
 ROOT.mkdir(parents=True, exist_ok=True)
-for folder in ["projects", "voices", "models", "logs", "exports"]:
-    (ROOT / folder).mkdir(exist_ok=True)
+def ensure_layout(root):
+    for folder in ["projects", "voices", "models", "logs", "exports"]:
+        path = root / folder
+        # An unplugged external project drive must not prevent local speech.
+        if not path.is_symlink(): path.mkdir(exist_ok=True)
+
+ensure_layout(ROOT)
 
 
 def uid(prefix):
@@ -48,10 +53,10 @@ def project_db(pid):
         raise ValueError("Invalid project ID")
     path = ROOT / "projects" / pid
     if not path.exists():
-        raise FileNotFoundError("Project not found")
+        raise FileNotFoundError("项目不可访问；若位于外置磁盘，请先连接该磁盘")
     db = connect(path / "project.sqlite")
     columns = {r[1] for r in db.execute("PRAGMA table_info(candidates)")}
-    for name, declaration in {"start_sample": "INTEGER", "end_sample": "INTEGER", "subtitle_text": "TEXT DEFAULT ''", "subtitle_difference": "REAL"}.items():
+    for name, declaration in {"start_sample": "INTEGER", "end_sample": "INTEGER", "subtitle_text": "TEXT DEFAULT ''", "subtitle_difference": "REAL", "deleted": "INTEGER DEFAULT 0"}.items():
         if name not in columns:
             db.execute(f"ALTER TABLE candidates ADD COLUMN {name} {declaration}")
     db.commit()
@@ -69,7 +74,7 @@ def create_project(name):
           speaker_cluster TEXT DEFAULT '', text TEXT DEFAULT '', text_conf REAL DEFAULT 0,
           embedding TEXT DEFAULT '[]', dur_s REAL, snr_db REAL DEFAULT 0, clip_ratio REAL DEFAULT 0,
           lufs REAL DEFAULT -70, accomp_ratio REAL DEFAULT 0, overlap INTEGER DEFAULT 0,
-          status TEXT DEFAULT 'pending', score REAL DEFAULT 0, tags TEXT DEFAULT '[]', seed INTEGER DEFAULT 0);
+          status TEXT DEFAULT 'pending', score REAL DEFAULT 0, tags TEXT DEFAULT '[]', seed INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0);
         CREATE TABLE jobs(id TEXT PRIMARY KEY, data TEXT);
         """)
     record = dict(id=pid, name=name.strip() or "未命名项目", created_at=now())

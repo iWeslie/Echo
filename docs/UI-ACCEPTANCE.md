@@ -52,3 +52,11 @@
 ## 参考
 
 [Apple：采用 Liquid Glass](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass)；[HIG：Materials](https://developer.apple.com/design/human-interface-guidelines/materials)；[NavigationSplitView](https://developer.apple.com/documentation/swiftui/navigationsplitview)。使用最新 SDK 的系统控件获取系统外观，玻璃用于导航和悬浮操作层。
+
+## 本轮补齐的实际检查
+
+- 独立自检窗口正确显示三项权限未授权并禁用采集/写入；实际执行八项工具与模型检查，全部通过，截图核对模型名称与完成状态。
+- 设置高级页成功回显真实项目路径；不再出现读取设置的请求大小错误。
+- 审听测试项目实际拒绝一条后，原生 ⌘Z 恢复、⇧⌘Z 重做，再 ⌘Z 恢复初始状态；接受计数为 3→2→3→2→3。
+- 标定窗口读回 1 条独立种子、2 条非种子正样本、0 条负样本，正确提示样本不足并禁用计算；未虚构标定结果。
+- 模型设置新增官方源、ModelScope、兼容镜像。ModelScope 配置文件的实际下载与 hash 见独立记录；未重复下载全量大权重。

@@ -3,6 +3,15 @@ import XCTest
 @testable import VoiceDock
 
 final class TextTests: XCTestCase {
+  @MainActor func testReadRequestsNeverCarryJSONBodies() throws {
+    let engine = EngineClient()
+    engine.port = 1
+    let request = try engine.request("/v1/projects/location", method: "GET", body: [:])
+    XCTAssertNil(request.httpBody)
+    XCTAssertNil(request.value(forHTTPHeaderField: "Content-Type"))
+    let write = try engine.request("/v1/config", method: "POST", body: ["history_days": 7])
+    XCTAssertNotNil(write.httpBody)
+  }
   func testStablePrefixNeverRewrites() {
     var stable = StableText()
     XCTAssertEqual(stable.append("今天一起写代码", stableLength: 4), "今天一起")

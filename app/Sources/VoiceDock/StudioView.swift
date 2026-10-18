@@ -81,6 +81,7 @@ struct StudioView: View {
 
 struct StudioProjectView: View {
   @EnvironmentObject private var store: AppState
+  @Environment(\.undoManager) private var undoManager
   let projectID: String
   @State private var mode = "media"
   @State private var media: [Media] = []
@@ -112,6 +113,8 @@ struct StudioProjectView: View {
   @State private var preview: AVPlayer?
   @State private var editing: Clip?
   @State private var importing: MediaImportBatch?
+  @State private var calibrating = false
+  @State private var loadedPreferences = false
   private let steps = [
     "探测素材", "抽取音轨", "代理视频", "多级波形", "人声分离", "语音活动检测", "说话人分离", "语音转写", "候选片段", "音频质量",
   ]
@@ -145,6 +148,8 @@ struct StudioProjectView: View {
       default: outputView
       }
     }
+    .disabled(store.studioEditing)
+    .onChange(of: store.studioRevision) { _, _ in Task { await reload() } }
     .navigationSubtitle(project?.name ?? "")
     .toolbar {
       ToolbarItem {
@@ -202,6 +207,9 @@ struct StudioProjectView: View {
       CreateVoiceSheet(
         projectID: projectID, clip: current, thirdPartyDefault: referenceIsThirdParty)
     }
+    .sheet(isPresented: $calibrating) {
+      CalibrationSheet(projectID: projectID, clips: clips, penalty: penalty) { threshold = $0 }
+    }
     .sheet(isPresented: $recordingSheet) {
       RecorderSheet { url, _ in
         Task {
@@ -224,7 +232,11 @@ struct StudioProjectView: View {
       }
     }
     .sheet(item: $editing) { clip in
-      ClipEditorSheet(projectID: projectID, clip: clip) { await reload() }
+      ClipEditorSheet(projectID: projectID, clip: clip) { saved in
+        store.clipEdits.record(
+          project: projectID, before: clip, after: saved, name: "编辑片段", manager: undoManager)
+        await reload()
+      }
     }
     .sheet(item: $importing) { batch in
       MediaImportSheet(batch: batch) { item in
@@ -368,7 +380,18 @@ struct StudioProjectView: View {
                 projectID: projectID, mediaID: selectedMedia,
                 clips: clips.filter { $0.media_id == selectedMedia },
                 selection: Binding(get: { selectedClip ?? "" }, set: { selectedClip = $0 }),
-                onCreate: { await reload() }
+                onCreate: { await reload() },
+                onEdit: { before, after in
+                  store.clipEdits.record(
+                    project: projectID, before: before, after: after, name: "裁剪片段",
+                    manager: undoManager)
+                },
+                onNew: { clip in
+                  store.clipEdits.created(project: projectID, clip: clip, manager: undoManager)
+                },
+                onBatchEdit: { changes in
+                  store.clipEdits.record(changes, name: "选择目标说话人", manager: undoManager)
+                }
               ).id(selectedMedia)
             } else {
               ContentUnavailableView(
@@ -609,7 +632,16 @@ struct StudioProjectView: View {
           Text("当前素材").tag("current")
         }
         LabeledContent("相似度", value: String(format: "%.2f", threshold))
-        Slider(value: $threshold, in: 0.3...0.95, step: 0.01).accessibilityLabel("相似度阈值")
+        Slider(value: $threshold, in: -2...1.05, step: 0.01).accessibilityLabel("相似度阈值")
+        Button("声纹阈值标定…") { calibrating = true }
+        Button("保存当前阈值") {
+          Task {
+            await store.perform {
+              _ = try await store.engine.raw(
+                "/v1/projects/\(projectID)/preferences", body: ["threshold": threshold])
+            }
+          }
+        }
       }
       Section("片段质量") {
         LabeledContent("最短片段", value: String(format: "%.1f 秒", minDuration))
@@ -683,6 +715,12 @@ struct StudioProjectView: View {
   }
   private func reload() async {
     await store.perform {
+      if !loadedPreferences {
+        let preferences = try await store.engine.raw(
+          "/v1/projects/\(projectID)/preferences", method: "GET")
+        threshold = preferences["threshold"] as? Double ?? 0.65
+        loadedPreferences = true
+      }
       media = try await store.engine.get("/v1/projects/\(projectID)/media")
       if job == nil {
         let jobs: [Job] = try await store.engine.get("/v1/projects/\(projectID)/jobs")
@@ -706,7 +744,7 @@ struct StudioProjectView: View {
       }
       clips = all
       if selectedMedia == nil { selectedMedia = media.first?.id }
-      if selectedClip == nil { selectedClip = clips.first?.id }
+      if !clips.contains(where: { $0.id == selectedClip }) { selectedClip = clips.first?.id }
       loadPreview()
       await loadStorage()
     }
@@ -838,7 +876,11 @@ struct StudioProjectView: View {
     await store.perform {
       var body = values
       body["project_id"] = projectID
-      let _: Clip = try await store.engine.call("/v1/clips/\(clip.id)", method: "PATCH", body: body)
+      let saved: Clip = try await store.engine.call(
+        "/v1/clips/\(clip.id)", method: "PATCH", body: body)
+      store.clipEdits.record(
+        project: projectID, before: clip, after: saved,
+        name: values["status"] != nil ? "审听标记" : "编辑片段", manager: undoManager)
       await reload()
       if values["status"] != nil, let next {
         selectedClip = next.id

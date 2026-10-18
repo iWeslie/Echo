@@ -140,7 +140,7 @@ struct ClipEditorSheet: View {
   @Environment(\.dismiss) private var dismiss
   let projectID: String
   let clip: Clip
-  let onSave: () async -> Void
+  let onSave: (Clip) async -> Void
   @State private var text: String
   @State private var start: Double
   @State private var end: Double
@@ -148,7 +148,7 @@ struct ClipEditorSheet: View {
   @State private var failure: String?
   @State private var emotion = ""
   @State private var reference = false
-  init(projectID: String, clip: Clip, onSave: @escaping () async -> Void) {
+  init(projectID: String, clip: Clip, onSave: @escaping (Clip) async -> Void) {
     self.projectID = projectID
     self.clip = clip
     self.onSave = onSave
@@ -219,14 +219,14 @@ struct ClipEditorSheet: View {
         tags.removeAll { $0.hasPrefix("emotion:") || $0 == "reference" }
         if !emotion.isEmpty { tags.append("emotion:" + emotion) }
         if reference { tags.append("reference") }
-        let _: Clip = try await store.engine.call(
+        let saved: Clip = try await store.engine.call(
           "/v1/clips/\(clip.id)", method: "PATCH",
           body: [
             "project_id": projectID, "text": text, "tags": tags,
             "start_sample": Int((start * 16000).rounded()),
             "end_sample": Int((end * 16000).rounded()),
           ])
-        await onSave()
+        await onSave(saved)
         dismiss()
       }
       busy = false

@@ -22,13 +22,13 @@ def install_config(folder):
     shutil.copyfile(Path(__file__).with_name('assets') / CONFIG, folder / CONFIG)
 
 
-def download(folder, progress=None, tqdm_class=None):
+def download(folder, progress=None, tqdm_class=None, endpoint="https://huggingface.co"):
     folder = Path(folder)
     target = folder / MODEL
     install_config(folder)
     if not target.exists():
         from huggingface_hub import hf_hub_download
-        source = Path(hf_hub_download(REPO, MODEL, revision=REVISION, tqdm_class=tqdm_class))
+        source = Path(hf_hub_download(REPO, MODEL, revision=REVISION, tqdm_class=tqdm_class, endpoint=endpoint, token=False))
         verify(source)
         temporary = target.with_suffix('.partial')
         shutil.copyfile(source, temporary)

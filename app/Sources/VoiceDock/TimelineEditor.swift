@@ -23,6 +23,9 @@ struct TimelineEditor: View {
   let clips: [Clip]
   @Binding var selection: String
   var onCreate: () async -> Void
+  var onEdit: ((Clip, Clip) -> Void)? = nil
+  var onNew: ((Clip) -> Void)? = nil
+  var onBatchEdit: (([ClipEditHistory.Change]) -> Void)? = nil
   @State private var window: WaveWindow?
   @State private var zoom = 0.0
   @State private var start = 0.0
@@ -271,12 +274,13 @@ struct TimelineEditor: View {
     busy = true
     Task {
       await withLocalError($failure) {
-        let _: Clip = try await store.engine.call(
+        let saved: Clip = try await store.engine.call(
           "/v1/clips/\(selected.id)", method: "PATCH",
           body: [
             "project_id": projectID, "start_sample": Int((inPoint * 16000).rounded()),
             "end_sample": Int((outPoint * 16000).rounded()),
           ])
+        onEdit?(selected, saved)
         await onCreate()
       }
       busy = false
@@ -293,10 +297,16 @@ struct TimelineEditor: View {
     busy = true
     Task {
       await withLocalError($failure) {
-        for clip in candidates {
-          let _: Clip = try await store.engine.call(
-            "/v1/clips/\(clip.id)", method: "PATCH", body: ["project_id": projectID, "seed": 1])
+        let saved: [Clip] = try await store.engine.call(
+          "/v1/projects/\(projectID)/seeds", method: "POST",
+          body: ["clip_ids": candidates.map(\.id), "seed": 1])
+        let changes = candidates.compactMap { before -> ClipEditHistory.Change? in
+          guard let after = saved.first(where: { $0.id == before.id }) else { return nil }
+          return ClipEditHistory.Change(
+            project: projectID, clip: before.id, value: before.editValues, inverse: after.editValues
+          )
         }
+        onBatchEdit?(changes)
         selection = candidates.first?.id ?? selection
         await onCreate()
       }
@@ -354,6 +364,7 @@ struct TimelineEditor: View {
         let clip: Clip = try await store.engine.call(
           "/v1/projects/\(projectID)/media/\(mediaID)/clips", method: "POST",
           body: ["start": inPoint, "end": outPoint, "seed": true])
+        onNew?(clip)
         selection = clip.id
         await onCreate()
       }

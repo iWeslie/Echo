@@ -10,6 +10,20 @@ import SwiftUI
   let insertion = TextInsertion()
   let hotkey = HotkeyService()
   let hud = HUDController()
+  @Published var studioRevision = UUID()
+  @Published var studioEditing = false
+  lazy var clipEdits = ClipEditHistory(
+    apply: { [weak self] changes in
+      guard let self else { return }
+      for change in changes {
+        var body = change.value
+        body["project_id"] = change.project
+        let _: Clip = try await self.engine.call(
+          "/v1/clips/\(change.clip)", method: "PATCH", body: body)
+      }
+    }, changed: { [weak self] in self?.studioRevision = UUID() },
+    busy: { [weak self] value in self?.studioEditing = value },
+    failure: { [weak self] value in self?.error = value })
   @Published var page: Page = .dictation
   @Published var newProjectRequested = false
   @Published var newVoiceRequested = false

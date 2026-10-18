@@ -119,7 +119,7 @@ def match_score(embedding, positives, negatives=(), penalty=0.5, same_cluster=Fa
     vector = norm(embedding)
     return float(
         np.dot(vector, center)
-        - penalty * max([float(np.dot(vector, norm(e))) for e in negatives] or [0])
+        - penalty * max([0, *[float(np.dot(vector, norm(e))) for e in negatives]])
         + (0.03 if same_cluster else 0)
     )
 
@@ -577,7 +577,7 @@ def export_clip(pid, cid, path=None):
 def dataset(pid):
     with store.project_db(pid) as db:
         clips = store.rows(
-            db, "SELECT * FROM candidates WHERE status='accepted' ORDER BY id"
+            db, "SELECT * FROM candidates WHERE status='accepted' AND deleted=0 ORDER BY id"
         )
     if len(clips) < 2:
         raise ValueError("至少需要两条已接受片段才能划分训练集和验证集")

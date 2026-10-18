@@ -111,7 +111,7 @@ import Security
     request.httpMethod = method
     request.timeoutInterval = 180
     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-    if let body {
+    if let body, !["GET", "HEAD"].contains(method.uppercased()) {
       request.httpBody = try JSONSerialization.data(withJSONObject: body)
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     }

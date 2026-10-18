@@ -113,6 +113,14 @@ struct Job: Codable, Identifiable, Sendable {
   let stage: Int?
   let log: [String]?
   let loss: [Loss]?
+  let results: [DiagnosticCheck]?
+}
+
+struct DiagnosticCheck: Codable, Identifiable, Sendable {
+  var id: String { name }
+  let name: String
+  let status: String
+  let detail: String
 }
 struct HistoryEntry: Codable, Identifiable, Sendable {
   let id: String

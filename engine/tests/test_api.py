@@ -225,3 +225,70 @@ def test_manual_selection_uses_vocals_and_measures_quality(monkeypatch):
     assert clip['text']=='Selected vocal recording' and clip['seed']==1
     assert -30<clip['lufs']<-10 and clip['overlap']==0 and json.loads(clip['embedding'])==[1.,0.]
     assert np.max(np.abs(recognized[0]))<0.201
+
+
+def test_deleted_clip_is_recoverable_and_not_matched_or_exported():
+    project=store.create_project('undo visibility')
+    with store.project_db(project['id']) as db:
+        db.execute('INSERT INTO candidates(id,media_id,start_ms,end_ms,text,dur_s,seed) VALUES(?,?,?,?,?,?,?)',('recoverable_clip','media',0,4000,'recoverable',4,1))
+    result=client.patch('/v1/clips/recoverable_clip',json=dict(project_id=project['id'],deleted=1))
+    assert result.status_code==200
+    assert client.get(f"/v1/projects/{project['id']}/candidates").json()==[]
+    result=client.patch('/v1/clips/recoverable_clip',json=dict(project_id=project['id'],deleted=0))
+    assert result.status_code==200
+    assert len(client.get(f"/v1/projects/{project['id']}/candidates").json())==1
+    result=client.patch('/v1/clips/recoverable_clip',json=dict(project_id=project['id'],status='rejected'))
+    assert result.json()['seed']==0
+
+
+def test_download_source_rejects_credentials_and_preserves_valid_configuration():
+    before=client.get('/v1/config').json()
+    for endpoint in ['http://example.com','https://user:secret@example.com','https://example.com?token=private']:
+        response=client.post('/v1/config',json={'download_endpoint':endpoint})
+        assert response.status_code==400
+        assert client.get('/v1/config').json()['download_endpoint']==before['download_endpoint']
+    result=client.post('/v1/config',json=dict(download_endpoint='https://example.com/mirror/',asr_model='bad-model'))
+    assert result.status_code==400
+    assert client.get('/v1/config').json()['download_endpoint']==before['download_endpoint']
+
+
+def test_project_threshold_persists_and_insufficient_labels_are_explained():
+    project=store.create_project('calibration preferences')
+    response=client.post(f"/v1/projects/{project['id']}/preferences",json={'threshold':0.537})
+    assert response.status_code==200
+    assert client.get(f"/v1/projects/{project['id']}/preferences").json()['threshold']==0.537
+    response=client.post(f"/v1/projects/{project['id']}/calibration",json={})
+    assert response.status_code==400 and '种子' in response.text
+
+
+def test_batch_seed_updates_are_atomic():
+    project=store.create_project('atomic seeds')
+    with store.project_db(project['id']) as db:
+        for index in range(2):
+            db.execute('INSERT INTO candidates(id,media_id,start_ms,end_ms,dur_s) VALUES(?,?,?,?,?)',(f'batch_seed_{index}','media',0,4000,4))
+    route=f"/v1/projects/{project['id']}/seeds"
+    result=client.post(route,json=dict(clip_ids=['batch_seed_0','missing'],seed=1))
+    assert result.status_code==400
+    assert all(row['seed']==0 for row in client.get(f"/v1/projects/{project['id']}/candidates").json())
+    result=client.post(route,json=dict(clip_ids=['batch_seed_0','batch_seed_1'],seed=1))
+    assert result.status_code==200 and all(row['seed']==1 for row in result.json())
+
+
+def test_project_migration_blocks_writes_but_allows_cancel():
+    from voicedock.project_location import MOVING
+    studio.JOBS['moving-fixture']=dict(id='moving-fixture',state='running')
+    MOVING.set()
+    try:
+        assert client.post('/v1/projects',json=dict(name='blocked')).status_code==503
+        assert client.get('/v1/projects/location').json()['moving'] is True
+        assert client.post('/v1/jobs/moving-fixture/pause',json={}).status_code==200
+        assert studio.JOBS['moving-fixture']['cancel'] is True
+    finally: MOVING.clear(); studio.JOBS.pop('moving-fixture')
+
+
+def test_migration_rejects_voice_or_running_jobs_and_invalid_destination():
+    from voicedock.models import INTERACTIVE
+    INTERACTIVE.set()
+    try: assert client.post('/v1/projects/location',json=dict(path='/tmp/unused')).status_code==409
+    finally: INTERACTIVE.clear()
+    assert client.post('/v1/projects/location',json={}).status_code==400

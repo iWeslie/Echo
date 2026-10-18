@@ -143,8 +143,19 @@ async def compute(fn, *args):
         raise
 
 
+def download_endpoint(value):
+    from urllib.parse import urlsplit, urlunsplit
+    value = str(value or "https://huggingface.co").strip().rstrip("/")
+    parts = urlsplit(value)
+    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
+        raise ValueError("下载源需要不含凭据、查询参数或片段的 HTTPS 地址")
+    return urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/"), "", ""))
+
+
 class Models:
     def __init__(self):
+        self.download_endpoint = "https://huggingface.co"
+        self.download_source = "huggingface"
         self.loaded = {}
         self.paths = {}
         self.states = {}
@@ -173,6 +184,10 @@ class Models:
                 and (cache / item.get("revision", "") / "config.json").exists()
                 and any((cache / item.get("revision", "")).glob("*.safetensors"))
             )
+            if item['repo'].startswith('mlx-community/'):
+                from .downloads import local_path
+                alternative = local_path(ROOT, item['id'])
+                installed = installed or (alternative / '.verified.json').exists()
             if item["id"] == "separator":
                 from .separation import MODEL
                 installed = (ROOT / "models/separation" / MODEL).exists()
@@ -225,11 +240,13 @@ class Models:
         try:
             if mid == "separator":
                 from .separation import download
-                self.paths[mid] = download(ROOT / "models/separation", progress, DownloadProgress)
+                self.paths[mid] = download(ROOT / "models/separation", progress, DownloadProgress, endpoint=self.download_endpoint if self.download_source == 'huggingface' else 'https://huggingface.co')
             elif mid in AUXILIARY:
                 import urllib.request
 
                 name, url = AUXILIARY[mid]
+                if self.download_source == 'huggingface' and url.startswith("https://huggingface.co/"):
+                    url = self.download_endpoint + url.removeprefix("https://huggingface.co")
                 path = ROOT / "models" / "auxiliary" / name
                 path.parent.mkdir(exist_ok=True)
                 partial = path.with_suffix(".partial")
@@ -247,7 +264,14 @@ class Models:
                 partial.replace(path)
                 self.paths[mid] = str(path)
             else:
-                self.paths[mid] = snapshot_download(self.entry(mid)["repo"], revision=self.entry(mid)["revision"], tqdm_class=DownloadProgress)
+                if self.download_source == 'modelscope':
+                    from .downloads import snapshot
+                    def source_progress(data):
+                        self.progress[mid] = data
+                        if progress: progress(data)
+                    self.paths[mid] = snapshot(ROOT, mid, source_progress)
+                else:
+                    self.paths[mid] = snapshot_download(self.entry(mid)["repo"], revision=self.entry(mid)["revision"], tqdm_class=DownloadProgress, endpoint=self.download_endpoint, token=False)
             self.states[mid] = "installed"
         except Exception:
             self.states[mid] = "error"
@@ -278,9 +302,11 @@ class Models:
             # Offline load only. Download must be an explicit separate operation.
             from huggingface_hub import snapshot_download
 
-            path = self.paths.get(mid) or snapshot_download(
+            from .downloads import local_path
+            alternative = local_path(ROOT, mid)
+            path = self.paths.get(mid) or (str(alternative) if (alternative / '.verified.json').exists() else snapshot_download(
                 entry["repo"], revision=entry["revision"], local_files_only=True
-            )
+            ))
             self.paths[mid] = str(path)
             if entry["role"] == "asr":
                 from mlx_qwen3_asr.load_models import load_model as load_asr

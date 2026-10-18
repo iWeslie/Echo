@@ -29,6 +29,10 @@ struct SettingsView: View {
   @State private var clearHistory = false
   @State private var ready = false
   @State private var preparingModels = false
+  @State private var downloadEndpoint = "https://huggingface.co"
+  @State private var downloadChoice = "official"
+  @State private var sourceSaved = false
+  @State private var selfTest = false
 
   var body: some View {
     TabView(selection: $tab) {
@@ -41,6 +45,7 @@ struct SettingsView: View {
       advanced.tabItem { Label("高级", systemImage: "slider.horizontal.3") }.tag("advanced")
     }
     .frame(width: 720, height: 610)
+    .sheet(isPresented: $selfTest) { SelfTestSheet() }
     .task { await load() }
     .onChange(of: rules) { _, value in AppRules.all = value }
     .onChange(of: shortcut) { _, _ in applyHotkey() }
@@ -206,6 +211,41 @@ struct SettingsView: View {
 
   private var models: some View {
     Form {
+      Section("模型下载来源") {
+        Picker("来源", selection: $downloadChoice) {
+          Text("Hugging Face 官方").tag("official")
+          Text("ModelScope").tag("modelscope")
+          Text("兼容镜像").tag("custom")
+        }.onChange(of: downloadChoice) { _, _ in sourceSaved = false }
+        if downloadChoice == "custom" {
+          TextField("镜像地址", text: $downloadEndpoint, prompt: Text("https://…"))
+            .textContentType(.URL).onChange(of: downloadEndpoint) { _, _ in sourceSaved = false }
+        }
+        HStack {
+          Text(
+            sourceSaved
+              ? "下载来源已保存在本机" : "ModelScope 用于七个主模型；辅助模型保留发布者来源。镜像须兼容 Hugging Face。所有模型均在本机推理。"
+          )
+          .font(.caption).foregroundStyle(.secondary)
+          Spacer()
+          Button("应用来源") {
+            Task {
+              await store.perform {
+                _ = try await engine.raw(
+                  "/v1/config",
+                  body: [
+                    "download_endpoint": downloadChoice == "custom"
+                      ? downloadEndpoint : "https://huggingface.co",
+                    "download_source": downloadChoice == "modelscope"
+                      ? "modelscope" : "huggingface",
+                  ])
+                sourceSaved = true
+              }
+            }
+          }.disabled(
+            preparingModels || engine.health?.models.contains { $0.state == "downloading" } == true)
+        }
+      }
       Section {
         Picker("模型档位", selection: $memoryProfile) {
           Text("低内存 · ASR 0.6B / TTS 4bit").tag("low")
@@ -348,6 +388,7 @@ struct SettingsView: View {
         LabeledContent("引擎状态", value: engine.state)
         HStack {
           Button("刷新状态") { Task { await store.refresh() } }
+          Button("运行自检…") { selfTest = true }
           Button("导出诊断…") {
             Task {
               await store.perform {
@@ -362,6 +403,7 @@ struct SettingsView: View {
           Button("打开数据文件夹…") { openData() }
         }
       }
+      ProjectLocationSettings()
     }.formStyle(.grouped)
   }
 
@@ -490,6 +532,10 @@ struct SettingsView: View {
       historyDays = config["history_days"] as? Int ?? 30
       memoryProfile = config["memory_profile"] as? String ?? "standard"
       prompt = config["system_prompt"] as? String ?? prompt
+      downloadEndpoint = config["download_endpoint"] as? String ?? "https://huggingface.co"
+      downloadChoice =
+        config["download_source"] as? String == "modelscope"
+        ? "modelscope" : downloadEndpoint == "https://huggingface.co" ? "official" : "custom"
     }
     ready = true
   }

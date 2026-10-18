@@ -4,8 +4,9 @@
 
 | 检查 | 当前证据与边界 |
 |---|---|
-| Python 回归 | `outputs/python-tests-local.log`：265 项通过。包含鉴权、协议、218 条共享分句用例、Unicode 稳定前缀、超时切句与取消、真实 Opus 编解码、SDK 完成竞态、字幕、采样裁剪质量、缓存清理与后台进程暂停。模型替身仅用于协议与边界测试。 |
-| Swift 回归 | `outputs/native-tests-final.log`：5 项 XCTest 通过；4 项文本/Unicode/超时测试，1 项真实 SDK→原生音频播放集成测试。最后一轮约 51 秒。 |
+| Python 回归 | `outputs/python-tests-local.log`：285 项通过。包含迁移/WAL/取消、标定、下载续传与 hash、鉴权、协议、218 条共享分句用例、Unicode 稳定前缀、超时切句与取消、真实 Opus 编解码、SDK 完成竞态、字幕、采样裁剪质量、缓存清理与后台进程暂停。模型替身仅用于协议与边界测试。 |
+| 新增 Swift 回归 | `outputs/native-scope-tests.log`：7 项通过、1 项实际音频测试按标记跳过；包含原生 UndoManager 异步有序撤销/重做、写入失败清理与 GET 不带 JSON。实际播放的独立证据见下一行历史测试。 |
+| Swift 播放回归 | `outputs/native-tests-final.log`：5 项 XCTest 通过；4 项文本/Unicode/超时测试，1 项真实 SDK→原生音频播放集成测试。最后一轮约 51 秒。 |
 | 真实 Mac 播放 | `outputs/qa/native-robot-playback.json`：PCM 和 Opus 各执行 say、文字对话、按 20ms 节奏传入系统测试录音的语音对话，共 6 次原生播放开始/结束回调；远端收到完成事件时已实际播完。最新两次完整录音→实际出声为约 2.526 与 2.589 秒，未达到 1.8 秒目标。文字输入的预热约 1.078 秒不计作完整语音性能。 |
 | 独立机器人服务 | `outputs/qa/robot-acceptance.json`：独立 loopback 管理/机器人端口、独立鉴权，真实 PCM/Opus say/listen/converse，socket 审计未见外网连接。SDK 返回可播放 PCM；实体设备仍未验收。 |
 | 工作室十阶段 | `outputs/qa/studio-separation-acceptance.log/json`：64 秒系统测试录音，真实两个人声分离分块、上下文重叠和交叉淡化，拼接后的母版/人声/伴奏时长一致；VAD、ASR、词级对齐、CAM++、响度、削波、重叠与伴奏能量比均实际计算。不能替代多人影视素材验收。 |
@@ -18,7 +19,7 @@
 | 十句音色评估 | `outputs/qa/voice-evaluation-ten.log`：中英混说十句 CER 0，平均 CAM++ 相似度约 0.610。仅系统参考声音，不能推算本人或影视音色质量。 |
 | 三小时时间线 | `outputs/qa/timeline-benchmark.json`：合成 3 小时、210 个窗口，中位约 5 ms、P95 约 9.3 ms。不是原生连续 60fps 证据。 |
 | 原生交互 | 见 `UI-ACCEPTANCE.md`；已实际操作侧栏、菜单、设置、素材导入、表格、检查器、时间线、裁剪弹窗、本地合成和文字对话。 |
-| 发布产物 | `outputs/package-native-redesign.log`、`release-build.log`：Release 编译、嵌入 Python/MLX/Torch/分离依赖、LGPL FFmpeg 及对应源码、Opus、嵌套 ad-hoc 签名、DMG；最终签名、镜像、文件校验见 `outputs/delivery-verification.json`。 |
+| 发布产物 | `outputs/package-scope-completion.log`、`release-build.log`：Release 编译、嵌入 Python/MLX/Torch/分离依赖、LGPL FFmpeg 及对应源码、Opus、嵌套 ad-hoc 签名、DMG；最终签名、镜像、文件校验见 `outputs/delivery-verification.json`。 |
 
 独立迁移检查 `outputs/relocation-verification.json` 已通过：在同一 Mac 的临时目录中复制 App，移除 Homebrew PATH，使用空数据目录启动内置引擎；全部 11 个模型正确标记未下载，鉴权、Opus、ffprobe、分离配置及依赖导入正常，运行后签名仍有效。这不能替代另一台 Mac 的图形安装验收。
 
@@ -27,3 +28,11 @@
 用户已选择“稍后授权，先完成其他验收”。真实麦克风、输入监控、辅助功能、全局上屏矩阵与回声消除因此保持开放，不再索取任何云凭据。RTF≤0.5、完整语音实际出声≤1.8 秒、ASR 首字/尾部、HUD 时间及原生三小时时间线 60fps 尚未全部达标或验证。
 
 看板的 Swift Charts 页面会使本机 SkyComputerUseService 在 AX 树读取中崩溃，VoiceDock 仍保持运行；图表交互与组合无障碍状态不记作通过。本人 30 条录音、50 正/50 负声纹标签、实体机器人、其他/全新 Mac 与 Developer ID 公证条件仍缺失。
+
+## 新增维护功能验证
+
+`outputs/qa/modelscope-availability.json`：七个主模型配置从 ModelScope 实际下载，SHA-256 与锁定文件清单一致。74 个模型文件的期望大小与 hash 随引擎保存；全部大权重的第二来源下载不计作已测。
+
+迁移测试在临时目录中真实执行复制、外部符号链接保存、SQLite WAL 备份、校验、取消与非空目录保护。标定的 101 条合成向量仅用于验证独立种子、50/50 验证集、ROC、阈值与报告持久化的计算路径，不是实际识别人准确率的证据。
+
+独立自检已从原生窗口实际运行：ffmpeg/ffprobe 可执行，Opus 回环，当前 ASR/TTS/LLM/VAD 模型实际加载共八项通过。权限测试按用户要求暂缓。

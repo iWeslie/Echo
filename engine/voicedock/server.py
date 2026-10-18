@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from . import store, studio
-from .models import models, compute, EXECUTOR, INTERACTIVE
+from .models import models, compute, EXECUTOR, INTERACTIVE, download_endpoint
 from .text import SentenceSplitter, clean_text
 
 TOKEN = os.environ.get("VOICEDOCK_TOKEN") or secrets.token_urlsafe(32)
@@ -26,6 +26,8 @@ CONFIG = dict(
     tts_model="tts-standard",
     cleanup_enabled=False,
     history_days=30,
+    download_endpoint="https://huggingface.co",
+    download_source="huggingface",
     memory_profile="standard",
     system_prompt="你的回答将被直接转成语音。用口语化的短句；先用一句不超过12个字的话直接回应；不要使用Markdown、列表、表情符号或代码块。",
     history_enabled=True,
@@ -35,6 +37,14 @@ CONFIG_PATH = store.ROOT / "settings.json"
 if CONFIG_PATH.exists():
     saved = json.loads(CONFIG_PATH.read_text())
     CONFIG.update({k: v for k, v in saved.items() if k in CONFIG})
+
+try:
+    models.download_endpoint = download_endpoint(CONFIG.get("download_endpoint"))
+except ValueError:
+    models.download_endpoint = "https://huggingface.co"
+CONFIG["download_endpoint"] = models.download_endpoint
+models.download_source = CONFIG['download_source'] if CONFIG.get('download_source') in ['huggingface','modelscope'] else 'huggingface'
+CONFIG['download_source'] = models.download_source
 
 for role in ["asr", "tts", "llm"]:
     mid = CONFIG.get(role + "_model")
@@ -54,6 +64,9 @@ async def lifespan(application):
 
 
 app = FastAPI(title="VoiceDock Engine", version="1.0.0", lifespan=lifespan)
+_MUTATION_LOCK = threading.Lock()
+_ACTIVE_MUTATIONS = 0
+
 ROBOT = {"server": None, "task": None, "port": 0, "host": "0.0.0.0"}
 
 
@@ -67,12 +80,22 @@ async def authentication(request: Request, call_next):
         return JSONResponse(
             dict(code="UNAUTHORIZED", message="需要本地引擎凭据"), status_code=401
         )
+    global _ACTIVE_MUTATIONS
+    from .project_location import MOVING
+    changing = request.method not in ["GET", "HEAD", "OPTIONS"]
+    if changing:
+        with _MUTATION_LOCK:
+            if MOVING.is_set() and not (request.url.path.startswith('/v1/jobs/') and request.url.path.endswith('/pause')):
+                return JSONResponse(dict(code="PROJECT_MIGRATING", message="项目目录正在迁移，请稍后再试"), status_code=503)
+            _ACTIVE_MUTATIONS += 1
     try:
-        return await call_next(request)
-    except (ValueError, FileNotFoundError) as e:
-        return JSONResponse(
-            dict(code="INVALID_REQUEST", message=str(e)), status_code=400
-        )
+        try:
+            return await call_next(request)
+        except (ValueError, FileNotFoundError) as e:
+            return JSONResponse(dict(code="INVALID_REQUEST", message=str(e)), status_code=400)
+    finally:
+        if changing:
+            with _MUTATION_LOCK: _ACTIVE_MUTATIONS -= 1
 
 
 @app.exception_handler(ValueError)
@@ -153,17 +176,22 @@ async def configure(payload: dict):
         raise HTTPException(409,detail="请先结束当前听写、合成或对话，再切换模型")
     if any(k in payload for k in ["claude_key", "claude_model", "api_key", "llm_endpoint"]):
         raise ValueError("VoiceDock 使用本地开源模型，不接受云端凭据或远程推理地址")
-    for key in CONFIG:
-        if key in payload:
-            CONFIG[key] = payload[key]
-    CONFIG["history_days"] = max(0, min(365, int(CONFIG["history_days"])))
-    for role in ["asr", "tts", "llm"]:
-        mid = payload.get(role + "_model")
-        if mid in [x["id"] for x in models.catalog() if x["role"] == role]:
-            setattr(models, "active_" + role, mid)
+    candidate = {**CONFIG, **{key:value for key,value in payload.items() if key in CONFIG}}
+    candidate["download_endpoint"] = download_endpoint(candidate["download_endpoint"])
+    if candidate['download_source'] not in ['huggingface','modelscope']: raise ValueError('无效的模型下载来源')
+    candidate["history_days"] = max(0,min(365,int(candidate["history_days"])))
+    for key in ["history_enabled","cleanup_enabled"]:
+        if not isinstance(candidate[key],bool): raise ValueError("无效的隐私开关设置")
+    for role in ["asr","tts","llm"]:
+        if candidate[role+"_model"] not in [item["id"] for item in models.catalog() if item["role"]==role]:
+            raise ValueError("无效的本地模型")
     temp = CONFIG_PATH.with_suffix(".tmp")
-    temp.write_text(json.dumps(CONFIG, ensure_ascii=False))
+    temp.write_text(json.dumps(candidate, ensure_ascii=False))
     temp.replace(CONFIG_PATH)
+    CONFIG.clear();CONFIG.update(candidate)
+    models.download_endpoint = CONFIG["download_endpoint"]
+    models.download_source = CONFIG['download_source']
+    for role in ["asr","tts","llm"]: setattr(models,"active_"+role,CONFIG[role+"_model"])
     return configuration()
 
 
@@ -311,7 +339,7 @@ def candidates(pid: str, status: str = "", limit: int = 200, offset: int = 0):
     with store.project_db(pid) as db:
         return store.rows(
             db,
-            "SELECT * FROM candidates WHERE (?='' OR status=?) ORDER BY score DESC,start_ms LIMIT ? OFFSET ?",
+            "SELECT * FROM candidates WHERE deleted=0 AND (?='' OR status=?) ORDER BY score DESC,start_ms LIMIT ? OFFSET ?",
             (status, status, min(500, max(1, limit)), max(0, offset)),
         )
 
@@ -319,9 +347,12 @@ def candidates(pid: str, status: str = "", limit: int = 200, offset: int = 0):
 @app.patch("/v1/clips/{cid}")
 def update_clip(cid: str, payload: dict):
     pid=payload["project_id"]
-    allowed={"status","text","start_ms","end_ms","tags","seed","start_sample","end_sample"}
+    allowed={"status","text","start_ms","end_ms","tags","seed","start_sample","end_sample","deleted"}
     values={key:value for key,value in payload.items() if key in allowed}
+    if 'seed' in values and values['seed'] not in [0,1]: raise ValueError('无效的种子状态')
     if values.get("status","pending") not in ["pending","accepted","rejected"]: raise ValueError("无效状态")
+    if values.get("status") == "rejected": values["seed"] = 0
+    if "deleted" in values and values["deleted"] not in [0,1]: raise ValueError("无效片段可见状态")
     if "tags" in values:
         tags=values["tags"]
         if not isinstance(tags,list) or len(tags)>50 or any(not isinstance(tag,str) or len(tag)>128 for tag in tags): raise ValueError("无效片段标签")
@@ -330,6 +361,7 @@ def update_clip(cid: str, payload: dict):
         existing=db.execute("SELECT * FROM candidates WHERE id=?",(cid,)).fetchone()
     if not existing: raise HTTPException(404)
     row=dict(existing)
+    if values.get('seed') == 1 and row['status'] == 'rejected' and 'status' not in values: values['status'] = 'accepted'
     before_start=row["start_sample"] if row["start_sample"] is not None else row["start_ms"]*16
     before_end=row["end_sample"] if row["end_sample"] is not None else row["end_ms"]*16
     start=int(values["start_sample"] if "start_sample" in values else values["start_ms"]*16 if "start_ms" in values else before_start)
@@ -402,8 +434,8 @@ async def create_selected_clip(pid: str, mid: str, payload: dict):
 @app.post("/v1/projects/{pid}/match")
 def match(pid: str, payload: dict):
     with store.project_db(pid) as db:
-        clips = store.rows(db, "SELECT * FROM candidates")
-        positives = [r for r in clips if r["seed"] or r["status"] == "accepted"]
+        clips = store.rows(db, "SELECT * FROM candidates WHERE deleted=0")
+        positives = [r for r in clips if (r["seed"] and r['status'] != 'rejected') or r["status"] == "accepted"]
         if not positives:
             raise ValueError("请先标记目标人物种子")
         if not all(json.loads(r["embedding"]) for r in clips):
@@ -431,7 +463,7 @@ def match(pid: str, payload: dict):
                 [json.loads(p["embedding"]) for p in positives],
                 neg,
                 payload.get("penalty", 0.5),
-                r["speaker_cluster"] in [p["speaker_cluster"] for p in positives],
+                bool(r["speaker_cluster"]) and r["speaker_cluster"] in [p["speaker_cluster"] for p in positives],
             )
             db.execute("UPDATE candidates SET score=? WHERE id=?", (score, r["id"]))
             if score >= payload.get("threshold", 0.65):
@@ -997,3 +1029,80 @@ async def robot_config(payload: dict):
     finally:
         if sock is not None:
             sock.close()
+
+
+@app.get('/v1/projects/location')
+def project_location_status():
+    from .project_location import location
+    return location()
+
+
+@app.post('/v1/projects/location')
+async def relocate_projects(payload: dict):
+    from .project_location import MOVING, move
+    if not isinstance(payload.get('path'), str) or not payload['path'].strip(): raise ValueError('请选择空的目标文件夹')
+    with _MUTATION_LOCK:
+        if _ACTIVE_MUTATIONS > 1 or INTERACTIVE.is_set() or any(job.get('state')=='running' for job in studio.JOBS.values()):
+            raise HTTPException(409,detail='请等待语音和后台任务结束，再迁移项目')
+        MOVING.set()
+    def migrate(jid):
+        try: move(payload['path'],studio.JOBS[jid])
+        finally: MOVING.clear()
+    try:
+        jid,work=studio.start_job('project-move',migrate)
+        asyncio.create_task(asyncio.to_thread(work))
+        return studio.JOBS[jid]
+    except BaseException:
+        MOVING.clear();raise
+
+
+def project_preferences(pid):
+    with store.project_db(pid): pass
+    path=store.ROOT/'projects'/pid/'settings.json'
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+@app.get('/v1/projects/{pid}/preferences')
+def get_project_preferences(pid: str): return project_preferences(pid)
+
+
+@app.post('/v1/projects/{pid}/preferences')
+def set_project_preferences(pid: str,payload: dict):
+    import math
+    values=project_preferences(pid)
+    if 'threshold' in payload:
+        threshold=float(payload['threshold'])
+        if not math.isfinite(threshold) or not -2<=threshold<=1.05: raise ValueError('无效匹配阈值')
+        values['threshold']=threshold
+    path=store.ROOT/'projects'/pid/'settings.json'
+    temporary=path.with_suffix('.tmp');temporary.write_text(json.dumps(values));temporary.replace(path)
+    return values
+
+
+@app.post('/v1/projects/{pid}/calibration')
+async def speaker_calibration(pid: str,payload: dict):
+    from .calibration import calibrate
+    return await asyncio.to_thread(calibrate,pid,float(payload.get('penalty',0.5)))
+
+
+@app.post('/v1/diagnostics/check')
+async def diagnostics_check(payload: dict):
+    from .diagnostics import check
+    if INTERACTIVE.is_set(): raise HTTPException(409,detail='请先结束当前语音任务，再运行自检')
+    jid,work=studio.start_job('self-test',lambda jid:check(models,jid, bool(payload.get('load_models',True))))
+    asyncio.create_task(asyncio.to_thread(work))
+    return studio.JOBS[jid]
+
+
+@app.post('/v1/projects/{pid}/seeds')
+def set_target_seeds(pid: str,payload: dict):
+    ids=payload.get('clip_ids',[])
+    seed=payload.get('seed',1)
+    if not isinstance(ids,list) or not ids or len(ids)>1000 or any(not isinstance(cid,str) for cid in ids) or seed not in [0,1]:
+        raise ValueError('无效的种子片段选择')
+    ids=list(dict.fromkeys(ids))
+    with store.project_db(pid) as db:
+        rows=store.rows(db,'SELECT * FROM candidates WHERE deleted=0 AND id IN ('+','.join('?' for _ in ids)+')',ids)
+        if len(rows)!=len(ids): raise ValueError('部分片段不存在，请刷新后再试')
+        for cid in ids: db.execute("UPDATE candidates SET seed=?,status=CASE WHEN ?=1 AND status='rejected' THEN 'accepted' ELSE status END WHERE id=?",(seed,seed,cid))
+        return store.rows(db,'SELECT * FROM candidates WHERE id IN ('+','.join('?' for _ in ids)+')',ids)
