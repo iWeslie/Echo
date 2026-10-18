@@ -9,6 +9,7 @@ import tempfile
 import numpy as np
 from .models import models, compute, context_hint
 from . import store
+from .asr_language import FORCED_LANGUAGE, SnapshotGuard, supported
 
 # The decoder itself keeps a 30 s rolling window with silence-aware boundaries.
 # Bound saved refinement audio separately, without restarting live ASR every 28 s.
@@ -66,11 +67,27 @@ class Decoder:
         models.load(models.active_asr)
         self.model = models.loaded[models.active_asr]
         self.state = init_streaming(
-            model=models.paths[models.active_asr], context=context_hint(context),
+            model=models.paths[models.active_asr], context=context_hint(context), language=FORCED_LANGUAGE,
             chunk_size_sec=0.32, max_context_sec=30,
             endpoint_min_chunk_sec=0.2, unfixed_token_num=2,
             unfixed_chunk_num=2, finalization_mode="latency",
         )
+        self.language_guard = SnapshotGuard()
+
+    def _text(self):
+        raw = self.state.text
+        text = self.language_guard.accept(raw)
+        if not supported(raw):
+            # Reopen the current audio window on the next normal batch instead
+            # of letting rejected tokens become a permanent decoder prefix.
+            committed = self.state.committed_text
+            self.state._window_raw_ids = []
+            self.state._window_chunk_id = 0
+            self.state._window_language = FORCED_LANGUAGE
+            self.state.window_text = text[len(committed):] if text.startswith(committed) else ""
+            self.state.stable_text = committed
+            self.state.text = text
+        return text, self.state.stable_text
 
     def feed(self, audio):
         from mlx_qwen3_asr.streaming import feed_audio
@@ -81,13 +98,14 @@ class Decoder:
         if self.state.chunk_id >= 8:
             self.state.chunk_size_samples = 10240
         self.state = feed_audio(audio, self.state, model=self.model)
-        return self.state.text, self.state.stable_text
+        return self._text()
 
     def finish(self):
         from mlx_qwen3_asr.streaming import finish_streaming, streaming_metrics
 
         self.state = finish_streaming(self.state, model=self.model)
-        return self.state.text, streaming_metrics(self.state)
+        text, _ = self._text()
+        return text, dict(streaming_metrics(self.state), language_rejected_updates=self.language_guard.rejected)
 
 
 _warmed_asr = None
@@ -148,7 +166,7 @@ async def session(ws, events, start, config):
     receiver = asyncio.create_task(receive())
     contextual = bool(start.get("contextual_revision", False)) and not start.get("auto_endpoint", False)
     await events.send("ready", sample_rate=16000, backend="mlx-qwen3-asr-cached", window_seconds=30,
-                      contextual_revision=contextual)
+                      contextual_revision=contextual, languages=["zh", "en"], language_policy="zh-en")
     context = start.get("context", {})
     if not isinstance(context, dict):
         raise ValueError("context 必须是对象")
@@ -163,10 +181,12 @@ async def session(ws, events, start, config):
     metrics = []
     committed_parts = []
     total_samples = 0
+    language_guard = SnapshotGuard()
     from .context_correction import ContextCorrector
     corrector = ContextCorrector(events, cancelled) if contextual else None
 
     async def publish(text, stable_len, review=False):
+        text = language_guard.accept(text)
         if corrector:
             await corrector.update(text, total_samples, force=review)
         else:
@@ -238,7 +258,7 @@ async def session(ws, events, start, config):
         if corrector:
             await corrector.stop()
         await finish_chunk()
-        raw_text = committed
+        raw_text = language_guard.accept(committed)
         # Always publish the completed streaming hypothesis before slower
         # accuracy passes. Pausing mid-utterance must not stall the next words.
         if committed != last_text or refinement_chunks:
@@ -262,12 +282,14 @@ async def session(ws, events, start, config):
                 last_text = committed
         if corrector:
             committed = corrector.apply(committed)
+        committed = language_guard.accept(committed)
         if config.get("cleanup_enabled") and committed:
             from .llm import tidy
-            committed = await tidy(committed, cancelled)
+            committed = language_guard.accept(await tidy(committed, cancelled))
         tail_ms = (time.monotonic() - then) * 1000
         await events.send("final", text=committed, raw_text=raw_text, cache_metrics=metrics,
                           latency_ms=dict(tail=tail_ms, second_pass=second_pass_ms),
+                          language_policy=dict(allowed=["zh","en"],rejected_updates=language_guard.rejected+sum(m.get("language_rejected_updates",0) for m in metrics)),
                           context_corrections=corrector.accepted if corrector else 0,
                           context_review=dict(available=corrector.available,attempts=corrector.attempts,
                                               accepted=corrector.accepted,failures=corrector.failures) if corrector else None)

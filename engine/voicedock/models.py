@@ -312,7 +312,8 @@ class Models:
                 from mlx_qwen3_asr.load_models import load_model as load_asr
 
                 self.active_asr = mid
-                load_model = lambda p: load_asr(p)[0]
+                from .asr_language import BilingualASRModel
+                load_model = lambda p: BilingualASRModel(load_asr(p)[0],p)
             elif entry["role"] == "aligner":
                 from mlx_audio.stt.utils import load_model
             elif entry["role"] == "llm":
@@ -350,8 +351,9 @@ class Models:
         model = self.loaded[self.active_asr]
         context = context or {}
         hint = context_hint(context)
-        result = transcribe(audio, model=model, context=hint, max_new_tokens=512)
-        return result.text.strip()
+        from .asr_language import FORCED_LANGUAGE, supported
+        result = transcribe(audio, model=model, context=hint, language=FORCED_LANGUAGE, max_new_tokens=512)
+        return result.text.strip() if supported(result.text) else ""
 
     def align(self, audio, text):
         self.load("aligner")

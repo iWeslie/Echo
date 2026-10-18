@@ -239,3 +239,21 @@ def test_context_layer_keeps_fast_acoustic_batching_unchanged(monkeypatch):
     assert decoder.state.unfixed_token_num==2
     assert decoder.state._window_language is None
     assert len(seen)==24, 'Review must reuse an ordinary batch, not decode the audio twice'
+
+
+def test_foreign_second_pass_and_cleanup_never_reach_final_or_partial(monkeypatch):
+    from voicedock import llm
+    install_fakes(monkeypatch)
+    monkeypatch.setattr(asr.models,'transcribe',lambda *args:'ภาษาไทย')
+    async def tidy(*args):return '语音。こんにちは'
+    monkeypatch.setattr(llm,'tidy',tidy)
+    async def run():
+        ws,events=Socket(),Events()
+        await utterance(ws);await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws,events,{'two_pass':True},{'history_enabled':False,'cleanup_enabled':True})
+        assert all('ภาษาไทย' not in v.get('text','') and 'こんにちは' not in v.get('text','') for _,v in events.items)
+        final=next(v for k,v in events.items if k=='final')
+        assert final['text']=='语音。'
+        assert final['language_policy']['allowed']==['zh','en']
+        assert final['language_policy']['rejected_updates']>=2
+    asyncio.run(run())

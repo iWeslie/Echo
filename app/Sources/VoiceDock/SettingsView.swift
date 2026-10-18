@@ -164,6 +164,7 @@ struct SettingsView: View {
         }
       }
       Section("识别与上屏") {
+        LabeledContent("识别语言", value: "中文、英文（可混说）")
         Picker("上屏方式", selection: $store.insertionMode) {
           Text("边说边上屏").tag("stream")
           Text("完成后一次上屏").tag("final")

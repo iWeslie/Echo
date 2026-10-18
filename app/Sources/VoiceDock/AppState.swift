@@ -270,7 +270,7 @@ import SwiftUI
       try await engine.send(
         ws,
         [
-          "type": "start", "sample_rate": 16000, "format": "pcm_s16le", "language": "auto",
+          "type": "start", "sample_rate": 16000, "format": "pcm_s16le", "language": "zh-en",
           "two_pass": twoPass, "auto_endpoint": forConversation || hotkey.toggle,
           "contextual_revision": !forConversation && dictationMode == "stream" && contextCorrection,
           "context": [
@@ -325,6 +325,7 @@ import SwiftUI
               }
               if kind == "final", let final = event["text"] as? String {
                 dictationDiagnostics.contextReview(event["context_review"] as? [String: Any])
+                dictationDiagnostics.languagePolicy(event["language_policy"] as? [String: Any])
                 await liveWriter.flush()
                 guard dictationGeneration == generation else { return }
                 transcript = final

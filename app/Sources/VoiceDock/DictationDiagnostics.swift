@@ -43,6 +43,11 @@ import Foundation
     }
     lastPartial = now
   }
+  func languagePolicy(_ summary: [String: Any]?) {
+    if let rejected = summary?["rejected_updates"] as? Int {
+      state["language_rejected_updates"] = rejected
+    }
+  }
   func contextReview(_ summary: [String: Any]?) {
     guard let summary else { return }
     for key in ["available", "attempts", "accepted", "failures"] {
