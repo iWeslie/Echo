@@ -1,25 +1,29 @@
 # 验证记录
 
-Apple M4、32 GiB、macOS 27.0.1、Xcode 27.0；2026-10-18。有效范围为全本地部署。
+2026-10-18；Apple M4、32 GiB、macOS 27.0.1、Xcode 27.0。识别、Qwen3 大语言模型与声音合成全部本机运行。
 
-| 检查 | 已有证据 |
+| 检查 | 当前证据与边界 |
 |---|---|
-| Python 回归 | `outputs/python-tests-local.log`：220 项通过；覆盖协议、鉴权、切句、真实 Opus 编解码、波形窗口和保持音高的语速调整。模型替身仅用于协议边界。 |
-| Swift 回归 | `outputs/swift-tests-native-redesign.log`：2 项 XCTest 通过，含 200 条共享切句用例。 |
-| 原生编译 | `outputs/build-native-redesign.log`；最终包构建另见 `outputs/release-build.log`。 |
-| 全新 UI 实机交互 | 侧栏切换、搜索、独立设置窗口、项目选择、时间线/审听、检查器、方向键与回车编辑、采样级初值与保存、真实本地合成、停止播放、文字对话、回复播放与正常结束均已实际操作。修复首次编辑初值、检查器实时刷新和取消后旧连接报错。深浅色/最终包验收持续记录于 `docs/UI-ACCEPTANCE.md`。 |
-| 完全离线对话 | `outputs/qa/offline-acceptance-cached.log`：真实 Qwen3 4B 十轮，保留“小林”记忆，产生真实克隆音频，Python socket 审计禁止外网。预热文字到 PCM 首包约 0.68–0.8 秒，未包含完整 ASR 和扬声器。 |
-| 长语音与自动打断 | `outputs/qa/offline-speech-acceptance.log`：约 81 秒连续输入、多段提交；修复线程清理后的 `outputs/qa/offline-barge-in.log` 打断约 724 ms，无 MLX 跨线程销毁警告。 |
-| ASR 缓存 | `outputs/qa/streaming-backend-probe.log`：缓存后更新约 101–424 ms；声学窗口重编码与解码前缀复用，不宣称编码器全量增量。 |
-| 三个 TTS 档位 | `outputs/qa/model-profiles.json`：0.6B 8bit、0.6B 4bit、1.7B 8bit 全部真实推理；1.7B 当前不达实时，其他档位 RTF 仍高于 0.5 目标。 |
-| 十句音色评估 | `outputs/qa/voice-evaluation-ten.log`：十句中英混说测试 CER 0，平均 CAM++ 相似度约 0.610；仅系统参考录音测试，不能推算真实用户/影视音色质量。 |
-| 原生实际出声 | `outputs/qa/native-playback-metrics.json`、`native-playback-warm.json`：音频播放回调确认实际播放；冷启动约 9.78 秒，并行打包负载下预热约 2.63 秒，不能当作完整 1.8 秒通过。 |
-| 三小时时间线后端 | `outputs/qa/timeline-benchmark.json`：合成 3 小时、210 个窗口，中位 5 ms、P95 约 9.3 ms；不是原生 60fps 证据。 |
-| 重叠模型 | `outputs/qa/overlap-model.log`：公开 ONNX 权重 hash 核验、单人声音重叠比 0；多人准确率待验证。 |
-| 媒体打包 | 自行编译 FFmpeg 8.0.1，禁用 GPL/nonfree/网络/自动外部依赖；包含源码与构建配置，加入 libopus；内置 Python 已验证导入 mlx_lm 与 mlx_qwen3_asr。 |
+| Python 回归 | `outputs/python-tests-local.log`：265 项通过。包含鉴权、协议、218 条共享分句用例、Unicode 稳定前缀、超时切句与取消、真实 Opus 编解码、SDK 完成竞态、字幕、采样裁剪质量、缓存清理与后台进程暂停。模型替身仅用于协议与边界测试。 |
+| Swift 回归 | `outputs/native-tests-final.log`：5 项 XCTest 通过；4 项文本/Unicode/超时测试，1 项真实 SDK→原生音频播放集成测试。最后一轮约 51 秒。 |
+| 真实 Mac 播放 | `outputs/qa/native-robot-playback.json`：PCM 和 Opus 各执行 say、文字对话、按 20ms 节奏传入系统测试录音的语音对话，共 6 次原生播放开始/结束回调；远端收到完成事件时已实际播完。最新两次完整录音→实际出声为约 2.526 与 2.589 秒，未达到 1.8 秒目标。文字输入的预热约 1.078 秒不计作完整语音性能。 |
+| 独立机器人服务 | `outputs/qa/robot-acceptance.json`：独立 loopback 管理/机器人端口、独立鉴权，真实 PCM/Opus say/listen/converse，socket 审计未见外网连接。SDK 返回可播放 PCM；实体设备仍未验收。 |
+| 工作室十阶段 | `outputs/qa/studio-separation-acceptance.log/json`：64 秒系统测试录音，真实两个人声分离分块、上下文重叠和交叉淡化，拼接后的母版/人声/伴奏时长一致；VAD、ASR、词级对齐、CAM++、响度、削波、重叠与伴奏能量比均实际计算。不能替代多人影视素材验收。 |
+| 字幕与恢复 | `outputs/qa/studio-resume-subtitles.log`：真实 MKV 文字字幕抽取、故意不一致的字幕被标出；第一段对齐完成后暂停，继续时复用该段而仅计算其余两段。 |
+| 分离彻底离线 | `outputs/qa/separation-worker-offline.log/json`：固定 SHA-256 权重及随附配置，推理子进程禁止网络连接，5.22 秒参考录音真实分离成功，推理约 16 秒。模型下载在设置中单独进行。 |
+| 完全离线多轮 | `outputs/qa/offline-acceptance-cached.log`：真实本地 Qwen3 4B 十轮、保留“小林”记忆、输出真实音频，禁止外网连接；预热文字到 PCM 首包约 0.68–0.8 秒。 |
+| 长语音与打断 | `outputs/qa/offline-speech-acceptance.log`：约 81 秒输入，多次 VAD 提交；修复后的 `offline-barge-in.log` 打断约 724 ms，未出现 MLX 跨线程销毁错误。 |
+| ASR 缓存 | `streaming-backend-probe.log`：缓存后更新约 101–424 ms；声学窗口重编码加解码前缀复用，不宣称完整增量编码器。 |
+| 三个 TTS 档位 | `outputs/qa/model-profiles.json`：0.6B 8bit、0.6B 4bit、1.7B 8bit 均真实生成；标准/轻量档仍高于 RTF 0.5 目标，高质量档不能保证实时。 |
+| 十句音色评估 | `outputs/qa/voice-evaluation-ten.log`：中英混说十句 CER 0，平均 CAM++ 相似度约 0.610。仅系统参考声音，不能推算本人或影视音色质量。 |
+| 三小时时间线 | `outputs/qa/timeline-benchmark.json`：合成 3 小时、210 个窗口，中位约 5 ms、P95 约 9.3 ms。不是原生连续 60fps 证据。 |
+| 原生交互 | 见 `UI-ACCEPTANCE.md`；已实际操作侧栏、菜单、设置、素材导入、表格、检查器、时间线、裁剪弹窗、本地合成和文字对话。 |
+| 发布产物 | `outputs/package-native-redesign.log`、`release-build.log`：Release 编译、嵌入 Python/MLX/Torch/分离依赖、LGPL FFmpeg 及对应源码、Opus、嵌套 ad-hoc 签名、DMG；最终签名、镜像、文件校验见 `outputs/delivery-verification.json`。 |
 
-## 仍未通过的边界
+独立迁移检查 `outputs/relocation-verification.json` 已通过：在同一 Mac 的临时目录中复制 App，移除 Homebrew PATH，使用空数据目录启动内置引擎；全部 11 个模型正确标记未下载，鉴权、Opus、ffprobe、分离配置及依赖导入正常，运行后签名仍有效。这不能替代另一台 Mac 的图形安装验收。
 
-系统权限未授权，不能宣称已通过全局上屏、真实麦克风或回声消除验收。RTF≤0.5、ASR 首字≤700ms、热键 HUD≤80ms、尾部≤600ms、完整实际出声≤1.8 秒与长时间线 60fps 保持开放。机器人硬件、全新系统安装、本人录音基线、声纹标注集和 Developer ID 公证也尚未完成。
+## 开放的验收
 
-本地部署无需 Claude 凭据或远程 CUDA 主机，相关要求已删除。
+用户已选择“稍后授权，先完成其他验收”。真实麦克风、输入监控、辅助功能、全局上屏矩阵与回声消除因此保持开放，不再索取任何云凭据。RTF≤0.5、完整语音实际出声≤1.8 秒、ASR 首字/尾部、HUD 时间及原生三小时时间线 60fps 尚未全部达标或验证。
+
+看板的 Swift Charts 页面会使本机 SkyComputerUseService 在 AX 树读取中崩溃，VoiceDock 仍保持运行；图表交互与组合无障碍状态不记作通过。本人 30 条录音、50 正/50 负声纹标签、实体机器人、其他/全新 Mac 与 Developer ID 公证条件仍缺失。

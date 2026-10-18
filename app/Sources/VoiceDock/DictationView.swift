@@ -79,7 +79,7 @@ struct DictationView: View {
             if !permissions.microphone || !permissions.monitoring || !permissions.accessibility {
               SettingsButton("设置权限…", pane: "privacy")
             }
-          }
+          }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         BottomBar {
           Text("\(entries.count) 条记录")

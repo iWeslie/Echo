@@ -161,3 +161,67 @@ def test_robot_audio_upload_uses_independent_auth(monkeypatch):
         ws.send_bytes(b"\0" * 640)
         ws.send_json({"type": "stop"})
         assert ws.receive_json()["text"] == ""
+
+def test_profile_includes_endpoint_detector_and_blocks_active_switch():
+    from voicedock.models import INTERACTIVE,models
+    result=client.post('/v1/profile',json={'profile':'standard'})
+    assert 'vad' in result.json()['models']
+    INTERACTIVE.set()
+    try:
+        assert client.post('/v1/profile',json={'profile':'low'}).status_code==409
+        assert client.post('/v1/models/asr-standard/unload').status_code==409
+    finally: INTERACTIVE.clear()
+
+def test_out_of_bounds_trim_preserves_saved_range():
+    import soundfile as sf
+    project=store.create_project('range validation')
+    folder=store.ROOT/'projects'/project['id']/'media'/'test_media';folder.mkdir(parents=True)
+    sf.write(folder/'analysis.flac',np.zeros(16000,dtype='float32'),16000)
+    with store.project_db(project['id']) as db:
+        db.execute('INSERT INTO candidates(id,media_id,start_ms,end_ms,text,dur_s) VALUES(?,?,?,?,?,?)',('out_of_bounds','test_media',0,1000,'original',1))
+    result=client.patch('/v1/clips/out_of_bounds',json=dict(project_id=project['id'],end_sample=90000,text='changed'))
+    assert result.status_code==400
+    with store.project_db(project['id']) as db: saved=dict(db.execute('SELECT * FROM candidates WHERE id=?',('out_of_bounds',)).fetchone())
+    assert saved['end_ms']==1000 and saved['text']=='original'
+
+
+def test_invalid_robot_update_preserves_working_listener(monkeypatch):
+    from types import SimpleNamespace
+    from voicedock.server import ROBOT
+    current = SimpleNamespace(should_exit=False)
+    monkeypatch.setitem(ROBOT, "server", current)
+    monkeypatch.setitem(ROBOT, "port", 8765)
+    monkeypatch.setitem(ROBOT, "host", "127.0.0.1")
+    assert client.post('/v1/robot/config', json=dict(enabled=True,token='short')).status_code==400
+    assert current.should_exit is False
+    assert ROBOT['server'] is current
+    assert client.post('/v1/robot/config', json=dict(enabled=True,token='valid-token-for-robot-tests',port=80)).status_code==400
+    assert current.should_exit is False
+
+
+def test_manual_selection_uses_vocals_and_measures_quality(monkeypatch):
+    import soundfile as sf
+    from voicedock.models import models
+    from voicedock import analysis
+    project=store.create_project('manual sample selection')
+    folder=store.ROOT/'projects'/project['id']/'media'/'selection_media'
+    folder.mkdir(parents=True)
+    signal=np.sin(np.arange(16000)*2*np.pi*440/16000).astype('float32')
+    sf.write(folder/'analysis.flac',signal*0.5,16000)
+    sf.write(folder/'vocals16.flac',signal*0.2,16000)
+    with store.project_db(project['id']) as db:
+        db.execute('INSERT INTO media VALUES(?,?,?)',('selection_media','unused-source',json.dumps({})))
+    recognized=[]
+    def transcribe(audio):
+        recognized.append(audio)
+        return 'Selected vocal recording'
+    monkeypatch.setattr(models,'transcribe',transcribe)
+    monkeypatch.setattr(analysis,'embedding',lambda audio:np.array([1.,0.]))
+    monkeypatch.setattr(analysis,'overlap_ratio',lambda audio:0.)
+    response=client.post(f"/v1/projects/{project['id']}/media/selection_media/clips",json=dict(start=0.1000625,end=0.9000625,seed=True))
+    assert response.status_code==200,response.text
+    clip=response.json()
+    assert clip['start_sample']==1601 and clip['end_sample']==14401
+    assert clip['text']=='Selected vocal recording' and clip['seed']==1
+    assert -30<clip['lufs']<-10 and clip['overlap']==0 and json.loads(clip['embedding'])==[1.,0.]
+    assert np.max(np.abs(recognized[0]))<0.201

@@ -19,9 +19,12 @@ channels:
   converse:
     address: /v1/converse
     description: Start selects a local voice and reference; user_text, 16kHz PCM16 audio, barge_in, playback_started/finished, end; local Qwen deltas and 24kHz PCM16 output.
+  playbackSink:
+    address: /v1/playback/sink
+    description: Private authenticated native Mac player connection. A bounded relay carries PCM and segment events; playback_started/finished report actual Mac audio callbacks on the shared monotonic clock.
   robot:
     address: /robot/v1
-    description: Optional isolated LAN listener. Separate bearer token; mode say/converse; PCM16 or 20ms Opus frames negotiated in the start/ready exchange.
+    description: Optional isolated LAN listener. Separate bearer token; mode say/listen/converse; play_on mac (default) waits for actual native playback completion, robot returns audio; PCM16 or 20ms Opus frames negotiated in the start/ready exchange.
 components:
   securitySchemes:
     bearer:

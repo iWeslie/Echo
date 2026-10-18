@@ -92,19 +92,26 @@ struct StudioProjectView: View {
   @State private var single = false
   @State private var threshold = 0.65
   @State private var minDuration = 3.0
+  @State private var maxDuration = 15.0
+  @State private var penalty = 0.5
+  @State private var excludeOverlap = true
   @State private var minSNR = 10.0
   @State private var maxAccomp = 0.2
   @State private var maxClipping = 0.01
   @State private var matchScope = "project"
   @State private var filter = "all"
+  @State private var matchedIDs: Set<String>?
+  @State private var storageSummary: ProjectStorage?
+  @State private var storageMessage = ""
   @State private var inspecting = false
   @State private var inspectorTab = "clip"
   @State private var creating = false
+  @State private var recordingSheet = false
   @State private var player: AVAudioPlayer?
   @State private var playing = false
   @State private var preview: AVPlayer?
   @State private var editing: Clip?
-  @State private var importing: MediaImport?
+  @State private var importing: MediaImportBatch?
   private let steps = [
     "探测素材", "抽取音轨", "代理视频", "多级波形", "人声分离", "语音活动检测", "说话人分离", "语音转写", "候选片段", "音频质量",
   ]
@@ -112,12 +119,21 @@ struct StudioProjectView: View {
   private var currentMedia: Media? { media.first { $0.id == selectedMedia } }
   private var displayed: [Clip] {
     clips.filter {
-      (filter == "all" || $0.status == filter)
+      (mode != "review"
+        || ((filter == "all" || $0.status == filter) && (matchedIDs?.contains($0.id) ?? true)))
         && (mode != "timeline" || $0.media_id == selectedMedia) && $0.dur_s >= minDuration
     }
   }
   private var accepted: [Clip] { clips.filter { $0.status == "accepted" } }
   private var acceptedSeconds: Double { accepted.reduce(0) { $0 + $1.dur_s } }
+  private var recommended: Clip? {
+    let eligible = accepted.filter { (3...12.1).contains($0.dur_s) && ($0.overlap ?? 0) == 0 }
+    func rank(_ clip: Clip) -> Double {
+      (clip.dur_s >= 5 ? 2.0 : 0) + (clip.parsedTags.contains("reference") ? 3 : 0)
+        + min(40, clip.snr_db ?? 0) / 40 - clip.clip_ratio * 100 - (clip.accomp_ratio ?? 0)
+    }
+    return eligible.max { rank($0) < rank($1) }
+  }
   private var project: Project? { store.projects.first { $0.id == projectID } }
   var body: some View {
     VStack(spacing: 0) {
@@ -141,7 +157,12 @@ struct StudioProjectView: View {
         }.pickerStyle(.segmented).frame(width: 320)
       }
       ToolbarItemGroup {
-        Button("导入素材", systemImage: "square.and.arrow.down") { pickMedia() }.help("导入音视频…")
+        Menu {
+          Button("导入音视频…") { pickMedia() }
+          Button("录制声音…") { recordingSheet = true }
+        } label: {
+          Label("添加素材", systemImage: "square.and.arrow.down")
+        }.help("导入素材或录制声音")
         Button("检查器", systemImage: "sidebar.right") { inspecting.toggle() }.help("显示工作室检查器")
       }
     }
@@ -149,22 +170,68 @@ struct StudioProjectView: View {
       inspector.inspectorColumnWidth(min: 250, ideal: 290, max: 360)
     }
     .task { await reload() }
-    .onChange(of: selectedMedia) { _, _ in loadPreview() }
+    .task(id: job?.id) {
+      guard let initial = job, initial.state == "running" else { return }
+      do {
+        try await store.engine.awaitJob(initial) {
+          job = $0
+          store.activeJob = $0
+        }
+        await reload()
+      } catch is CancellationError {} catch { store.error = error.localizedDescription }
+    }
+    .onChange(of: mode) { _, value in
+      if value == "output",
+        current?.status != "accepted" || !(3...12.1).contains(current?.dur_s ?? 0)
+      {
+        selectedClip = recommended?.id
+      }
+    }
+    .onChange(of: minDuration) { _, value in maxDuration = max(maxDuration, value) }
+    .onChange(of: selectedMedia) { _, _ in
+      loadPreview()
+      Task { await loadStorage() }
+    }
     .onChange(of: selectedClip) { _, _ in
       if let current {
         preview?.seek(
           to: CMTime(seconds: Double(current.start_ms) / 1000, preferredTimescale: 16000))
       }
     }
-    .sheet(isPresented: $creating) { CreateVoiceSheet(projectID: projectID, clip: current) }
+    .sheet(isPresented: $creating) {
+      CreateVoiceSheet(
+        projectID: projectID, clip: current, thirdPartyDefault: referenceIsThirdParty)
+    }
+    .sheet(isPresented: $recordingSheet) {
+      RecorderSheet { url, _ in
+        Task {
+          await store.perform {
+            let item: Media = try await store.engine.call(
+              "/v1/projects/\(projectID)/media", method: "POST",
+              body: ["path": url.path, "audio_stream": 0])
+            selectedMedia = item.id
+            clean = true
+            single = true
+            mode = "pipeline"
+            let initial: Job = try await store.engine.call(
+              "/v1/projects/\(projectID)/pipeline/run", method: "POST",
+              body: ["media_id": item.id, "clean_recording": true, "single_speaker": true])
+            job = initial
+            store.activeJob = initial
+            await reload()
+          }
+        }
+      }
+    }
     .sheet(item: $editing) { clip in
       ClipEditorSheet(projectID: projectID, clip: clip) { await reload() }
     }
-    .sheet(item: $importing) { item in
-      MediaImportSheet(item: item) { stream in
+    .sheet(item: $importing) { batch in
+      MediaImportSheet(batch: batch) { item in
+        var body: [String: Any] = ["path": item.path, "audio_stream": item.stream]
+        if item.subtitle != -2 { body["subtitle_stream"] = item.subtitle }
         let media: Media = try await store.engine.call(
-          "/v1/projects/\(projectID)/media", method: "POST",
-          body: ["path": item.path, "audio_stream": stream])
+          "/v1/projects/\(projectID)/media", method: "POST", body: body)
         selectedMedia = media.id
         await reload()
       }
@@ -210,7 +277,7 @@ struct StudioProjectView: View {
       }
     }
     .dropDestination(for: URL.self) { urls, _ in
-      if let url = urls.first { inspectMedia(url) }
+      if !urls.isEmpty { prepareImport(urls) }
       return !urls.isEmpty
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -325,6 +392,12 @@ struct StudioProjectView: View {
           Text("已拒绝").tag("rejected")
         }.frame(width: 190)
         Spacer()
+        if matchedIDs != nil {
+          Button("显示全部片段") {
+            matchedIDs = nil
+            filter = "all"
+          }
+        }
         Button("匹配条件…", systemImage: "line.3.horizontal.decrease") {
           inspectorTab = "filter"
           inspecting = true
@@ -351,6 +424,10 @@ struct StudioProjectView: View {
       }.width(80)
       TableColumn("时长") { clip in Text("\(clip.dur_s, specifier: "%.1f") s").monospacedDigit() }
         .width(55)
+      TableColumn("相似度") { clip in
+        Text(clip.score == 0 ? "—" : String(format: "%.3f", clip.score)).monospacedDigit()
+          .foregroundStyle(.secondary)
+      }.width(65)
       TableColumn("状态") { clip in
         Image(
           systemName: clip.status == "accepted"
@@ -445,6 +522,12 @@ struct StudioProjectView: View {
               Optional(clip.id))
           }
         }
+        if let recommended {
+          LabeledContent("推荐参考") {
+            Text("\(recommended.dur_s, specifier: "%.1f") 秒").foregroundStyle(.secondary)
+            Button("使用推荐") { selectedClip = recommended.id }
+          }
+        }
         if let current { Text(current.text).foregroundStyle(.secondary).textSelection(.enabled) }
         Button("创建零样本音色…", systemImage: "person.wave.2") { creating = true }.disabled(
           current?.status != "accepted" || !(3...12.1).contains(current?.dur_s ?? 0))
@@ -469,10 +552,13 @@ struct StudioProjectView: View {
       Picker("检查器", selection: $inspectorTab) {
         Text("片段").tag("clip")
         Text("筛选").tag("filter")
+        Text("统计").tag("statistics")
       }.pickerStyle(.segmented).labelsHidden().padding(12)
-      if inspectorTab == "filter" {
+      if inspectorTab == "statistics" {
+        StudioStatisticsView(clips: clips, threshold: threshold)
+      } else if inspectorTab == "filter" {
         filterInspector
-      } else if let current {
+      } else if let current, ["timeline", "review", "output"].contains(mode) {
         clipInspector(current)
       } else if let item = currentMedia {
         Form {
@@ -482,8 +568,32 @@ struct StudioProjectView: View {
             Text(item.path).font(.caption).textSelection(.enabled)
           }
           Section {
+            if !FileManager.default.fileExists(atPath: item.path) {
+              Label("原始文件无法访问", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            }
             Button("处理素材") { mode = "pipeline" }
             Button("在访达中显示") { revealMedia() }
+            Button("重新定位原始文件…") { relocate(item) }
+          }
+          Section("项目存储") {
+            if let storageSummary {
+              LabeledContent(
+                "占用",
+                value: ByteCountFormatter.string(
+                  fromByteCount: storageSummary.bytes, countStyle: .file))
+              LabeledContent(
+                "可清理",
+                value: ByteCountFormatter.string(
+                  fromByteCount: storageSummary.reclaimable_bytes, countStyle: .file))
+              if storageSummary.preserved_media > 0 {
+                Text("已被其他项目引用的素材缓存会保留。").font(.caption).foregroundStyle(.secondary)
+              }
+            }
+            Button("清理中间文件", role: .destructive) { clearCache() }.disabled(
+              job?.state == "running" || (storageSummary?.reclaimable_bytes ?? 0) == 0)
+            if !storageMessage.isEmpty {
+              Text(storageMessage).font(.caption).foregroundStyle(.secondary)
+            }
           }
         }.formStyle(.grouped)
       } else {
@@ -506,11 +616,15 @@ struct StudioProjectView: View {
         Slider(value: $minDuration, in: 3...12, step: 0.5).accessibilityLabel("最短片段")
         LabeledContent("最低估计信噪比", value: "\(Int(minSNR)) dB")
         Slider(value: $minSNR, in: 0...40).accessibilityLabel("最低估计信噪比")
-        LabeledContent("伴奏残留上限", value: "\(Int(maxAccomp * 100))%")
-        Slider(value: $maxAccomp, in: 0...1).accessibilityLabel("伴奏残留上限")
+        LabeledContent("伴奏/人声上限", value: "\(Int(maxAccomp * 100))%")
+        Slider(value: $maxAccomp, in: 0...1).accessibilityLabel("伴奏/人声上限")
         LabeledContent("削波上限", value: String(format: "%.1f%%", maxClipping * 100))
         Slider(value: $maxClipping, in: 0...0.1).accessibilityLabel("削波上限")
-        Text("匹配时排除重叠说话的片段。").font(.caption).foregroundStyle(.secondary)
+        LabeledContent("最长片段", value: String(format: "%.1f 秒", maxDuration))
+        Slider(value: $maxDuration, in: minDuration...30, step: 0.5).accessibilityLabel("最长片段")
+        LabeledContent("负样本影响", value: String(format: "%.2f", penalty))
+        Slider(value: $penalty, in: 0...1, step: 0.05).accessibilityLabel("负样本影响")
+        Toggle("排除重叠说话", isOn: $excludeOverlap)
       }
       Section { Button("匹配更多") { match() }.disabled(!clips.contains { $0.seed == 1 }) }
     }.formStyle(.grouped)
@@ -519,10 +633,14 @@ struct StudioProjectView: View {
     Form {
       Section("片段") {
         Text(clip.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        if let difference = clip.subtitle_difference, difference > 0.2 {
+          Label("与参考字幕不一致，建议校对", systemImage: "exclamationmark.triangle").font(.caption)
+            .foregroundStyle(.orange)
+        }
         LabeledContent(
           "入点", value: timecode(Double(clip.start_sample ?? clip.start_ms * 16) / 16000))
         LabeledContent("出点", value: timecode(Double(clip.end_sample ?? clip.end_ms * 16) / 16000))
-        LabeledContent("说话人", value: clip.speaker_cluster)
+        LabeledContent("说话人", value: speakerTitle(clip.speaker_cluster))
         LabeledContent("状态", value: statusName(clip.status))
         Button("编辑文字与裁剪…") { edit(clip) }
         Button(
@@ -534,7 +652,7 @@ struct StudioProjectView: View {
         LabeledContent("削波", value: String(format: "%.2f%%", clip.clip_ratio * 100))
         LabeledContent("估计信噪比", value: clip.snr_db.map { String(format: "%.1f dB", $0) } ?? "—")
         LabeledContent(
-          "伴奏残留", value: clip.accomp_ratio.map { String(format: "%.1f%%", $0 * 100) } ?? "—")
+          "伴奏/人声能量比", value: clip.accomp_ratio.map { String(format: "%.1f%%", $0 * 100) } ?? "—")
         LabeledContent("重叠说话", value: clip.overlap.map { $0 == 0 ? "未检测到" : "有重叠" } ?? "未分析")
         LabeledContent("匹配分数", value: String(format: "%.3f", clip.score))
       }
@@ -566,6 +684,17 @@ struct StudioProjectView: View {
   private func reload() async {
     await store.perform {
       media = try await store.engine.get("/v1/projects/\(projectID)/media")
+      if job == nil {
+        let jobs: [Job] = try await store.engine.get("/v1/projects/\(projectID)/jobs")
+        job = jobs.first
+        if let previous = job {
+          clean = previous.options?.clean_recording ?? false
+          single = previous.options?.single_speaker ?? false
+          if media.contains(where: { $0.id == previous.media_id }) {
+            selectedMedia = previous.media_id
+          }
+        }
+      }
       var all: [Clip] = []
       var offset = 0
       while true {
@@ -579,27 +708,82 @@ struct StudioProjectView: View {
       if selectedMedia == nil { selectedMedia = media.first?.id }
       if selectedClip == nil { selectedClip = clips.first?.id }
       loadPreview()
+      await loadStorage()
     }
   }
-  private func pickMedia() { if let url = store.pickFile() { inspectMedia(url) } }
-  private func inspectMedia(_ url: URL) {
+  private func loadStorage() async {
+    storageSummary = try? await store.engine.get("/v1/projects/\(projectID)/storage")
+  }
+  private func clearCache() {
     Task {
       await store.perform {
-        let object = try await store.engine.raw("/v1/media/probe", body: ["path": url.path])
-        let streams = (object["streams"] as? [[String: Any]] ?? []).filter {
-          $0["codec_type"] as? String == "audio"
-        }
-        guard !streams.isEmpty else {
-          throw NSError(domain: "Media", code: 1, userInfo: [NSLocalizedDescriptionKey: "素材没有可用音轨"])
-        }
-        let tracks = streams.enumerated().map { index, stream in
-          let tags = stream["tags"] as? [String: Any]
-          return
-            "音轨 \(index + 1) · \(tags?["language"] as? String ?? "未知语言") · \(stream["codec_name"] as? String ?? "")"
-        }
-        importing = MediaImport(path: url.path, tracks: tracks)
+        let result: ProjectStorage = try await store.engine.call(
+          "/v1/projects/\(projectID)/cache/clear", method: "POST", body: [:])
+        storageMessage =
+          "已清理 "
+          + ByteCountFormatter.string(fromByteCount: result.removed_bytes ?? 0, countStyle: .file)
+        storageSummary = result
+        await reload()
       }
     }
+  }
+  private func relocate(_ item: Media) {
+    guard let url = store.pickFile() else { return }
+    Task {
+      await store.perform {
+        let _: Media = try await store.engine.call(
+          "/v1/projects/\(projectID)/media/\(item.id)/relocate", method: "POST",
+          body: ["path": url.path])
+        await reload()
+      }
+    }
+  }
+  private var referenceIsThirdParty: Bool {
+    guard let current, let source = media.first(where: { $0.id == current.media_id }),
+      let root = store.engine.health?.data_root
+    else { return true }
+    let recordings =
+      URL(fileURLWithPath: root).appendingPathComponent("recordings").standardizedFileURL.path + "/"
+    return !URL(fileURLWithPath: source.path).standardizedFileURL.path.hasPrefix(recordings)
+  }
+  private func pickMedia() {
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = true
+    panel.allowsMultipleSelection = true
+    panel.message = "选择音视频文件或包含素材的文件夹。"
+    guard panel.runModal() == .OK else { return }
+    prepareImport(panel.urls)
+  }
+  private func prepareImport(_ urls: [URL]) {
+    let supported: Set<String> = [
+      "mp4", "mkv", "mov", "m4v", "avi", "webm", "mp3", "m4a", "aac", "wav", "flac", "aiff", "aif",
+      "ogg", "opus", "mpg", "mpeg", "m2ts", "ts",
+    ]
+    var files: Set<URL> = []
+    for url in urls {
+      if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+        if let enumerator = FileManager.default.enumerator(
+          at: url, includingPropertiesForKeys: [.isRegularFileKey],
+          options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        {
+          for case let file as URL in enumerator
+          where supported.contains(file.pathExtension.lowercased()) {
+            if (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+              files.insert(file.standardizedFileURL)
+            }
+          }
+        }
+      } else {
+        files.insert(url.standardizedFileURL)
+      }
+    }
+    guard !files.isEmpty else {
+      store.error = "所选文件夹中没有支持的音视频文件。"
+      return
+    }
+    importing = MediaImportBatch(
+      urls: files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending })
   }
   private func pausePipeline() {
     if let job {
@@ -613,24 +797,25 @@ struct StudioProjectView: View {
         let initial: Job = try await store.engine.call(
           "/v1/projects/\(projectID)/pipeline/run", method: "POST",
           body: ["media_id": selectedMedia, "clean_recording": clean, "single_speaker": single])
-        try await store.engine.awaitJob(initial) {
-          job = $0
-          store.activeJob = $0
-        }
-        await reload()
+        job = initial
+        store.activeJob = initial
       }
     }
   }
   private func match() {
     Task {
       await store.perform {
-        let _: [Clip] = try await store.engine.call(
+        let matches: [Clip] = try await store.engine.call(
           "/v1/projects/\(projectID)/match", method: "POST",
           body: [
-            "threshold": threshold, "min_duration": minDuration, "max_duration": 15,
+            "threshold": threshold, "min_duration": minDuration, "max_duration": maxDuration,
+            "penalty": penalty, "exclude_overlap": excludeOverlap,
             "min_snr": minSNR, "max_accomp": maxAccomp, "max_clip": maxClipping,
             "media_id": matchScope == "current" ? selectedMedia ?? "" : "",
           ])
+        matchedIDs = Set(matches.map(\.id))
+        filter = "pending"
+        selectedClip = matches.first?.id
         mode = "review"
         await reload()
       }

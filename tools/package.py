@@ -176,12 +176,13 @@ def main():
         os.environ,
         PYTHONPATH=str(resources / "PythonPackages") + ":" + str(resources / "Engine"),
         VOICEDOCK_DATA=str(OUT / "packaged-runtime-check"),
+        PYTHONDONTWRITEBYTECODE="1",
     )
     run(
         [
             resources / "Runtime/bin/python3.12",
             "-c",
-            'import fastapi, soundfile, numpy, onnxruntime, mlx_lm, mlx_qwen3_asr; from voicedock.server import app; print("Embedded runtime imports passed")',
+            'import fastapi, soundfile, numpy, onnxruntime, mlx_lm, mlx_qwen3_asr, torch; import audio_separator; from voicedock.separation import local_separator; from voicedock.server import app; print("Embedded runtime imports passed")',
         ],
         env=python_env,
     )

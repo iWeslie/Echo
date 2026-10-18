@@ -33,6 +33,7 @@ import Security
     }
     var env = ProcessInfo.processInfo.environment
     env["PYTHONUNBUFFERED"] = "1"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["VOICEDOCK_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
     env["PATH"] = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     if let resources = Bundle.main.resourceURL, bundled != nil {

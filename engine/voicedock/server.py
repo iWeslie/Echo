@@ -54,7 +54,7 @@ async def lifespan(application):
 
 
 app = FastAPI(title="VoiceDock Engine", version="1.0.0", lifespan=lifespan)
-ROBOT = {"server": None, "task": None, "port": 0}
+ROBOT = {"server": None, "task": None, "port": 0, "host": "0.0.0.0"}
 
 
 @app.middleware("http")
@@ -118,6 +118,8 @@ async def model_action(mid: str, action: str):
         "unload",
     ]:
         raise HTTPException(404)
+    if action != "download" and INTERACTIVE.is_set():
+        raise HTTPException(409,detail="当前正在使用语音模型，请结束听写、合成或对话后再操作")
     jid, work = studio.start_job("model", lambda jid: model_work(mid, action, jid))
     if action == "download":
         asyncio.create_task(asyncio.to_thread(work))
@@ -147,6 +149,8 @@ def configuration():
 
 @app.post("/v1/config")
 async def configure(payload: dict):
+    if INTERACTIVE.is_set() and any(payload.get(role+"_model",getattr(models,"active_"+role)) != getattr(models,"active_"+role) for role in ["asr","tts","llm"]):
+        raise HTTPException(409,detail="请先结束当前听写、合成或对话，再切换模型")
     if any(k in payload for k in ["claude_key", "claude_model", "api_key", "llm_endpoint"]):
         raise ValueError("VoiceDock 使用本地开源模型，不接受云端凭据或远程推理地址")
     for key in CONFIG:
@@ -194,8 +198,9 @@ async def memory_profile(payload: dict):
     name = payload.get("profile","standard")
     if name not in profiles: raise ValueError("无效内存档位")
     asr,tts = profiles[name]
+    required=[asr,tts,"llm-local","vad"]
     await configure(dict(asr_model=asr,tts_model=tts,memory_profile=name))
-    return dict(profile=name,models=[asr,tts,"llm-local"],missing=[x["id"] for x in models.catalog() if x["id"] in [asr,tts,"llm-local"] and x["state"]=="missing"])
+    return dict(profile=name,models=required,missing=[x["id"] for x in models.catalog() if x["id"] in required and x["state"]=="missing"])
 
 
 class ProjectInput(BaseModel):
@@ -250,8 +255,26 @@ async def recording_analyze(payload: dict):
 @app.post("/v1/projects/{pid}/media")
 async def media_add(pid: str, payload: dict):
     return await asyncio.to_thread(
-        studio.add_media, pid, payload["path"], int(payload.get("audio_stream", 0))
+        studio.add_media, pid, payload["path"], int(payload.get("audio_stream", 0)), payload.get("subtitle_stream")
     )
+
+
+@app.post("/v1/projects/{pid}/media/{mid}/relocate")
+async def relocate_media(pid: str, mid: str, payload: dict):
+    from .media_files import relocate
+    return await asyncio.to_thread(relocate,pid,mid,payload["path"])
+
+
+@app.get("/v1/projects/{pid}/storage")
+async def project_storage(pid: str):
+    from .media_files import storage
+    return await asyncio.to_thread(storage,pid)
+
+
+@app.post("/v1/projects/{pid}/cache/clear")
+async def clear_project_cache(pid: str):
+    from .media_files import storage
+    return await asyncio.to_thread(storage,pid,True)
 
 
 @app.post("/v1/projects/{pid}/pipeline/run")
@@ -261,6 +284,11 @@ async def run_pipeline(pid: str, payload: dict):
     )
     asyncio.create_task(asyncio.to_thread(work))
     return studio.JOBS[jid]
+
+
+@app.get("/v1/projects/{pid}/jobs")
+def project_jobs(pid: str):
+    return studio.project_jobs(pid)
 
 
 @app.get("/v1/jobs/{jid}")
@@ -290,31 +318,32 @@ def candidates(pid: str, status: str = "", limit: int = 200, offset: int = 0):
 
 @app.patch("/v1/clips/{cid}")
 def update_clip(cid: str, payload: dict):
-    pid = payload["project_id"]
-    allowed = {"status", "text", "start_ms", "end_ms", "tags", "seed", "start_sample", "end_sample"}
-    values = {k: v for k, v in payload.items() if k in allowed}
-    if values.get("status", "pending") not in ["pending", "accepted", "rejected"]:
-        raise ValueError("无效状态")
+    pid=payload["project_id"]
+    allowed={"status","text","start_ms","end_ms","tags","seed","start_sample","end_sample"}
+    values={key:value for key,value in payload.items() if key in allowed}
+    if values.get("status","pending") not in ["pending","accepted","rejected"]: raise ValueError("无效状态")
     if "tags" in values:
-        values["tags"] = json.dumps(values["tags"], ensure_ascii=False)
+        tags=values["tags"]
+        if not isinstance(tags,list) or len(tags)>50 or any(not isinstance(tag,str) or len(tag)>128 for tag in tags): raise ValueError("无效片段标签")
+        values["tags"]=json.dumps(tags,ensure_ascii=False)
     with store.project_db(pid) as db:
-        row = db.execute("SELECT * FROM candidates WHERE id=?", (cid,)).fetchone()
-        if not row:
-            raise HTTPException(404)
-        start_sample = int(values["start_sample"] if "start_sample" in values else values["start_ms"]*16 if "start_ms" in values else row["start_sample"] if row["start_sample"] is not None else row["start_ms"]*16)
-        end_sample = int(values["end_sample"] if "end_sample" in values else values["end_ms"]*16 if "end_ms" in values else row["end_sample"] if row["end_sample"] is not None else row["end_ms"]*16)
-        if start_sample < 0 or end_sample <= start_sample:
-            raise ValueError("裁剪结束时间必须晚于开始时间")
-        values.update(start_sample=start_sample,end_sample=end_sample,start_ms=round(start_sample/16),end_ms=round(end_sample/16),dur_s=(end_sample-start_sample)/16000)
-        db.execute(
-            "UPDATE candidates SET "
-            + ",".join(k + "=?" for k in values)
-            + " WHERE id=?",
-            (*values.values(), cid),
-        )
-        return dict(
-            db.execute("SELECT * FROM candidates WHERE id=?", (cid,)).fetchone()
-        )
+        existing=db.execute("SELECT * FROM candidates WHERE id=?",(cid,)).fetchone()
+    if not existing: raise HTTPException(404)
+    row=dict(existing)
+    before_start=row["start_sample"] if row["start_sample"] is not None else row["start_ms"]*16
+    before_end=row["end_sample"] if row["end_sample"] is not None else row["end_ms"]*16
+    start=int(values["start_sample"] if "start_sample" in values else values["start_ms"]*16 if "start_ms" in values else before_start)
+    end=int(values["end_sample"] if "end_sample" in values else values["end_ms"]*16 if "end_ms" in values else before_end)
+    if start<0 or end<=start: raise ValueError("裁剪结束时间必须晚于开始时间")
+    values.update(start_sample=start,end_sample=end,start_ms=round(start/16),end_ms=round(end/16),dur_s=(end-start)/16000)
+    if start!=before_start or end!=before_end:
+        values.update(studio.measure_clip(pid,dict(row,**values)))
+    if "text" in values and row.get("subtitle_text"):
+        from .subtitles import compare
+        values["subtitle_difference"]=compare([dict(start=0,end=1,text=row["subtitle_text"])],0,1,values["text"])["subtitle_difference"]
+    with store.project_db(pid) as db:
+        db.execute("UPDATE candidates SET "+",".join(key+"=?" for key in values)+" WHERE id=?",(*values.values(),cid))
+        return dict(db.execute("SELECT * FROM candidates WHERE id=?",(cid,)).fetchone())
 
 
 @app.get("/v1/projects/{pid}/clips/{cid}/audio")
@@ -352,16 +381,21 @@ async def create_selected_clip(pid: str, mid: str, payload: dict):
     duration = sf.info(folder / "analysis.flac").duration
     if not math.isfinite(start+end) or start < 0 or end > duration or not 0.1 <= end-start <= 30:
         raise ValueError("请选择 0.1–30 秒的有效素材区间")
-    with sf.SoundFile(folder / "analysis.flac") as f:
+    with sf.SoundFile(folder / ("vocals16.flac" if (folder/"vocals16.flac").exists() else "analysis.flac")) as f:
         f.seek(round(start*16000)); audio = f.read(round((end-start)*16000), dtype="float32")
     text = str(payload.get("text", "")) or await compute(models.transcribe, audio)
     cid = store.uid("clip")
-    from .analysis import embedding
-    vector = await asyncio.to_thread(embedding, audio) if len(audio) >= 4000 else np.zeros(192)
+    row = dict(id=cid, media_id=mid, start_ms=round(start*1000), end_ms=round(end*1000),
+               start_sample=round(start*16000), end_sample=round(end*16000), text=text,
+               dur_s=end-start, seed=int(payload.get("seed", True)))
+    row.update(await asyncio.to_thread(studio.measure_clip, pid, row))
+    subtitle_file = folder / "subtitles.json"
+    if subtitle_file.exists():
+        from .subtitles import compare
+        row.update(compare(json.loads(subtitle_file.read_text()), start, end, text))
     with store.project_db(pid) as db:
-        db.execute("INSERT INTO candidates(id,media_id,start_ms,end_ms,text,dur_s,embedding,seed) VALUES(?,?,?,?,?,?,?,?)",
-                   (cid, mid, round(start*1000), round(end*1000), text, end-start, json.dumps(vector.tolist()), int(payload.get("seed", True))))
-        db.execute("UPDATE candidates SET start_sample=?,end_sample=? WHERE id=?", (round(start*16000),round(end*16000),cid))
+        keys=list(row)
+        db.execute("INSERT INTO candidates("+",".join(keys)+") VALUES("+",".join("?" for _ in keys)+")", tuple(row.values()))
         return dict(db.execute("SELECT * FROM candidates WHERE id=?", (cid,)).fetchone())
 
 
@@ -487,6 +521,8 @@ class Events:
         self.lock = asyncio.Lock()
 
     async def send(self, kind, **values):
+        prepare=getattr(self.ws,"prepare_event",None)
+        if prepare: kind,values=await prepare(kind,values)
         async with self.lock:
             self.seq += 1
             await self.ws.send_json(dict(type=kind, session_id=self.sid, seq=self.seq,
@@ -502,6 +538,16 @@ async def authorize(ws, token=TOKEN):
         return False
     await ws.accept()
     return True
+
+
+@app.websocket("/v1/playback/sink")
+async def playback_sink(ws: WebSocket):
+    if not await authorize(ws): return
+    from .playback import hub
+    try: await hub.attach(ws)
+    except WebSocketDisconnect: pass
+    except Exception:
+        with contextlib.suppress(Exception): await ws.close(code=1011)
 
 
 @app.websocket("/v1/asr/stream")
@@ -791,7 +837,7 @@ async def converse_session(ws, events, start=None):
             timings = {"user_end": time.monotonic()*1000, "asr_final": time.monotonic()*1000, **user.get("_timings",{})}
             turn_id = store.uid("turn")
             with store.connect() as db:
-                db.execute("INSERT INTO metrics VALUES(?,?,?)", (turn_id,json.dumps(dict(id=turn_id,backend="local-mlx",**timings)),store.now()))
+                db.execute("INSERT INTO metrics VALUES(?,?,?)", (turn_id,json.dumps(dict(id=turn_id,backend="local-mlx",input_kind="voice" if user.get("_timings") else "text",**timings)),store.now()))
             sentences = asyncio.Queue(maxsize=4)
             await events.send("user_final", text=text, turn_id=turn_id)
             messages.append(dict(role="user", content=text))
@@ -799,13 +845,16 @@ async def converse_session(ws, events, start=None):
 
             async def generate():
                 nonlocal answer
+                from .text import idle_ticks
                 splitter = SentenceSplitter()
                 try:
-                    async for delta in stream_reply(messages, CONFIG["system_prompt"], cancelled, cache=reply_cache):
-                        timings.setdefault("llm_first_token", time.monotonic() * 1000)
-                        answer += delta
-                        await events.send("llm_delta", delta=delta)
-                        for phrase in splitter.feed(delta):
+                    source = stream_reply(messages, CONFIG["system_prompt"], cancelled, cache=reply_cache)
+                    async for delta in idle_ticks(source):
+                        if delta:
+                            timings.setdefault("llm_first_token", time.monotonic() * 1000)
+                            answer += delta
+                            await events.send("llm_delta", delta=delta)
+                        for phrase in splitter.feed(delta or ""):
                             timings.setdefault("first_sentence", time.monotonic() * 1000)
                             await sentences.put(phrase)
                     for phrase in splitter.feed(final=True):
@@ -844,7 +893,7 @@ async def converse_session(ws, events, start=None):
                     if answer:
                         messages.append(dict(role="assistant", content=answer))
                     messages[:] = messages[-20:]
-                    record = dict(id=turn_id, backend="local-mlx", **timings)
+                    record = dict(id=turn_id, backend="local-mlx", input_kind="voice" if user.get("_timings") else "text", **timings)
                     if "tts_first_audio" in timings:
                         record["response_ms"] = timings["tts_first_audio"] - timings["user_end"]
                     with store.connect() as db:
@@ -899,38 +948,52 @@ async def maintenance():
 @app.get("/v1/robot/config")
 def robot_status():
     return dict(
-        enabled=ROBOT["server"] is not None, port=ROBOT["port"], format="pcm_s16le"
+        enabled=ROBOT["server"] is not None, port=ROBOT["port"], format="pcm_s16le", host=ROBOT.get("host","0.0.0.0")
     )
 
 
 @app.post("/v1/robot/config")
 async def robot_config(payload: dict):
-    if ROBOT["server"]:
-        ROBOT["server"].should_exit = True
-        await ROBOT["task"]
-        ROBOT.update(server=None, task=None, port=0)
-    if payload.get("enabled"):
+    # Validate and reserve a replacement listener before touching a working one.
+    enabled = bool(payload.get("enabled"))
+    sock = None
+    if enabled:
         token = payload.get("token", "")
-        if len(token) < 24:
+        if not isinstance(token, str) or len(token) < 24:
             raise ValueError("机器人 token 至少 24 字符")
         import socket
         import uvicorn
         from .bridge import robot_app
 
         port = int(payload.get("port", 8765))
-        if not 1024 <= port <= 65535:
+        host = payload.get("host", "0.0.0.0")
+        if host not in ["127.0.0.1", "0.0.0.0"]:
+            raise ValueError("无效桥接监听范围")
+        if not (1024 <= port <= 65535 or (host == "127.0.0.1" and port == 0)):
             raise ValueError("桥接端口应在 1024–65535 之间")
+        if ROBOT["server"] and ROBOT["port"] == port and ROBOT["host"] == host:
+            os.environ["VOICEDOCK_ROBOT_TOKEN"] = token
+            return robot_status()
         sock = socket.socket()
-        sock.bind(("0.0.0.0", port))
-        sock.listen(16)
-        os.environ["VOICEDOCK_ROBOT_TOKEN"] = token
-        server = uvicorn.Server(
-            uvicorn.Config(robot_app, log_level="warning", access_log=False)
-        )
-        ROBOT.update(
-            server=server,
-            port=port,
-            task=asyncio.create_task(server.serve(sockets=[sock])),
-        )
-        await asyncio.sleep(0.1)
-    return robot_status()
+        try:
+            sock.bind((host, port))
+            sock.listen(16)
+        except OSError as exc:
+            sock.close()
+            raise ValueError("无法监听该端口，请选择一个空闲端口") from exc
+    try:
+        if ROBOT["server"]:
+            ROBOT["server"].should_exit = True
+            await ROBOT["task"]
+            ROBOT.update(server=None, task=None, port=0)
+        if enabled:
+            os.environ["VOICEDOCK_ROBOT_TOKEN"] = token
+            server = uvicorn.Server(uvicorn.Config(robot_app, log_level="warning", access_log=False))
+            ROBOT.update(server=server, port=sock.getsockname()[1], host=host,
+                         task=asyncio.create_task(server.serve(sockets=[sock])))
+            sock = None  # Ownership transferred to uvicorn.
+            await asyncio.sleep(0.1)
+        return robot_status()
+    finally:
+        if sock is not None:
+            sock.close()

@@ -7,6 +7,14 @@ import SwiftUI
   private var colorScheme: ColorScheme? {
     appearance == "dark" ? .dark : appearance == "light" ? .light : nil
   }
+  private var shortcutName: String {
+    switch UserDefaults.standard.string(forKey: "shortcut") ?? "fn" {
+    case "option": "右 Option"
+    case "command": "右 Command"
+    case "custom": "自定义快捷键"
+    default: "Fn / 地球键"
+    }
+  }
   var body: some Scene {
     Window("VoiceDock", id: "main") {
       RootView().environmentObject(store).environmentObject(store.engine).environmentObject(
@@ -42,6 +50,9 @@ import SwiftUI
           store.newVoiceRequested = true
         }.keyboardShortcut("n", modifiers: [.command, .shift])
       }
+      CommandMenu("工具") {
+        Button("基准报告…") { store.benchmarkRequested = true }
+      }
       CommandMenu("前往") {
         ForEach(
           Array(
@@ -63,11 +74,21 @@ import SwiftUI
       "VoiceDock", systemImage: store.recording ? "waveform.circle.fill" : "waveform.circle"
     ) {
       Text(store.engine.state)
+      Text("听写快捷键：" + shortcutName)
       Button(store.recording ? "结束听写" : "开始听写") {
         if store.recording { store.endDictation() } else { Task { await store.beginDictation() } }
       }
       if !store.transcript.isEmpty { Button("复制最近听写") { store.insertion.copy(store.transcript) } }
       Divider()
+      Button(store.conversing ? "结束对话" : "打开对话") {
+        if store.conversing {
+          store.stopConversation()
+        } else {
+          store.page = .converse
+          openWindow(id: "main")
+          NSApp.activate(ignoringOtherApps: true)
+        }
+      }
       Button("打开 VoiceDock") {
         openWindow(id: "main")
         NSApp.activate(ignoringOtherApps: true)

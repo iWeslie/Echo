@@ -203,6 +203,7 @@ struct CreateVoiceSheet: View {
   @Environment(\.dismiss) private var dismiss
   var projectID: String? = nil
   var clip: Clip? = nil
+  var thirdPartyDefault = false
   @State private var recordingSheet = false
   @State private var name = ""
   @State private var path = ""
@@ -210,6 +211,7 @@ struct CreateVoiceSheet: View {
   @State private var thirdParty = false
   @State private var ack = false
   @State private var busy = false
+  @State private var failure: String?
   var body: some View {
     VStack(spacing: 0) {
       SheetHeader(title: "创建音色", subtitle: "使用清晰、完整的 3–12 秒参考录音。")
@@ -250,11 +252,11 @@ struct CreateVoiceSheet: View {
           busy || name.trimmingCharacters(in: .whitespaces).isEmpty || text.isEmpty
             || (clip == nil && path.isEmpty) || (thirdParty && !ack))
       }
-    }.frame(width: 580, height: 510)
+    }.frame(width: 580, height: 510).localFailure($failure)
       .onAppear {
         if let clip {
           text = clip.text
-          thirdParty = true
+          thirdParty = thirdPartyDefault
         }
       }
       .sheet(isPresented: $recordingSheet) {
@@ -267,7 +269,7 @@ struct CreateVoiceSheet: View {
   private func create() {
     busy = true
     Task {
-      await store.perform {
+      await withLocalError($failure) {
         var body: [String: Any] = [
           "name": name, "text": text, "third_party_media": thirdParty, "usage_ack": ack,
         ]
@@ -277,9 +279,12 @@ struct CreateVoiceSheet: View {
         } else {
           body["audio_path"] = path
         }
-        let _: Voice = try await store.engine.call("/v1/voices", method: "POST", body: body)
+        let voice: Voice = try await store.engine.call("/v1/voices", method: "POST", body: body)
         await store.refresh()
+        store.selectedVoice = voice.id
+        store.newVoiceRequested = false
         dismiss()
+        store.page = .playground
       }
       busy = false
     }

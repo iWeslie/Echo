@@ -28,6 +28,7 @@ struct SettingsView: View {
   @State private var robotToken = ""
   @State private var clearHistory = false
   @State private var ready = false
+  @State private var preparingModels = false
 
   var body: some View {
     TabView(selection: $tab) {
@@ -228,10 +229,20 @@ struct SettingsView: View {
           }
         }
       }.disabled(store.recording || store.synthesizing || store.conversing)
+      Section {
+        HStack {
+          Button("下载推荐模型") { prepareModels(studio: false) }
+          Button("下载工作室模型") { prepareModels(studio: true) }
+          Spacer()
+          if preparingModels { ProgressView().controlSize(.small) }
+        }.disabled(preparingModels)
+        Text("推荐模型包含听写、对话、合成和语音端点检测。工作室模型用于词级对齐、声纹、重叠检测与人声分离。")
+          .font(.caption).foregroundStyle(.secondary)
+      }
       ForEach(
         [
           ("asr", "语音识别"), ("llm", "本地对话"), ("tts", "语音合成"), ("aligner", "时间对齐"), ("vad", "语音活动检测"),
-          ("speaker", "说话人匹配"), ("overlap", "重叠说话检测"),
+          ("speaker", "说话人匹配"), ("overlap", "重叠说话检测"), ("separation", "人声分离"),
         ], id: \.0
       ) {
         role, title in
@@ -354,11 +365,37 @@ struct SettingsView: View {
     }.formStyle(.grouped)
   }
 
+  private func prepareModels(studio: Bool) {
+    preparingModels = true
+    Task {
+      await store.perform {
+        let ids: [String]
+        if studio {
+          ids = ["aligner", "speaker", "overlap", "separator"]
+        } else {
+          let result = try await engine.raw("/v1/profile", body: ["profile": memoryProfile])
+          ids = result["models"] as? [String] ?? []
+        }
+        for id in ids {
+          if let model = engine.health?.models.first(where: { $0.id == id }),
+            model.state == "missing" || model.state == "error"
+          {
+            await store.runModel(model, action: "download")
+            if store.error != nil { break }
+          }
+        }
+        await store.refresh()
+      }
+      preparingModels = false
+    }
+  }
   private func modelRow(_ model: EngineModel) -> some View {
     HStack(spacing: 12) {
       VStack(alignment: .leading, spacing: 5) {
         Text(model.name)
-        Text("约 \(model.size_gb, specifier: "%.1f") GB · \(modelState(model.state))").font(.caption)
+        Text(
+          "约 \(ByteCountFormatter.string(fromByteCount: Int64(model.size_gb * 1_000_000_000), countStyle: .file)) · \(modelState(model.state))"
+        ).font(.caption)
           .foregroundStyle(.secondary)
       }
       Spacer()
@@ -374,6 +411,8 @@ struct SettingsView: View {
         } else {
           ProgressView().controlSize(.small)
         }
+      } else if model.role == "separation" && model.state == "installed" {
+        Label("已就绪", systemImage: "checkmark.circle").font(.callout).foregroundStyle(.secondary)
       } else {
         Button(
           model.state == "loaded"

@@ -11,6 +11,9 @@ async def main():
         os.environ["VOICEDOCK_URL"],
         os.environ["VOICEDOCK_TOKEN"],
         os.environ["VOICEDOCK_VOICE_ID"],
+        robot=os.environ.get("VOICEDOCK_ROBOT") == "1",
+        audio_format=os.environ.get("VOICEDOCK_AUDIO_FORMAT", "pcm_s16le"),
+        play_on="robot",
     )
 
     async def phrases():

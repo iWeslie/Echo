@@ -25,6 +25,7 @@ struct RecorderSheet: View {
   @State private var level = 0.0
   @State private var transcript = ""
   @State private var comparison = ""
+  @State private var failure: String?
   @State private var analyzing = false
   @State private var noise = 0.0
   @State private var began = Date()
@@ -36,6 +37,7 @@ struct RecorderSheet: View {
     "Let's make something beautiful today. Every voice has a story worth listening to.",
     "今天用 SwiftUI 写一个 macOS App，再用 Qwen 帮忙整理思路。", "现在是下午三点二十五分，温度二十三度，距离目的地还有十二公里。",
     "这件事真的太好了！我们终于完成了第一步，接下来会更有意思。",
+    "你听清楚了吗？我们明天几点见面，在哪里碰头比较方便？",
   ]
   var body: some View {
     VStack(spacing: 0) {
@@ -73,7 +75,7 @@ struct RecorderSheet: View {
                 do {
                   player = try AVAudioPlayer(contentsOf: file)
                   player?.play()
-                } catch { store.error = error.localizedDescription }
+                } catch { failure = error.localizedDescription }
               }.disabled(recording)
             }
           }
@@ -119,7 +121,7 @@ struct RecorderSheet: View {
           dismiss()
         }.keyboardShortcut(.defaultAction).disabled(file == nil || analyzing || recording)
       }
-    }.frame(width: 620, height: 580)
+    }.frame(width: 620, height: 580).localFailure($failure)
       .onDisappear {
         player?.stop()
         if recording { store.capture.stop() }
@@ -151,7 +153,7 @@ struct RecorderSheet: View {
         }
       }
       recording = true
-    } catch { store.error = error.localizedDescription }
+    } catch { failure = error.localizedDescription }
   }
   func stop() {
     store.capture.stop()
@@ -186,7 +188,7 @@ struct RecorderSheet: View {
       file = out
       analyzing = true
       Task {
-        await store.perform {
+        await withLocalError($failure) {
           let result = try await store.engine.raw(
             "/v1/recordings/analyze", body: ["path": out.path, "expected": prompts[index]])
           transcript = result["text"] as? String ?? ""
@@ -196,6 +198,6 @@ struct RecorderSheet: View {
         }
         analyzing = false
       }
-    } catch { store.error = error.localizedDescription }
+    } catch { failure = error.localizedDescription }
   }
 }

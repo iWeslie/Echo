@@ -9,6 +9,7 @@ struct ReferenceSheet: View {
   @State private var emotion = "calm"
   @State private var recording = false
   @State private var busy = false
+  @State private var failure: String?
   var body: some View {
     VStack(spacing: 0) {
       SheetHeader(title: "添加参考录音", subtitle: voice.name)
@@ -44,7 +45,7 @@ struct ReferenceSheet: View {
         Button("添加") { save() }.keyboardShortcut(.defaultAction).disabled(
           path.isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
       }
-    }.frame(width: 580, height: 450)
+    }.frame(width: 580, height: 450).localFailure($failure)
       .sheet(isPresented: $recording) {
         RecorderSheet { url, transcript in
           path = url.path
@@ -55,7 +56,7 @@ struct ReferenceSheet: View {
   private func save() {
     busy = true
     Task {
-      await store.perform {
+      await withLocalError($failure) {
         let _: Voice = try await store.engine.call(
           "/v1/voices/\(voice.id)/references", method: "POST",
           body: ["audio_path": path, "text": text, "emotion": emotion])

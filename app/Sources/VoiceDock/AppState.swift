@@ -13,6 +13,7 @@ import SwiftUI
   @Published var page: Page = .dictation
   @Published var newProjectRequested = false
   @Published var newVoiceRequested = false
+  @Published var benchmarkRequested = false
   @Published var error: String?
   @Published var projects: [Project] = []
   @Published var voices: [Voice] = []
@@ -29,6 +30,14 @@ import SwiftUI
   @Published var transcript = ""
   @Published var rms: Double = 0
   @Published var synthesizing = false
+  @Published var remotePlaying = false
+  @Published var remoteVoiceName = ""
+  var playbackRelay: URLSessionWebSocketTask?
+  var relayTask: Task<Void, Never>?
+  var remotePlaybackID = ""
+  var remoteTurnID = ""
+  var remoteBegan = 0.0
+  var relayPlaybackTimes: [String: [String: Double]] = [:]
   @Published var segments: [String] = []
   @Published var playingIndex = 0
   @Published var firstAudio: Double = 0
@@ -103,6 +112,7 @@ import SwiftUI
       ? 250 : defaults.integer(forKey: "holdThreshold")
     await engine.start()
     guard engine.port > 0 else { return }
+    startPlaybackRelay()
     do {
       _ = try await engine.raw(
         "/v1/config", body: ["history_enabled": saveHistory])
@@ -156,6 +166,7 @@ import SwiftUI
     insert: Bool = true, forConversation: Bool = false, preserveTarget: Bool = false
   ) async {
     guard !recording else { return }
+    if !remotePlaybackID.isEmpty { cancelRemotePlayback() }
     let generation = UUID()
     dictationGeneration = generation
     permissions.refresh()
@@ -404,6 +415,7 @@ import SwiftUI
     }
   }
   func cancelSpeech() {
+    cancelRemotePlayback()
     speechGeneration = UUID()
     playback.stop()
     if let ws = ttsSocket { Task { try? await engine.send(ws, ["type": "cancel"]) } }
@@ -413,6 +425,7 @@ import SwiftUI
   }
   func startConversation() async {
     guard !conversing, !synthesizing else { return }
+    if !remotePlaybackID.isEmpty { cancelRemotePlayback() }
     let generation = UUID()
     conversationGeneration = generation
     guard !selectedVoice.isEmpty else {

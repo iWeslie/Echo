@@ -66,7 +66,16 @@ struct Clip: Codable, Identifiable, Sendable {
   let overlap: Int?
   let start_sample: Int?
   let end_sample: Int?
+  let subtitle_text: String?
+  let subtitle_difference: Double?
+  let tags: String?
 }
+extension Clip {
+  var parsedTags: [String] {
+    tags?.data(using: .utf8).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
+  }
+}
+
 struct Media: Codable, Identifiable, Sendable {
   struct Data: Codable, Sendable {
     struct Format: Codable, Sendable { let duration: String? }
@@ -78,7 +87,21 @@ struct Media: Codable, Identifiable, Sendable {
   let path: String
   let data: Data
 }
+struct ProjectStorage: Codable, Sendable {
+  let bytes: Int64
+  let reclaimable_bytes: Int64
+  let removed_bytes: Int64?
+  let preserved_media: Int
+}
+
 struct Job: Codable, Identifiable, Sendable {
+  struct Options: Codable, Sendable {
+    let clean_recording: Bool?
+    let single_speaker: Bool?
+  }
+  let project_id: String?
+  let media_id: String?
+  let options: Options?
   struct Loss: Codable, Sendable {
     let step: Int
     let value: Double
@@ -100,6 +123,7 @@ struct HistoryEntry: Codable, Identifiable, Sendable {
   let raw_text: String?
 }
 struct Metric: Codable, Identifiable, Sendable {
+  let input_kind: String?
   let id: String
   let response_ms: Double?
   let user_end: Double
@@ -148,15 +172,17 @@ enum Page: String, CaseIterable, Identifiable {
 struct StableText {
   var committed = ""
   mutating func append(_ text: String, stableLength: Int) -> String {
-    let stable = String(text.unicodeScalars.prefix(max(0, stableLength)))
-    guard stable.hasPrefix(committed) else { return "" }
-    let delta = String(stable.dropFirst(committed.count))
+    let stable = String(String.UnicodeScalarView(text.unicodeScalars.prefix(max(0, stableLength))))
+    guard stable.unicodeScalars.starts(with: committed.unicodeScalars) else { return "" }
+    let delta = String(
+      String.UnicodeScalarView(stable.unicodeScalars.dropFirst(committed.unicodeScalars.count)))
     committed = stable
     return delta
   }
   mutating func finalize(_ text: String) -> (String, Bool) {
-    guard text.hasPrefix(committed) else { return ("", true) }
-    let delta = String(text.dropFirst(committed.count))
+    guard text.unicodeScalars.starts(with: committed.unicodeScalars) else { return ("", true) }
+    let delta = String(
+      String.UnicodeScalarView(text.unicodeScalars.dropFirst(committed.unicodeScalars.count)))
     committed = text
     return (delta, false)
   }
@@ -165,51 +191,88 @@ struct StableText {
 struct SentenceSplitter {
   var buffer = ""
   var emitted = 0
-  mutating func feed(_ delta: String, final: Bool = false) -> [String] {
-    buffer += delta
+  var timeoutMs = 600.0
+  var lastFeed = ProcessInfo.processInfo.systemUptime
+  private let abbreviations: Set<String> = [
+    "mr", "mrs", "ms", "dr", "prof", "vs", "etc", "e.g", "i.e", "u.s", "u.k",
+  ]
+  private func string(_ scalars: ArraySlice<Unicode.Scalar>) -> String {
+    String(String.UnicodeScalarView(scalars))
+  }
+  private func matches(_ pattern: String, _ text: String) -> [NSTextCheckingResult] {
+    (try? NSRegularExpression(pattern: pattern).matches(
+      in: text, range: NSRange(text.startIndex..<text.endIndex, in: text))) ?? []
+  }
+  private func enough(_ text: String) -> Bool {
+    text.unicodeScalars.filter { (0x3400...0x9fff).contains($0.value) }.count
+      >= (emitted == 0 ? 4 : 6) || matches("[A-Za-z]+", text).count >= 3
+  }
+  mutating func feed(_ delta: String = "", final: Bool = false, now: TimeInterval? = nil)
+    -> [String]
+  {
+    let clock = now ?? ProcessInfo.processInfo.systemUptime
+    if !delta.isEmpty {
+      buffer += delta
+      lastFeed = clock
+    }
     var result: [String] = []
+    let punctuation = "。！？；…!?;\n.".unicodeScalars
+    let closers = "”’」』）)]}\"'。！？；…!?;\n.".unicodeScalars
     while !buffer.isEmpty {
-      let chars = Array(buffer)
+      let chars = Array(buffer.unicodeScalars)
       var cut: Int?
-      for i in chars.indices {
-        guard "。！？；…!?;\n.".contains(chars[i]), final || i + 1 < chars.count else { continue }
-        if chars[i] == "." {
-          let before = String(chars[..<i])
-          let after = i + 1 < chars.count ? chars[i + 1] : " "
+      for index in chars.indices {
+        guard punctuation.contains(chars[index]), final || index + 1 < chars.count else { continue }
+        if chars[index] == "." {
+          let before = string(chars[..<index])
+          let next: Unicode.Scalar = index + 1 < chars.count ? chars[index + 1] : " "
           let token = before.components(separatedBy: .whitespacesAndNewlines).last ?? ""
-          if (i > 0 && chars[i - 1].isNumber && after.isNumber) || after.isLetter
-            || token.contains("://") || token.contains("@")
-            || ["mr", "mrs", "ms", "dr", "prof", "vs", "etc", "e.g", "i.e", "u.s", "u.k"].contains(
-              token.lowercased())
+          let word =
+            before.range(of: "[\\p{L}\\p{N}_.]+$", options: .regularExpression).map {
+              String(before[$0]).lowercased()
+            } ?? ""
+          if (index > 0 && CharacterSet.decimalDigits.contains(chars[index - 1])
+            && CharacterSet.decimalDigits.contains(next))
+            || CharacterSet.alphanumerics.contains(next) || token.contains("://")
+            || token.contains("@") || abbreviations.contains(word)
           {
             continue
           }
         }
-        var end = i + 1
-        while end < chars.count && "”’」』）)]}\"'.…".contains(chars[end]) { end += 1 }
-        let phrase = String(chars[..<end])
-        let zh = phrase.unicodeScalars.filter { (0x3400...0x9fff).contains($0.value) }.count
-        let words = phrase.split { !$0.isASCII || !$0.isLetter }.count
-        if zh >= (emitted == 0 ? 4 : 6) || words >= 3 {
+        var end = index + 1
+        while end < chars.count && closers.contains(chars[end]) { end += 1 }
+        if end == chars.count && !final { continue }
+        if enough(string(chars[..<end])) {
           cut = end
           break
         }
       }
       if cut == nil {
-        let zh = chars.filter {
-          $0.unicodeScalars.contains { (0x3400...0x9fff).contains($0.value) }
-        }.count
-        if zh > 40 {
-          let prefix = Array(chars.prefix(41))
-          cut = prefix.lastIndex(where: { "，、,:： ".contains($0) }).map { $0 + 1 } ?? prefix.count
+        var limits: [Int] = []
+        let chinese = chars.indices.filter { (0x3400...0x9fff).contains(chars[$0].value) }
+        if chinese.count > 40 { limits.append(chinese[39] + 1) }
+        let words = matches("\\S+\\s*", buffer)
+        if words.count > 25, let range = Range(words[24].range, in: buffer) {
+          limits.append(
+            buffer.unicodeScalars.distance(from: buffer.startIndex, to: range.upperBound))
+        }
+        if let limit = limits.min() {
+          let prefix = chars.prefix(limit)
+          cut =
+            prefix.lastIndex {
+              "，、,;；:：".unicodeScalars.contains($0)
+                || CharacterSet.whitespacesAndNewlines.contains($0)
+            }.map { $0 + 1 } ?? limit
         }
       }
-      if cut == nil && final { cut = chars.count }
+      if cut == nil && (final || (enough(buffer) && (clock - lastFeed) * 1000 >= timeoutMs)) {
+        cut = chars.count
+      }
       guard let end = cut else { break }
-      let text = String(chars[..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
-      buffer = String(chars[end...]).trimmingCharacters(in: .whitespacesAndNewlines)
-      if !text.isEmpty {
-        result.append(text)
+      let phrase = string(chars[..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
+      buffer = string(chars[end...]).trimmingCharacters(in: .whitespacesAndNewlines)
+      if !phrase.isEmpty {
+        result.append(phrase)
         emitted += 1
       }
     }

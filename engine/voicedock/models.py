@@ -13,6 +13,7 @@ from .store import ROOT
 
 os.environ.setdefault("HF_HOME", str(ROOT / "models" / "huggingface"))
 CATALOG = [
+    dict(id="separator", name="Mel-Band RoFormer · 人声分离", role="separation", repo="Pragmaticl/music-source-separation-training-model", revision="194fa007221abd441c6cb3022ce3ae7bfb46d6a5", size_gb=1.01),
     dict(
         id="llm-local",
         name="Qwen3 · 4B Instruct · 4bit",
@@ -81,6 +82,10 @@ CATALOG = [
         repo="onnx-community/pyannote-segmentation-3.0", size_gb=0.006,
     ),
 ]
+REVISIONS = {'mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit': 'e7dd0585652209fa0d7783659aad4e8a324de11c', 'mlx-community/Qwen3-TTS-12Hz-0.6B-Base-4bit': '0d6bb6fe33f92d47a507e23b9148940e8366ab5b', 'mlx-community/Qwen3-ASR-1.7B-8bit': 'a8379a2e2f9e313c9292cdf1af4055ab56d50d55', 'mlx-community/Qwen3-4B-Instruct-2507-4bit': '50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b', 'mlx-community/Qwen3-ASR-0.6B-8bit': '89e96d92ba34aca20b3e29fb10cc284097d1219f', 'mlx-community/Qwen3-ForcedAligner-0.6B-8bit': '0e1a68e91d815300c7c9754b2a7639378b23db15', 'mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit': '50f45ef0047cde7e84c2ef04326acb8ada2436a7'}
+for item in CATALOG:
+    if item["repo"] in REVISIONS: item["revision"] = REVISIONS[item["repo"]]
+
 AUXILIARY = {
     "overlap": (
         "segmentation-3.0.onnx",
@@ -95,6 +100,8 @@ AUXILIARY = {
         "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/resolve/main/campplus.onnx",
     ),
 }
+AUXILIARY_SHA256 = {'silero_vad.onnx': '1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3', 'segmentation-3.0.onnx': '057ee564753071c0b09b5b611648b50ac188d50846bff5f01e9f7bbf1591ea25', 'campplus.onnx': 'a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73'}
+
 EXECUTOR = concurrent.futures.ThreadPoolExecutor(
     max_workers=1, thread_name_prefix="voicedock-metal"
 )
@@ -162,10 +169,13 @@ class Models:
                 / "snapshots"
             )
             installed = (
-                cache.exists()
-                and any(cache.glob("*/config.json"))
-                and any(cache.glob("*/*.safetensors"))
+                (cache / item.get("revision", "")).exists()
+                and (cache / item.get("revision", "") / "config.json").exists()
+                and any((cache / item.get("revision", "")).glob("*.safetensors"))
             )
+            if item["id"] == "separator":
+                from .separation import MODEL
+                installed = (ROOT / "models/separation" / MODEL).exists()
             if item["id"] in AUXILIARY:
                 installed = (
                     ROOT / "models" / "auxiliary" / AUXILIARY[item["id"]][0]
@@ -204,7 +214,7 @@ class Models:
                 return result
 
             def report(self):
-                if getattr(self, "unit", "") != "B" or "Downloading bytes" not in getattr(self, "desc", ""):
+                if getattr(self, "unit", "") not in ["B", "iB"]:
                     return
                 data = dict(downloaded_bytes=int(self.n), total_bytes=int(self.total or 0))
                 owner.progress[mid] = data
@@ -213,7 +223,10 @@ class Models:
 
         self.states[mid] = "downloading"
         try:
-            if mid in AUXILIARY:
+            if mid == "separator":
+                from .separation import download
+                self.paths[mid] = download(ROOT / "models/separation", progress, DownloadProgress)
+            elif mid in AUXILIARY:
                 import urllib.request
 
                 name, url = AUXILIARY[mid]
@@ -226,14 +239,15 @@ class Models:
                     if progress:
                         progress(data)
                 urllib.request.urlretrieve(url, partial, reporthook=report)
-                if mid == "overlap":
-                    import hashlib
-                    if hashlib.sha256(partial.read_bytes()).hexdigest() != "057ee564753071c0b09b5b611648b50ac188d50846bff5f01e9f7bbf1591ea25":
-                        raise ValueError("重叠检测模型校验失败，请重新下载")
+                import hashlib
+                with partial.open("rb") as source:
+                    if hashlib.file_digest(source, "sha256").hexdigest() != AUXILIARY_SHA256[name]:
+                        partial.unlink(missing_ok=True)
+                        raise ValueError("本地模型校验失败，请重试下载已验证版本")
                 partial.replace(path)
                 self.paths[mid] = str(path)
             else:
-                self.paths[mid] = snapshot_download(self.entry(mid)["repo"], tqdm_class=DownloadProgress)
+                self.paths[mid] = snapshot_download(self.entry(mid)["repo"], revision=self.entry(mid)["revision"], tqdm_class=DownloadProgress)
             self.states[mid] = "installed"
         except Exception:
             self.states[mid] = "error"
@@ -246,6 +260,8 @@ class Models:
         self.states[mid] = "loading"
         try:
             entry = self.entry(mid)
+            if mid == "separator":
+                raise ValueError("人声分离模型在工作室处理时自动加载，完成后自动释放")
             if mid in AUXILIARY:
                 import onnxruntime as ort
 
@@ -263,7 +279,7 @@ class Models:
             from huggingface_hub import snapshot_download
 
             path = self.paths.get(mid) or snapshot_download(
-                entry["repo"], local_files_only=True
+                entry["repo"], revision=entry["revision"], local_files_only=True
             )
             self.paths[mid] = str(path)
             if entry["role"] == "asr":

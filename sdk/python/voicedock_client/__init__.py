@@ -12,9 +12,11 @@ class VoiceDockError(RuntimeError):
 
 
 class VoiceDock:
-    def __init__(self, base_url, token, voice_id=None, on_event=None, robot=False, audio_format=self.audio_format):
+    def __init__(self, base_url, token, voice_id=None, on_event=None, robot=False, audio_format="pcm_s16le", play_on=None):
         if audio_format not in ["pcm_s16le", "opus"] or (audio_format == "opus" and not robot):
             raise ValueError("Opus is supported by the robot bridge; use PCM16 for the local API")
+        self.play_on = play_on or ("mac" if robot else "robot")
+        if self.play_on not in ["mac", "robot"]: raise ValueError("play_on must be mac or robot")
         self.audio_format = audio_format
         self.base = base_url.rstrip("/")
         self.token = token
@@ -88,7 +90,7 @@ class VoiceDock:
                         voice_id=voice_id or self.voice_id,
                         sample_rate=24000,
                         format=self.audio_format,
-                        play_on="robot",
+                        play_on=self.play_on,
                     )
                 )
             )
@@ -173,6 +175,7 @@ class VoiceDock:
                     dict(
                         type="start",
                         mode="converse",
+                        play_on=self.play_on,
                         voice_id=voice_id or self.voice_id,
                         format=self.audio_format,
                     )
@@ -199,17 +202,39 @@ class VoiceDock:
                     await ws.send(encoder.process(frame) if encoder else frame)
 
             sender = asyncio.create_task(send())
+            receiver = None
+            finished_turn = False
             try:
-                async for message in ws:
+                while True:
+                    # A finite microphone iterator can finish just after turn_done.
+                    # Watch both tasks so no additional server event is needed to exit.
+                    if finished_turn and sender.done():
+                        await sender
+                        break
+                    if receiver is None:
+                        receiver = asyncio.create_task(ws.recv())
+                    watchers = [receiver] + ([] if sender.done() else [sender])
+                    done, _ = await asyncio.wait(watchers, return_when=asyncio.FIRST_COMPLETED)
+                    if sender in done:
+                        await sender
+                    if receiver not in done:
+                        continue
+                    message = receiver.result()
+                    receiver = None
                     if isinstance(message, bytes):
                         yield decoder.process(message) if decoder else message
                     else:
                         event = json.loads(message)
                         await self._event(event)
+                        if event.get("type") == "user_final":
+                            finished_turn = False
+                        elif event.get("type") == "turn_done":
+                            finished_turn = True
                         yield event
-                        if event.get("type") == "turn_done" and sender.done():
-                            break
             finally:
                 sender.cancel()
+                if receiver is not None:
+                    receiver.cancel()
+                await asyncio.gather(sender, *([receiver] if receiver is not None else []), return_exceptions=True)
                 if encoder: encoder.close()
                 if decoder: decoder.close()

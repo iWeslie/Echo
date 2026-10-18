@@ -10,6 +10,18 @@ final class TextTests: XCTestCase {
     XCTAssertTrue(stable.finalize("明天再说").1)
     XCTAssertEqual(stable.finalize("今天一起写代码").0, "写代码")
   }
+  func testUnicodeScalarCommitments() {
+    var stable = StableText()
+    XCTAssertEqual(stable.append("a👩‍💻é后续", stableLength: 4), "a👩‍💻")
+    XCTAssertEqual(stable.append("a👩‍💻é后续", stableLength: 6), "é")
+    XCTAssertEqual(stable.finalize("a👩‍💻é后续").0, "后续")
+  }
+  func testIdleSpeechBufferFlushesAtDeadline() {
+    var splitter = SentenceSplitter()
+    XCTAssertEqual(splitter.feed("今天一起出发", now: 1), [])
+    XCTAssertEqual(splitter.feed(now: 1.5), [])
+    XCTAssertEqual(splitter.feed(now: 1.601), ["今天一起出发"])
+  }
   func testSharedTwoHundredCases() throws {
     struct Case: Decodable {
       let id: String

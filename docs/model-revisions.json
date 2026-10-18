@@ -1,0 +1,115 @@
+{
+  "models": [
+    {
+      "id": "separator",
+      "name": "Mel-Band RoFormer · 人声分离",
+      "role": "separation",
+      "repo": "Pragmaticl/music-source-separation-training-model",
+      "revision": "194fa007221abd441c6cb3022ce3ae7bfb46d6a5",
+      "size_gb": 1.01
+    },
+    {
+      "id": "llm-local",
+      "name": "Qwen3 · 4B Instruct · 4bit",
+      "role": "llm",
+      "repo": "mlx-community/Qwen3-4B-Instruct-2507-4bit",
+      "size_gb": 2.3,
+      "revision": "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b"
+    },
+    {
+      "id": "asr-standard",
+      "name": "Qwen3 ASR · 1.7B",
+      "role": "asr",
+      "repo": "mlx-community/Qwen3-ASR-1.7B-8bit",
+      "size_gb": 1.9,
+      "revision": "a8379a2e2f9e313c9292cdf1af4055ab56d50d55"
+    },
+    {
+      "id": "asr-light",
+      "name": "Qwen3 ASR · 0.6B",
+      "role": "asr",
+      "repo": "mlx-community/Qwen3-ASR-0.6B-8bit",
+      "size_gb": 0.7,
+      "revision": "89e96d92ba34aca20b3e29fb10cc284097d1219f"
+    },
+    {
+      "id": "tts-standard",
+      "name": "Qwen3 TTS · 0.6B",
+      "role": "tts",
+      "repo": "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit",
+      "size_gb": 1.9,
+      "revision": "50f45ef0047cde7e84c2ef04326acb8ada2436a7"
+    },
+    {
+      "id": "tts-light",
+      "name": "Qwen3 TTS · 0.6B · 4bit",
+      "role": "tts",
+      "repo": "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-4bit",
+      "size_gb": 1.2,
+      "revision": "0d6bb6fe33f92d47a507e23b9148940e8366ab5b"
+    },
+    {
+      "id": "tts-quality",
+      "name": "Qwen3 TTS · 1.7B",
+      "role": "tts",
+      "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
+      "size_gb": 3.0,
+      "revision": "e7dd0585652209fa0d7783659aad4e8a324de11c"
+    },
+    {
+      "id": "aligner",
+      "name": "Qwen3 · 词级对齐",
+      "role": "aligner",
+      "repo": "mlx-community/Qwen3-ForcedAligner-0.6B-8bit",
+      "size_gb": 0.7,
+      "revision": "0e1a68e91d815300c7c9754b2a7639378b23db15"
+    },
+    {
+      "id": "vad",
+      "name": "Silero · 语音活动检测",
+      "role": "vad",
+      "repo": "snakers4/silero-vad",
+      "size_gb": 0.003
+    },
+    {
+      "id": "speaker",
+      "name": "CAM++ · 中英声纹",
+      "role": "speaker",
+      "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+      "size_gb": 0.028
+    },
+    {
+      "id": "overlap",
+      "name": "Pyannote · 多人重叠检测",
+      "role": "overlap",
+      "repo": "onnx-community/pyannote-segmentation-3.0",
+      "size_gb": 0.006
+    }
+  ],
+  "auxiliary": [
+    {
+      "id": "overlap",
+      "file": "segmentation-3.0.onnx",
+      "source": "https://huggingface.co/onnx-community/pyannote-segmentation-3.0/resolve/733a93b6473d019a773298e08cefa686894b1854/onnx/model.onnx",
+      "sha256": "057ee564753071c0b09b5b611648b50ac188d50846bff5f01e9f7bbf1591ea25"
+    },
+    {
+      "id": "vad",
+      "file": "silero_vad.onnx",
+      "source": "https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad.onnx",
+      "sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
+    },
+    {
+      "id": "speaker",
+      "file": "campplus.onnx",
+      "source": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/resolve/main/campplus.onnx",
+      "sha256": "a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73"
+    }
+  ],
+  "separation": {
+    "file": "model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt",
+    "sha256": "21b9d0958e35b8ebfbe2afe69bbd5444e5ffe2f5d80ae0d583b833d2f3c0d139",
+    "revision": "194fa007221abd441c6cb3022ce3ae7bfb46d6a5",
+    "config_sha256": "d9b083b48dfdd0bd10f8a29a9c18777b0419496d938827f48a1db31bf0193aa3"
+  }
+}

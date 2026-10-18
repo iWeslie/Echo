@@ -51,9 +51,9 @@ def project_db(pid):
         raise FileNotFoundError("Project not found")
     db = connect(path / "project.sqlite")
     columns = {r[1] for r in db.execute("PRAGMA table_info(candidates)")}
-    for name in ["start_sample", "end_sample"]:
+    for name, declaration in {"start_sample": "INTEGER", "end_sample": "INTEGER", "subtitle_text": "TEXT DEFAULT ''", "subtitle_difference": "REAL"}.items():
         if name not in columns:
-            db.execute(f"ALTER TABLE candidates ADD COLUMN {name} INTEGER")
+            db.execute(f"ALTER TABLE candidates ADD COLUMN {name} {declaration}")
     db.commit()
     return db
 

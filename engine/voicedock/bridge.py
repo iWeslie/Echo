@@ -18,6 +18,7 @@ async def robot(ws: WebSocket):
         return
     events = Events(ws)
     transport = ws
+    mac = None
     try:
         start = await ws.receive_json()
         encoding = start.get("format", "pcm_s16le")
@@ -28,6 +29,14 @@ async def robot(ws: WebSocket):
             start = dict(start, format="pcm_s16le")
         elif encoding != "pcm_s16le":
             raise ValueError("桥接支持 PCM16 或 Opus")
+        play_on = start.get("play_on", "mac")
+        if play_on not in ["mac", "robot"]: raise ValueError("播放位置需为 mac 或 robot")
+        if play_on == "mac" and start.get("mode", "say") != "listen":
+            from .playback import MacAudioSocket
+            mac = MacAudioSocket(transport, start.get("mode", "say"))
+            await mac.begin(start)
+            transport = mac
+            events = Events(transport)
         if start.get("mode") == "listen":
             await asr_session(transport, events, start)
         elif start.get("mode", "say") == "say":
@@ -39,7 +48,9 @@ async def robot(ws: WebSocket):
     except Exception as e:
         await events.error(e)
     finally:
-        if transport is not ws:
+        if mac is not None:
+            await mac.end()
+        elif transport is not ws:
             transport.close_codec()
         with contextlib.suppress(Exception):
             await ws.close()

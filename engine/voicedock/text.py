@@ -1,5 +1,7 @@
 """Incremental speech segmentation and conservative text commitment."""
 
+import asyncio
+import contextlib
 import re
 import time
 from dataclasses import dataclass, field
@@ -20,11 +22,43 @@ ABBREVIATIONS = {
 CLOSERS = set("”’」』）)]}\"'")
 
 
+async def idle_ticks(source, interval=0.1):
+    """Keep a pending model read alive while allowing the speech buffer to flush."""
+    iterator = aiter(source)
+    pending = None
+    try:
+        while True:
+            if pending is None:
+                pending = asyncio.create_task(anext(iterator))
+            done, _ = await asyncio.wait([pending], timeout=interval)
+            if not done:
+                yield None
+                continue
+            try:
+                value = pending.result()
+            except StopAsyncIteration:
+                return
+            pending = None
+            yield value
+    finally:
+        if pending is not None:
+            pending.cancel()
+            await asyncio.gather(pending, return_exceptions=True)
+        close = getattr(iterator, "aclose", None)
+        if close:
+            with contextlib.suppress(asyncio.CancelledError):
+                await close()
+
+
 def clean_text(text: str) -> str:
-    text = re.sub(r"https?://\S+", "链接", text)
-    text = re.sub(r"(?m)^\s*(?:#{1,6}|[-*+] |\d+\. )", "", text)
-    text = re.sub(r"[`*_#]", "", text)
-    return re.sub(r"[\U0001F000-\U0001FFFF\u2600-\u27BF]", "", text).strip()
+    def link(match):
+        value=match[0]
+        trailing=re.search(r"[.,!?;:]+$",value)
+        return "链接"+(trailing[0] if trailing else "")
+    text=re.sub(r"https?://[^\s<>“”「」『』（）)。！？；…]+",link,text)
+    text=re.sub(r"(?m)^\s*(?:#{1,6}|[-*+] |\d+\. )","",text)
+    text=re.sub(r"[`*_#]","",text)
+    return re.sub(r"[\U0001F000-\U0001FFFF\u2600-\u27BF\u200d\ufe0f]","",text).strip()
 
 
 @dataclass
@@ -66,10 +100,11 @@ class SentenceSplitter:
                 return False
         return True
 
-    def feed(self, delta: str = "", final: bool = False) -> list[str]:
+    def feed(self, delta: str = "", final: bool = False, now=None) -> list[str]:
+        now=time.monotonic() if now is None else now
         if delta:
             self.buffer += delta
-            self.last_feed = time.monotonic()
+            self.last_feed = now
         out = []
         while self.buffer:
             cut = None
@@ -77,30 +112,29 @@ class SentenceSplitter:
                 if self.boundary(i, final):
                     end = i + 1
                     while end < len(self.buffer) and (
-                        self.buffer[end] in CLOSERS or self.buffer[end] in ".…"
+                        self.buffer[end] in CLOSERS or self.buffer[end] in "。！？；…!?;\n."
                     ):
                         end += 1
+                    if end == len(self.buffer) and not final:
+                        continue
                     if self.enough(self.buffer[:end]):
                         cut = end
                         break
             if cut is None:
-                # Force a bounded phrase at a natural separator.
-                prefix = (
-                    self.buffer[: self.max_zh + 1]
-                    if len(re.findall(r"[\u3400-\u9fff]", self.buffer)) > self.max_zh
-                    else None
-                )
-                words = list(re.finditer(r"\S+\s*", self.buffer))
-                if len(words) > self.max_en:
-                    prefix = self.buffer[: words[self.max_en - 1].end()]
-                if prefix:
-                    boundaries = list(re.finditer(r"[，、,:：\s]", prefix))
-                    cut = boundaries[-1].end() if boundaries else len(prefix)
+                limits=[]
+                chinese=list(re.finditer(r"[\u3400-\u9fff]",self.buffer))
+                if len(chinese)>self.max_zh: limits.append(chinese[self.max_zh-1].end())
+                words=list(re.finditer(r"\S+\s*",self.buffer))
+                if len(words)>self.max_en: limits.append(words[self.max_en-1].end())
+                if limits:
+                    prefix=self.buffer[:min(limits)]
+                    boundaries=list(re.finditer(r"[，、,;；:：\s]",prefix))
+                    cut=boundaries[-1].end() if boundaries else len(prefix)
             if cut is None and (
                 final
                 or (
                     self.enough(self.buffer)
-                    and (time.monotonic() - self.last_feed) * 1000 >= self.timeout_ms
+                    and (now - self.last_feed) * 1000 >= self.timeout_ms
                 )
             ):
                 cut = len(self.buffer)

@@ -35,6 +35,19 @@ struct TimelineEditor: View {
   @State private var error: String?
   @State private var busy = false
   @State private var isPlaying = false
+  @State private var failure: String?
+  @State private var draggingEdge: String?
+  @State private var dragStarted = false
+  private var selected: Clip? { clips.first { $0.id == selection } }
+  private var visibleClips: [Clip] {
+    guard let window else { return [] }
+    return clips.filter {
+      Double($0.end_sample ?? $0.end_ms * 16) / 16000 >= window.start
+        && Double($0.start_sample ?? $0.start_ms * 16) / 16000 <= window.end
+    }
+  }
+  private let laneColors: [Color] = [.blue, .green, .purple, .orange, .pink, .indigo]
+
   @FocusState private var focused: Bool
   private var duration: Double { window?.duration ?? 1 }
   private var span: Double { max(0.02, duration / pow(2, zoom)) }
@@ -72,9 +85,9 @@ struct TimelineEditor: View {
               wave.addLine(to: CGPoint(x: px, y: 46 - pair[1] * 36))
             }
             context.stroke(wave, with: .color(.dockAccent.opacity(0.7)), lineWidth: 1)
-            for (index, speaker) in speakers.prefix(6).enumerated() {
+            for (index, speaker) in speakers.enumerated() {
               let y = 98.0 + Double(index) * 22
-              for clip in clips
+              for clip in visibleClips
               where clip.speaker_cluster == speaker && Double(clip.end_ms) / 1000 >= a
                 && Double(clip.start_ms) / 1000 <= b
               {
@@ -84,7 +97,7 @@ struct TimelineEditor: View {
                 context.fill(
                   Path(roundedRect: rect, cornerRadius: 3),
                   with: .color(
-                    clip.id == selection ? .dockAccent.opacity(0.65) : .secondary.opacity(0.16)))
+                    laneColors[index % laneColors.count].opacity(clip.id == selection ? 0.7 : 0.3)))
               }
             }
             if outPoint > inPoint {
@@ -107,12 +120,34 @@ struct TimelineEditor: View {
                 let b =
                   window.start + max(0, min(1, value.location.x / geo.size.width))
                   * (window.end - window.start)
+                if !dragStarted {
+                  dragStarted = true
+                  if let selected, value.startLocation.y >= 90 {
+                    let left =
+                      (Double(selected.start_sample ?? selected.start_ms * 16) / 16000
+                        - window.start) / (window.end - window.start) * geo.size.width
+                    let right =
+                      (Double(selected.end_sample ?? selected.end_ms * 16) / 16000 - window.start)
+                      / (window.end - window.start) * geo.size.width
+                    if abs(value.startLocation.x - left) < 8 {
+                      draggingEdge = "in"
+                    } else if abs(value.startLocation.x - right) < 8 {
+                      draggingEdge = "out"
+                    }
+                  }
+                }
                 cursor = b
-                if abs(value.translation.width) > 3 {
+                if draggingEdge == "in" {
+                  inPoint = min(outPoint - 0.1, max(0, snapped(b)))
+                } else if draggingEdge == "out" {
+                  outPoint = max(inPoint + 0.1, min(duration, snapped(b)))
+                } else if abs(value.translation.width) > 3 {
                   inPoint = snapped(min(a, b))
                   outPoint = snapped(max(a, b))
                 }
               }.onEnded { value in
+                dragStarted = false
+                draggingEdge = nil
                 if abs(value.translation.width) <= 3 {
                   player.seek(
                     to: CMTime(seconds: cursor, preferredTimescale: 16000), toleranceBefore: .zero,
@@ -124,12 +159,27 @@ struct TimelineEditor: View {
                 }
               }
             )
-        }.frame(height: 110 + Double(min(6, speakers.count)) * 22)
+            .overlay(alignment: .topLeading) {
+              VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(speakers.enumerated()), id: \.element) { index, speaker in
+                  Menu {
+                    Button("选为目标说话人") { seedSpeaker(speaker) }
+                  } label: {
+                    Text("说话人 \(index + 1)").font(.caption2).lineLimit(1)
+                  }.menuStyle(.borderlessButton).frame(width: 78, height: 22)
+                    .padding(.horizontal, 4).background(
+                      .regularMaterial, in: RoundedRectangle(cornerRadius: 3))
+                }
+              }.padding(.top, 95)
+            }
+        }.frame(height: 110 + Double(speakers.count) * 22)
         HStack {
           Text(timestamp(window.start))
           Spacer()
           Text(timestamp(window.end))
-          Text("· \(window.source_step == 1 ? "逐采样" : "分层波形")")
+          Text(
+            "· \((window.end - window.start) * Double(window.sample_rate) / Double(max(1, window.peaks.count)) <= 1.01 ? "逐采样" : "分层波形")"
+          )
         }.font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
         if span < duration {
           Slider(value: $start, in: 0...max(0.001, duration - span)).accessibilityLabel("时间线可见起点")
@@ -152,6 +202,10 @@ struct TimelineEditor: View {
         if outPoint > inPoint {
           Text("\(outPoint-inPoint,specifier:"%.3f") 秒").font(
             .system(size: 10, design: .monospaced))
+          if selected != nil {
+            Button("应用裁剪") { applyTrim() }.disabled(
+              busy || outPoint - inPoint < 0.1 || outPoint - inPoint > 30)
+          }
           Button("建立种子片段") { createClip() }.disabled(
             busy || outPoint - inPoint < 3 || outPoint - inPoint > 15)
           Button {
@@ -176,9 +230,14 @@ struct TimelineEditor: View {
         case "o": outPoint = snapped(cursor)
         case "k": player.pause()
         case "j":
-          cursor = max(0, cursor - 2)
-          player.seek(to: CMTime(seconds: cursor, preferredTimescale: 16000))
-        case "l": player.rate = player.rate == 1 ? 2 : 1
+          if player.currentItem?.canPlayReverse == true {
+            player.rate = player.rate < 0 ? max(-4, player.rate * 2) : -1
+          } else {
+            player.pause()
+            cursor = max(0, cursor - 2)
+            player.seek(to: CMTime(seconds: cursor, preferredTimescale: 16000))
+          }
+        case "l": player.rate = player.rate > 0 ? min(4, player.rate * 2) : 1
         default: break
         }
         return .handled
@@ -189,11 +248,60 @@ struct TimelineEditor: View {
         await load()
       }
       .onChange(of: route) { _, _ in preparePlayer() }
-      .onReceive(Timer.publish(every: 1 / 30, on: .main, in: .common).autoconnect()) { _ in
+      .onChange(of: selection) { _, _ in seekSelection() }
+      .onAppear { seekSelection() }
+      .localFailure($failure)
+      .onReceive(Timer.publish(every: 1 / 60, on: .main, in: .common).autoconnect()) { _ in
         isPlaying = player.rate != 0
         if isPlaying { cursor = player.currentTime().seconds }
       }
       .onDisappear { player.pause() }
+  }
+  private func seekSelection() {
+    guard let selected else { return }
+    inPoint = Double(selected.start_sample ?? selected.start_ms * 16) / 16000
+    outPoint = Double(selected.end_sample ?? selected.end_ms * 16) / 16000
+    cursor = inPoint
+    player.seek(
+      to: CMTime(seconds: cursor, preferredTimescale: 16000), toleranceBefore: .zero,
+      toleranceAfter: .zero)
+  }
+  private func applyTrim() {
+    guard let selected else { return }
+    busy = true
+    Task {
+      await withLocalError($failure) {
+        let _: Clip = try await store.engine.call(
+          "/v1/clips/\(selected.id)", method: "PATCH",
+          body: [
+            "project_id": projectID, "start_sample": Int((inPoint * 16000).rounded()),
+            "end_sample": Int((outPoint * 16000).rounded()),
+          ])
+        await onCreate()
+      }
+      busy = false
+    }
+  }
+  private func seedSpeaker(_ speaker: String) {
+    let candidates = clips.filter {
+      $0.speaker_cluster == speaker && (3...15).contains($0.dur_s) && ($0.overlap ?? 0) == 0
+    }.sorted { ($0.snr_db ?? 0) > ($1.snr_db ?? 0) }.prefix(3)
+    guard !candidates.isEmpty else {
+      failure = "这个说话人没有 3–15 秒的无重叠片段。"
+      return
+    }
+    busy = true
+    Task {
+      await withLocalError($failure) {
+        for clip in candidates {
+          let _: Clip = try await store.engine.call(
+            "/v1/clips/\(clip.id)", method: "PATCH", body: ["project_id": projectID, "seed": 1])
+        }
+        selection = candidates.first?.id ?? selection
+        await onCreate()
+      }
+      busy = false
+    }
   }
   private func timestamp(_ seconds: Double) -> String {
     String(
@@ -242,7 +350,7 @@ struct TimelineEditor: View {
   private func createClip() {
     busy = true
     Task {
-      await store.perform {
+      await withLocalError($failure) {
         let clip: Clip = try await store.engine.call(
           "/v1/projects/\(projectID)/media/\(mediaID)/clips", method: "POST",
           body: ["start": inPoint, "end": outPoint, "seed": true])

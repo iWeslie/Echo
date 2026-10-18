@@ -1558,5 +1558,148 @@
     "expected": [
       "今天我们一起录音，把事情慢慢做好"
     ]
+  },
+  {
+    "id": "edge-nested-cn",
+    "text": "她认真地说：“今天我们一起出发吧！”然后大家点了点头。",
+    "expected": [
+      "她认真地说：“今天我们一起出发吧！”",
+      "然后大家点了点头。"
+    ]
+  },
+  {
+    "id": "edge-quoted-ellipsis",
+    "text": "他停了一下：“这件事情……真的已经结束了吗？”我们还要再核对一次。",
+    "expected": [
+      "他停了一下：“这件事情……",
+      "真的已经结束了吗？”",
+      "我们还要再核对一次。"
+    ]
+  },
+  {
+    "id": "edge-ascii-ellipsis",
+    "text": "We waited quietly... Then we walked home.",
+    "expected": [
+      "We waited quietly...",
+      "Then we walked home."
+    ]
+  },
+  {
+    "id": "edge-nested-close",
+    "text": "The editor said ([we should leave now.]) Then everyone went home.",
+    "expected": [
+      "The editor said ([we should leave now.])",
+      "Then everyone went home."
+    ]
+  },
+  {
+    "id": "edge-abbrev-prof",
+    "text": "Prof. Smith and Dr. Jones are here. Please open the door.",
+    "expected": [
+      "Prof. Smith and Dr. Jones are here.",
+      "Please open the door."
+    ]
+  },
+  {
+    "id": "edge-abbrev-country",
+    "text": "We travelled to the U.S. last summer. We loved the journey.",
+    "expected": [
+      "We travelled to the U.S. last summer.",
+      "We loved the journey."
+    ]
+  },
+  {
+    "id": "edge-number-version",
+    "text": "版本更新到 v2.14.3，价格为 12.50 元。请确认后继续操作。",
+    "expected": [
+      "版本更新到 v2.14.3，价格为 12.50 元。",
+      "请确认后继续操作。"
+    ]
+  },
+  {
+    "id": "edge-parenthetic-cn",
+    "text": "今天我们一起测试（包括标点和引号。）明天继续完善细节。",
+    "expected": [
+      "今天我们一起测试（包括标点和引号。）",
+      "明天继续完善细节。"
+    ]
+  },
+  {
+    "id": "edge-surrogate-emoji",
+    "text": "We can ship 👩‍💻 today! The whole team agrees.",
+    "expected": [
+      "We can ship 👩‍💻 today!",
+      "The whole team agrees."
+    ]
+  },
+  {
+    "id": "edge-combining-unicode",
+    "text": "The café is open today. Please come in now.",
+    "expected": [
+      "The café is open today.",
+      "Please come in now."
+    ]
+  },
+  {
+    "id": "edge-mixed-quotes",
+    "text": "请听这句话：“Hello world, welcome back!”然后继续中文说明。",
+    "expected": [
+      "请听这句话：“Hello world, welcome back!”",
+      "然后继续中文说明。"
+    ]
+  },
+  {
+    "id": "edge-newline",
+    "text": "今天我们一起出发\n明天继续整理资料\n后天完成全部交付",
+    "expected": [
+      "今天我们一起出发",
+      "明天继续整理资料",
+      "后天完成全部交付"
+    ]
+  },
+  {
+    "id": "edge-email-follow",
+    "text": "Please email team@example.com for help. We will respond soon.",
+    "expected": [
+      "Please email team@example.com for help.",
+      "We will respond soon."
+    ]
+  },
+  {
+    "id": "edge-path-url",
+    "text": "Please visit https://example.com/v1.2 for details. Then call the team.",
+    "expected": [
+      "Please visit https://example.com/v1.2 for details.",
+      "Then call the team."
+    ]
+  },
+  {
+    "id": "edge-punct-combo",
+    "text": "今天终于完成了？！明天我们继续测试。",
+    "expected": [
+      "今天终于完成了？！",
+      "明天我们继续测试。"
+    ]
+  },
+  {
+    "id": "edge-empty",
+    "text": "",
+    "expected": []
+  },
+  {
+    "id": "edge-short-last",
+    "text": "今天一起出发。好。",
+    "expected": [
+      "今天一起出发。",
+      "好。"
+    ]
+  },
+  {
+    "id": "edge-english-long",
+    "text": "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twentyone twentytwo twentythree twentyfour twentyfive twentysix twentyseven twentyeight.",
+    "expected": [
+      "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twentyone twentytwo twentythree twentyfour twentyfive",
+      "twentysix twentyseven twentyeight."
+    ]
   }
 ]

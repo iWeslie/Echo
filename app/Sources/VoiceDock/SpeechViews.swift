@@ -55,7 +55,9 @@ struct PlaygroundView: View {
     .safeAreaInset(edge: .bottom, spacing: 0) {
       BottomBar {
         Image(systemName: store.synthesizing ? "speaker.wave.2" : "speaker")
-        Text(store.synthesizing ? "正在播放" : "准备就绪")
+        Text(
+          store.remotePlaying
+            ? "机器人任务 · \(store.remoteVoiceName)" : store.synthesizing ? "正在播放" : "准备就绪")
         Spacer()
         if store.duration > 0 { Text("\(store.duration, specifier: "%.1f") 秒").monospacedDigit() }
         Text("24 kHz · 单声道").foregroundStyle(.secondary)

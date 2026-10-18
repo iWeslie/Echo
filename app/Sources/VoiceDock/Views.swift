@@ -68,6 +68,7 @@ struct RootView: View {
         openSettings()
       }
     }
+    .sheet(isPresented: $store.benchmarkRequested) { BenchmarkResultsView() }
     .sheet(isPresented: Binding(get: { !welcomed }, set: { welcomed = !$0 })) { WelcomeView() }
     .alert(
       "VoiceDock",
@@ -193,4 +194,29 @@ struct SettingsButton: View {
       openSettings()
     }
   }
+}
+
+@MainActor
+func withLocalError(_ failure: Binding<String?>, operation: () async throws -> Void) async {
+  do { try await operation() } catch { failure.wrappedValue = error.localizedDescription }
+}
+extension View {
+  func localFailure(_ failure: Binding<String?>) -> some View {
+    alert(
+      "无法完成操作",
+      isPresented: Binding(
+        get: { failure.wrappedValue != nil }, set: { if !$0 { failure.wrappedValue = nil } })
+    ) {
+      Button("好", role: .cancel) { failure.wrappedValue = nil }
+    } message: {
+      Text(failure.wrappedValue ?? "")
+    }
+  }
+}
+
+func speakerTitle(_ cluster: String) -> String {
+  if let last = cluster.components(separatedBy: "speaker_").last, let index = Int(last) {
+    return "说话人 \(index + 1)"
+  }
+  return "未分组"
 }

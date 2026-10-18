@@ -5,7 +5,7 @@ import soundfile as sf
 from .models import models
 
 
-def voice_activity(path, threshold=0.5, min_speech=0.25, min_silence=0.3):
+def voice_activity(path, threshold=0.5, min_speech=0.25, min_silence=0.3, check=lambda: None, progress=lambda x: None):
     models.load("vad")
     session = models.loaded["vad"]
     state = np.zeros((2, 1, 128), dtype=np.float32)
@@ -18,6 +18,8 @@ def voice_activity(path, threshold=0.5, min_speech=0.25, min_silence=0.3):
         if f.samplerate != 16000 or f.channels != 1:
             raise ValueError("VAD 需要 16kHz 单声道分析音频")
         for block in f.blocks(blocksize=512, dtype="float32"):
+            check()
+            progress(offset / max(1, len(f)))
             length = len(block)
             block = np.pad(block, (0, 512 - length)).reshape(1, -1)
             output, state = session.run(
@@ -90,13 +92,15 @@ def overlap_ratio(audio):
     return float(np.mean(overlap)) if overlap else 0.0
 
 
-def cluster(path, segments, threshold=0.65):
+def cluster(path, segments, threshold=0.65, check=lambda: None, progress=lambda x: None):
     centers = []
     counts = []
     output = []
     with sf.SoundFile(path) as f:
-        for part in segments:
+        for index, part in enumerate(segments):
+            check(); progress(index / max(1, len(segments)))
             for start in np.arange(part["start"], part["end"], 8):
+                check()
                 end = min(start + 8, part["end"])
                 f.seek(int(start * 16000))
                 audio = f.read(int((end - start) * 16000), dtype="float32")
