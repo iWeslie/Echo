@@ -260,6 +260,7 @@ enum VoiceDockInputEvent {
 @MainActor final class TextInsertion {
   var target: AXUIElement?
   var targetPID: pid_t = 0
+  private(set) var focusStatus = "not_checked"
   var appName = ""
   var windowTitle = ""
   var beforeText = ""
@@ -298,9 +299,9 @@ enum VoiceDockInputEvent {
     else { return blocked("focus_changed") }
     var focused: CFTypeRef?
     var selected: CFTypeRef?
-    let system = AXUIElementCreateSystemWide()
+    let application = AXUIElementCreateApplication(targetPID)
     guard
-      AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused)
+      AXUIElementCopyAttributeValue(application, kAXFocusedUIElementAttribute as CFString, &focused)
         == .success,
       let focused, CFEqual(focused, target),
       AXUIElementCopyAttributeValue(target, kAXSelectedTextRangeAttribute as CFString, &selected)
@@ -359,11 +360,17 @@ enum VoiceDockInputEvent {
     liveRevisionStatus = "not_attempted"
     rule = AppRules.rule(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
     secure = IsSecureEventInputEnabled()
-    let system = AXUIElementCreateSystemWide()
+    let front = NSWorkspace.shared.frontmostApplication
+    targetPID = front?.processIdentifier ?? 0
+    appName = front?.localizedName ?? ""
+    let application = AXUIElementCreateApplication(targetPID)
     var ref: CFTypeRef?
-    appName = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
-    if AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &ref)
-      == .success, let ref
+    // Query the foreground application's own focus, rather than the system-wide
+    // focus, which can point at a menu or another overlay during a global hotkey.
+    let focusResult = AXUIElementCopyAttributeValue(
+      application, kAXFocusedUIElementAttribute as CFString, &ref)
+    focusStatus = secure ? "secure_input" : "focus_query_\(focusResult.rawValue)"
+    if focusResult == .success, let ref
     {
       let element = unsafeBitCast(ref, to: AXUIElement.self)
       target = element
@@ -382,10 +389,14 @@ enum VoiceDockInputEvent {
         && initialRange == nil
       {
         target = nil
+        focusStatus = "non_editable_\(elementRole as? String ?? "unknown")"
+      } else {
+        focusStatus = "editable"
       }
       var role: CFTypeRef?
       AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &role)
       if (role as? String) == "AXSecureTextField" { secure = true }
+      if secure { focusStatus = "secure_input" }
       if !secure, let range = initialRange {
         var value: CFTypeRef?
         if AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value)

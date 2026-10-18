@@ -5,11 +5,11 @@ import Foundation
   private var state: [String: Any] = [:]
   private var frames = 0
   private var peak = 0.0
-  func begin() {
+  func begin(focus: String) {
     frames = 0
     peak = 0
     state = ["started_at": ISO8601DateFormatter().string(from: Date()),
-             "partials": 0, "recognized_characters": 0]
+             "partials": 0, "recognized_characters": 0, "focus": focus]
     note("connecting")
   }
   func audio(level: Double) {

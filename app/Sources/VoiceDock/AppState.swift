@@ -223,7 +223,7 @@ import SwiftUI
     stable = StableText()
     transcript = ""
     hypothesis = DictationHypothesis(text: "", stableScalars: 0)
-    dictationDiagnostics.begin()
+    dictationDiagnostics.begin(focus: insertion.focusStatus)
     dictationMode = insertionMode
     dictationTarget = insert
     hud.show("正在连接本地识别")

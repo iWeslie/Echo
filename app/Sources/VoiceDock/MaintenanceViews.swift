@@ -393,7 +393,8 @@ struct SelfTestSheet: View {
         let insertion = TextInsertion()
         insertion.lockTarget(readContext: false)
         guard insertion.target != nil, !insertion.secure else {
-          insertionMessage = "未找到可编辑的非密码输入框，测试已取消。"
+          insertionMessage = insertion.secure ? "系统安全输入已开启，测试已取消。"
+            : "未找到可编辑输入框：\(insertion.appName)（\(insertion.focusStatus)）。"
           delayedTest = nil
           return
         }
