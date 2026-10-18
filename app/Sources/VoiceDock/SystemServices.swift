@@ -265,6 +265,75 @@ final class AudioRing: @unchecked Sendable {
   var usedFallback = false
   var insertedUTF16 = 0
   var initialRange: CFRange?
+  private var revision: TrackedTextRevision?
+  private(set) var liveRevisionChosen = false
+  private var liveRevisionWritten = false
+  private var originalSelection = ""
+  enum LiveRevisionResult { case unsupported, updated, blocked }
+  func reviseLive(_ text: String) -> LiveRevisionResult {
+    guard let target, let revision, ["auto", "ax"].contains(rule.method), !usedFallback else {
+      return liveRevisionChosen ? .blocked : .unsupported
+    }
+    var selectionSettable: DarwinBoolean = false
+    var textSettable: DarwinBoolean = false
+    guard
+      AXUIElementIsAttributeSettable(
+        target, kAXSelectedTextRangeAttribute as CFString, &selectionSettable) == .success,
+      AXUIElementIsAttributeSettable(target, kAXSelectedTextAttribute as CFString, &textSettable)
+        == .success,
+      selectionSettable.boolValue, textSettable.boolValue
+    else { return liveRevisionChosen ? .blocked : .unsupported }
+    liveRevisionChosen = true
+    guard !secure, !IsSecureEventInputEnabled(),
+      NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID
+    else { return .blocked }
+    var focused: CFTypeRef?
+    var selected: CFTypeRef?
+    let system = AXUIElementCreateSystemWide()
+    guard
+      AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused)
+        == .success,
+      let focused, CFEqual(focused, target),
+      AXUIElementCopyAttributeValue(target, kAXSelectedTextRangeAttribute as CFString, &selected)
+        == .success,
+      let selected, CFGetTypeID(selected) == AXValueGetTypeID()
+    else { return .blocked }
+    var selection = CFRange()
+    guard AXValueGetValue(unsafeBitCast(selected, to: AXValue.self), .cfRange, &selection) else {
+      return .blocked
+    }
+    let expectedSelection =
+      liveRevisionWritten
+      ? NSRange(location: revision.range.location + revision.range.length, length: 0)
+      : revision.range
+    guard selection.location == expectedSelection.location,
+      selection.length == expectedSelection.length
+    else { return .blocked }
+    var current: CFTypeRef?
+    guard
+      AXUIElementCopyAttributeValue(target, kAXValueAttribute as CFString, &current) == .success,
+      let current = current as? String,
+      let mutation = revision.mutation(currentValue: current, replacement: text)
+    else { return .blocked }
+    var range = CFRange(location: mutation.range.location, length: mutation.range.length)
+    guard let value = AXValueCreate(.cfRange, &range),
+      AXUIElementSetAttributeValue(target, kAXSelectedTextRangeAttribute as CFString, value)
+        == .success,
+      AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString, text as CFTypeRef)
+        == .success
+    else { return .blocked }
+    self.revision?.accept(mutation)
+    liveRevisionWritten = true
+    insertedUTF16 = text.utf16.count
+    var caret = CFRange(location: mutation.range.location + insertedUTF16, length: 0)
+    if let value = AXValueCreate(.cfRange, &caret) {
+      AXUIElementSetAttributeValue(target, kAXSelectedTextRangeAttribute as CFString, value)
+    }
+    return .updated
+  }
+  func cancelLiveRevision() {
+    if liveRevisionWritten { _ = reviseLive(originalSelection) }
+  }
   func lockTarget(readContext: Bool) {
     target = nil
     beforeText = ""
@@ -273,6 +342,10 @@ final class AudioRing: @unchecked Sendable {
     usedFallback = false
     insertedUTF16 = 0
     initialRange = nil
+    revision = nil
+    liveRevisionChosen = false
+    liveRevisionWritten = false
+    originalSelection = ""
     rule = AppRules.rule(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
     secure = IsSecureEventInputEnabled()
     let system = AXUIElementCreateSystemWide()
@@ -302,6 +375,21 @@ final class AudioRing: @unchecked Sendable {
       var role: CFTypeRef?
       AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &role)
       if (role as? String) == "AXSecureTextField" { secure = true }
+      if !secure, let range = initialRange {
+        var value: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value)
+          == .success,
+          let value = value as? String
+        {
+          revision = TrackedTextRevision(
+            value: value, range: NSRange(location: range.location, length: range.length))
+          if let selection = Range(
+            NSRange(location: range.location, length: range.length), in: value)
+          {
+            originalSelection = String(value[selection])
+          }
+        }
+      }
       if readContext && rule.readContext && !secure {
         let app = AXUIElementCreateApplication(targetPID)
         var window: CFTypeRef?
@@ -473,7 +561,9 @@ final class AudioRing: @unchecked Sendable {
   }
 }
 
-@MainActor final class HotkeyService {
+@MainActor final class HotkeyService: ObservableObject {
+  @Published private(set) var status = "尚未启动"
+  @Published private(set) var lastTrigger: Date?
   var onPress: (() -> Void)?
   var onDown: (() -> Void)?
   var onUp: (() -> Void)?
@@ -490,7 +580,15 @@ final class AudioRing: @unchecked Sendable {
   private var active = false
   private var pressed = false
   func start() {
-    guard tap == nil, CGPreflightListenEventAccess() else { return }
+    guard CGPreflightListenEventAccess() else {
+      status = "输入监控权限未生效"
+      return
+    }
+    if let tap {
+      if !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
+      status = CGEvent.tapIsEnabled(tap: tap) ? "监听已启动" : "监听恢复失败，请重启应用"
+      return
+    }
     let mask =
       (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
       | (1 << CGEventType.keyUp.rawValue)
@@ -510,6 +608,9 @@ final class AudioRing: @unchecked Sendable {
       source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
       CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
       CGEvent.tapEnable(tap: tap, enable: true)
+      status = "监听已启动"
+    } else {
+      status = "监听创建失败，请核对当前安装版权限"
     }
   }
   private func handle(type: CGEventType, code: Int64, flags: UInt64) {
@@ -523,6 +624,7 @@ final class AudioRing: @unchecked Sendable {
       ]).rawValue
       if type == .keyDown && code == customCode && modifiers == customFlags && !pressed {
         pressed = true
+        lastTrigger = Date()
         onPress?()
         if toggle {
           active.toggle()
@@ -555,6 +657,7 @@ final class AudioRing: @unchecked Sendable {
     let down = CGEventFlags(rawValue: flags).contains(mask)
     if down && !pressed {
       pressed = true
+      lastTrigger = Date()
       onPress?()
       if toggle {
         active.toggle()
@@ -582,6 +685,7 @@ final class AudioRing: @unchecked Sendable {
 
 @MainActor final class HUDState: ObservableObject {
   @Published var text = "正在聆听"
+  @Published var hypothesis: DictationHypothesis?
   @Published var rms: Double = 0
   @Published var error = false
   @Published var actionTitle: String?
@@ -618,10 +722,16 @@ struct HUDView: View {
   private var content: some View {
     HStack(spacing: 12) {
       WaveBars(level: state.rms, color: state.error ? .red : .primary, count: 20)
-      Text(state.text).font(.callout.weight(.medium)).lineLimit(1).frame(
-        maxWidth: 230, alignment: .leading)
+      Group {
+        if let hypothesis = state.hypothesis {
+          Text(hypothesis.compact.attributed)
+        } else {
+          Text(state.text)
+        }
+      }.font(.callout.weight(.medium)).lineLimit(3).frame(
+        maxWidth: .infinity, alignment: .leading)
       if let title = state.actionTitle { Button(title) { state.action?() }.controlSize(.small) }
-    }.padding(.horizontal, 18).frame(height: 48)
+    }.padding(.horizontal, 18).frame(height: 92)
   }
 }
 @MainActor final class HUDController {
@@ -632,13 +742,14 @@ struct HUDView: View {
   func show(_ text: String) {
     dismissal?.cancel()
     state.text = text
+    state.hypothesis = nil
     state.error = false
     state.actionTitle = nil
     state.action = nil
     panel?.ignoresMouseEvents = true
     if panel == nil {
       let p = NSPanel(
-        contentRect: NSRect(x: 0, y: 0, width: 390, height: 56),
+        contentRect: NSRect(x: 0, y: 0, width: 560, height: 100),
         styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
       p.isFloatingPanel = true
       p.level = .floating
@@ -655,11 +766,11 @@ struct HUDView: View {
       let f = screen?.visibleFrame ?? .zero
       panel?.setFrameOrigin(
         NSPoint(
-          x: min(max(anchor.minX, f.minX), f.maxX - 390),
-          y: min(max(anchor.minY - 64, f.minY), f.maxY - 56)))
+          x: min(max(anchor.minX, f.minX), f.maxX - 560),
+          y: min(max(anchor.minY - 108, f.minY), f.maxY - 100)))
     } else if let screen = NSScreen.main {
       let f = screen.visibleFrame
-      panel?.setFrameOrigin(NSPoint(x: f.midX - 195, y: f.minY + 28))
+      panel?.setFrameOrigin(NSPoint(x: f.midX - 280, y: f.minY + 28))
     }
     panel?.orderFrontRegardless()
   }
@@ -682,6 +793,7 @@ struct HUDView: View {
     }
   }
   func finish(_ text: String, error: Bool = false) {
+    state.hypothesis = nil
     state.text = text
     state.error = error
     dismissal?.cancel()

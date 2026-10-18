@@ -62,6 +62,9 @@ struct VoiceLibraryView: View {
         Text("保存在这台 Mac").foregroundStyle(.secondary)
       }
     }
+    .onChange(of: store.compactNavigationExpanded, initial: true) { _, expanded in
+      if expanded { inspecting = false }
+    }
     .inspector(isPresented: $inspecting) {
       Group {
         if let voice = selected {
@@ -87,7 +90,10 @@ struct VoiceLibraryView: View {
         } label: {
           Label("更多操作", systemImage: "ellipsis.circle")
         }.disabled(selected == nil)
-        Button("检查器", systemImage: "sidebar.right") { inspecting.toggle() }.help("显示音色信息")
+        Button("检查器", systemImage: "sidebar.right") {
+          if !inspecting { store.inspectorSpaceRequested = UUID() }
+          inspecting.toggle()
+        }.help("显示音色信息")
       }
     }
     .sheet(isPresented: $store.newVoiceRequested) { CreateVoiceSheet() }

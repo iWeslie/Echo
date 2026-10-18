@@ -332,6 +332,7 @@ struct SettingsView: View {
   private var privacy: some View {
     Form {
       Section("系统权限") {
+        HotkeyStatusView(hotkey: store.hotkey)
         permissionRow("麦克风", detail: "采集语音并在本机识别。", icon: "mic", granted: permissions.microphone) {
           Task { await permissions.requestMic() }
         }

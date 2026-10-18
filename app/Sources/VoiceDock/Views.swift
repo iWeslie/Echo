@@ -10,14 +10,34 @@ struct RootView: View {
   @EnvironmentObject private var engine: EngineClient
   @Environment(\.openSettings) private var openSettings
   @AppStorage("welcomed") private var welcomed = false
+  @State private var columnVisibility: NavigationSplitViewVisibility = .all
+  @State private var windowWidth: CGFloat = 1280
 
   var body: some View {
     Group {
       if store.page == .studio {
-        StudioView()
+        StudioView(compact: windowWidth < 1150)
       } else {
         primaryNavigation
       }
+    }
+    .background(WindowWidthReader(width: $windowWidth).frame(width: 1, height: 1))
+    .onChange(of: windowWidth < 1150, initial: true) { _, compact in
+      columnVisibility = compact ? .detailOnly : .all
+      if store.page != .studio { store.compactNavigationExpanded = false }
+    }
+    .onChange(of: columnVisibility) { _, visibility in
+      if store.page != .studio {
+        store.compactNavigationExpanded = windowWidth < 1150 && visibility == .all
+      }
+    }
+    .onChange(of: store.page) { _, page in
+      if page != .studio {
+        store.compactNavigationExpanded = windowWidth < 1150 && columnVisibility == .all
+      }
+    }
+    .onChange(of: store.inspectorSpaceRequested) { _, _ in
+      if windowWidth < 1150 { columnVisibility = .detailOnly }
     }
     .onChange(of: store.page) { previous, page in
       if page == .settings {
@@ -38,7 +58,7 @@ struct RootView: View {
   }
 
   private var primaryNavigation: some View {
-    NavigationSplitView {
+    NavigationSplitView(columnVisibility: $columnVisibility) {
       AppSidebar()
     } detail: {
       Group {
@@ -52,11 +72,13 @@ struct RootView: View {
         case .settings: SettingsView()
         }
       }
+      .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
       .navigationTitle(store.page.rawValue)
       .background(.background)
       .toolbar { ToolbarItem { EngineActivityButton() } }
     }
     .navigationSplitViewStyle(.balanced)
+
   }
 }
 

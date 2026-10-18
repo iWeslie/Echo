@@ -12,6 +12,8 @@ import SwiftUI
   let hud = HUDController()
   @Published var studioRevision = UUID()
   @Published var studioEditing = false
+  @Published var compactNavigationExpanded = false
+  @Published var inspectorSpaceRequested = UUID()
   lazy var clipEdits = ClipEditHistory(
     apply: { [weak self] changes in
       guard let self else { return }
@@ -42,6 +44,7 @@ import SwiftUI
   @Published var selectedReference = 0
   @Published var recording = false
   @Published var transcript = ""
+  @Published var hypothesis = DictationHypothesis(text: "", stableScalars: 0)
   @Published var rms: Double = 0
   @Published var synthesizing = false
   @Published var remotePlaying = false
@@ -66,6 +69,10 @@ import SwiftUI
   private var speechGeneration = UUID()
   private var conversationGeneration = UUID()
   private var dictationGeneration = UUID()
+  private var permissionWatchTask: Task<Void, Never>?
+  private var dictationStarting = false
+  private var dictationStopRequested = false
+  private var dictationStopSent = false
   var asrSocket: URLSessionWebSocketTask?
   var ttsSocket: URLSessionWebSocketTask?
   var conversationSocket: URLSessionWebSocketTask?
@@ -127,6 +134,17 @@ import SwiftUI
     await engine.start()
     guard engine.port > 0 else { return }
     startPlaybackRelay()
+    permissionWatchTask?.cancel()
+    permissionWatchTask = Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(2))
+        guard !Task.isCancelled, let self else { return }
+        let hadMic = self.permissions.microphone
+        self.permissions.refresh()
+        self.hotkey.start()
+        if !hadMic && self.permissions.microphone { self.prepareMicrophone() }
+      }
+    }
     do {
       _ = try await engine.raw(
         "/v1/config", body: ["history_enabled": saveHistory])
@@ -203,10 +221,16 @@ import SwiftUI
     }
     stable = StableText()
     transcript = ""
+    hypothesis = DictationHypothesis(text: "", stableScalars: 0)
     dictationMode = insertionMode
     dictationTarget = insert
     hud.show("正在连接本地识别")
     recording = true
+    dictationStarting = true
+    dictationStopRequested = false
+    dictationStopSent = false
+    audioContinuation = nil
+    audioSender = nil
     do {
       let ws = try engine.socket("/v1/asr/stream")
       asrSocket = ws
@@ -224,25 +248,34 @@ import SwiftUI
               ? Array(history.prefix(3)).map(\.text) : [],
           ],
         ])
+      guard dictationGeneration == generation else {
+        ws.cancel(with: .goingAway, reason: nil)
+        return
+      }
       let stream = AsyncStream<Data>(bufferingPolicy: .bufferingOldest(500)) {
         audioContinuation = $0
       }
       let continuation = audioContinuation
       audioSender = Task { for await frame in stream { try await ws.send(.data(frame)) } }
-      try capture.start(voiceProcessing: forConversation) { [weak self] frame, level in
-        if case .dropped = continuation?.yield(frame) {
-          continuation?.finish()
+      dictationStarting = false
+      if dictationStopRequested {
+        endDictation()
+      } else {
+        try capture.start(voiceProcessing: forConversation) { [weak self] frame, level in
+          if case .dropped = continuation?.yield(frame) {
+            continuation?.finish()
+            Task { @MainActor in
+              self?.error = "音频发送阻塞，已停止录音以保留完整结果"
+              self?.endDictation()
+            }
+          }
           Task { @MainActor in
-            self?.error = "音频发送阻塞，已停止录音以保留完整结果"
-            self?.endDictation()
+            self?.rms = level
+            self?.hud.state.rms = level
           }
         }
-        Task { @MainActor in
-          self?.rms = level
-          self?.hud.state.rms = level
-        }
+        hud.state.text = "正在聆听"
       }
-      hud.state.text = "正在聆听"
       Task { [weak self] in
         guard let self else { return }
         do {
@@ -260,8 +293,18 @@ import SwiftUI
               }
               if kind == "partial", let hypothesis = event["text"] as? String {
                 transcript = hypothesis
-                hud.state.text = String(hypothesis.suffix(26))
-                if insert && dictationMode != "final" {
+                self.hypothesis = DictationHypothesis(
+                  text: hypothesis, stableScalars: event["stable_len"] as? Int ?? 0)
+                hud.state.hypothesis = self.hypothesis
+                var liveHandled = false
+                if insert && dictationMode == "stream" {
+                  switch insertion.reviseLive(hypothesis) {
+                  case .updated: liveHandled = true
+                  case .blocked: liveHandled = true
+                  case .unsupported: break
+                  }
+                }
+                if insert && dictationMode != "final" && !liveHandled {
                   var length = event["stable_len"] as? Int ?? 0
                   if dictationMode == "sentence" {
                     let prefix = Array(hypothesis.unicodeScalars.prefix(length))
@@ -276,9 +319,18 @@ import SwiftUI
               }
               if kind == "final", let final = event["text"] as? String {
                 transcript = final
+                hypothesis = DictationHypothesis(
+                  text: final, stableScalars: final.unicodeScalars.count)
                 parkMicrophone()
                 audioContinuation?.finish()
-                if insert {
+                if insert && insertion.liveRevisionChosen {
+                  if case .updated = insertion.reviseLive(final) {
+                    hud.finish(final.isEmpty ? "没有检测到语音" : "已完成")
+                  } else {
+                    insertion.copy(final)
+                    hud.finish("输入区已变化，完整结果已复制", error: true)
+                  }
+                } else if insert {
                   let (delta, corrected) =
                     dictationMode != "final" ? stable.finalize(final) : (final, false)
                   if corrected {
@@ -314,10 +366,11 @@ import SwiftUI
           self.error = error.localizedDescription
         }
         ws.cancel(with: .normalClosure, reason: nil)
-        asrSocket = nil
+        if asrSocket === ws { asrSocket = nil }
       }
     } catch {
       guard dictationGeneration == generation else { return }
+      dictationStarting = false
       recording = false
       capture.stop()
       hud.finish(error.localizedDescription, error: true)
@@ -325,6 +378,7 @@ import SwiftUI
     }
   }
   func endDictation() {
+    dictationStopRequested = true
     parkMicrophone()
     audioContinuation?.finish()
     hud.state.text = "正在收尾"
@@ -333,6 +387,8 @@ import SwiftUI
       hud.hide()
       return
     }
+    guard !dictationStarting, !dictationStopSent else { return }
+    dictationStopSent = true
     Task {
       do {
         try await audioSender?.value
@@ -341,6 +397,9 @@ import SwiftUI
     }
   }
   func cancelDictation() {
+    insertion.cancelLiveRevision()
+    dictationStarting = false
+    dictationStopRequested = true
     dictationGeneration = UUID()
     parkMicrophone()
     audioContinuation?.finish()

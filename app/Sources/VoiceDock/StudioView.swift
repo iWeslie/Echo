@@ -2,16 +2,19 @@ import AVKit
 import SwiftUI
 
 struct StudioView: View {
+  let compact: Bool
   @EnvironmentObject private var store: AppState
   @AppStorage("lastStudioProject") private var lastProject = ""
   @State private var selection: String?
   @State private var name = ""
+  @State private var columnVisibility: NavigationSplitViewVisibility = .all
+
   @State private var query = ""
   private var projects: [Project] {
     store.projects.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
   }
   var body: some View {
-    NavigationSplitView {
+    NavigationSplitView(columnVisibility: $columnVisibility) {
       AppSidebar()
     } content: {
       List(selection: $selection) {
@@ -61,6 +64,16 @@ struct StudioView: View {
         .toolbar { ToolbarItem { EngineActivityButton() } }
     }
     .navigationSplitViewStyle(.balanced)
+    .onChange(of: compact, initial: true) { _, compact in
+      columnVisibility = compact ? .doubleColumn : .all
+      store.compactNavigationExpanded = false
+    }
+    .onChange(of: columnVisibility) { _, visibility in
+      store.compactNavigationExpanded = compact && visibility == .all
+    }
+    .onChange(of: store.inspectorSpaceRequested) { _, _ in
+      if compact { columnVisibility = .doubleColumn }
+    }
     .onAppear {
       if selection == nil {
         selection = store.projects.first { $0.id == lastProject }?.id ?? store.projects.first?.id
@@ -183,8 +196,14 @@ struct StudioProjectView: View {
         } label: {
           Label("添加素材", systemImage: "square.and.arrow.down")
         }.help("导入素材或录制声音")
-        Button("检查器", systemImage: "sidebar.right") { inspecting.toggle() }.help("显示工作室检查器")
+        Button("检查器", systemImage: "sidebar.right") {
+          if !inspecting { store.inspectorSpaceRequested = UUID() }
+          inspecting.toggle()
+        }.help("显示工作室检查器")
       }
+    }
+    .onChange(of: store.compactNavigationExpanded, initial: true) { _, expanded in
+      if expanded { inspecting = false }
     }
     .inspector(isPresented: $inspecting) {
       inspector.inspectorColumnWidth(min: 250, ideal: 290, max: 360)

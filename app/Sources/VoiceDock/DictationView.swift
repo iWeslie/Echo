@@ -16,7 +16,7 @@ struct DictationView: View {
   private var selected: HistoryEntry? { entries.first { $0.id == selection } }
 
   var body: some View {
-    HSplitView {
+    HStack(spacing: 0) {
       List(selection: $selection) {
         ForEach(entries) { entry in
           VStack(alignment: .leading, spacing: 6) {
@@ -39,7 +39,8 @@ struct DictationView: View {
             description: Text(query.isEmpty ? "按住听写快捷键开始说话。" : "试试其他关键词。"))
         }
       }
-      .frame(minWidth: 240, idealWidth: 310, maxWidth: 400)
+      .frame(width: 280)
+      Divider()
       VStack(spacing: 0) {
         if store.recording {
           HStack {
@@ -50,7 +51,10 @@ struct DictationView: View {
           }.padding(16)
           Divider()
           ScrollView {
-            Text(store.transcript.isEmpty ? "开始说话，文字会出现在这里。" : store.transcript).font(.title3)
+            Text(
+              store.transcript.isEmpty
+                ? AttributedString("开始说话，文字会出现在这里。") : store.hypothesis.attributed
+            ).font(.title3)
               .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(24)
           }
         } else if let selected {
@@ -59,15 +63,16 @@ struct DictationView: View {
               DetailHeading(
                 title: selected.app.isEmpty ? "听写" : selected.app,
                 subtitle: localTimestamp(selected.created_at))
-              Text(selected.text).font(.title3).lineSpacing(6).textSelection(.enabled).frame(
-                maxWidth: .infinity, alignment: .leading)
+              Text(selected.text).font(.title3).lineSpacing(6).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true).frame(
+                  maxWidth: .infinity, alignment: .leading)
               if let raw = selected.raw_text, !raw.isEmpty, raw != selected.text {
                 DisclosureGroup("识别原文") {
                   Text(raw).textSelection(.enabled).padding(.top, 8).frame(
                     maxWidth: .infinity, alignment: .leading)
                 }
               }
-            }.padding(24)
+            }.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).padding(24)
           }
         } else {
           ContentUnavailableView {
@@ -79,14 +84,17 @@ struct DictationView: View {
             if !permissions.microphone || !permissions.monitoring || !permissions.accessibility {
               SettingsButton("设置权限…", pane: "privacy")
             }
-          }.frame(maxWidth: .infinity, maxHeight: .infinity)
+          }.frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
         }
         BottomBar {
           Text("\(entries.count) 条记录")
           Spacer()
           Label(store.saveHistory ? "历史保存在本机" : "历史已关闭", systemImage: "internaldrive")
         }
-      }.frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
+      }.frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+    }
+    .onChange(of: store.compactNavigationExpanded, initial: true) { _, expanded in
+      if expanded { inspecting = false }
     }
     .inspector(isPresented: $inspecting) {
       Form {
@@ -113,7 +121,10 @@ struct DictationView: View {
         Button("复制文字", systemImage: "doc.on.doc") {
           if let selected { store.insertion.copy(selected.text) }
         }.disabled(selected == nil)
-        Button("检查器", systemImage: "sidebar.right") { inspecting.toggle() }.help("显示听写信息")
+        Button("检查器", systemImage: "sidebar.right") {
+          if !inspecting { store.inspectorSpaceRequested = UUID() }
+          inspecting.toggle()
+        }.help("显示听写信息")
       }
     }
     .sheet(isPresented: $testing) { DictationTestSheet() }
@@ -143,7 +154,7 @@ struct DictationTestSheet: View {
           }
         }
       if !store.transcript.isEmpty {
-        Text(store.transcript).textSelection(.enabled).frame(
+        Text(store.hypothesis.attributed).textSelection(.enabled).frame(
           maxWidth: .infinity, alignment: .leading
         ).padding(20)
       }

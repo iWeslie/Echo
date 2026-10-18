@@ -238,6 +238,7 @@ struct SelfTestSheet: View {
       SheetHeader(title: "诊断与自检", subtitle: "在这台 Mac 检查引擎、音频工具、模型和输入功能。")
       Form {
         Section("系统权限") {
+          HotkeyStatusView(hotkey: store.hotkey)
           permission("麦克风", granted: permissions.microphone)
           permission("输入监控", granted: permissions.monitoring)
           permission("辅助功能", granted: permissions.accessibility)

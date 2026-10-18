@@ -63,6 +63,9 @@ struct PlaygroundView: View {
         Text("24 kHz · 单声道").foregroundStyle(.secondary)
       }
     }
+    .onChange(of: store.compactNavigationExpanded, initial: true) { _, expanded in
+      if expanded { inspecting = false }
+    }
     .inspector(isPresented: $inspecting) {
       PlaygroundInspector(speed: $speed, volume: $volume, comparing: $comparing)
         .inspectorColumnWidth(min: 240, ideal: 280, max: 340)
@@ -82,7 +85,10 @@ struct PlaygroundView: View {
           .help("合成并播放")
         Button("导出 WAV", systemImage: "square.and.arrow.up") { store.exportAudio() }.disabled(
           store.audioPath.isEmpty || store.synthesizing)
-        Button("检查器", systemImage: "sidebar.right") { inspecting.toggle() }.help("显示声音设置")
+        Button("检查器", systemImage: "sidebar.right") {
+          if !inspecting { store.inspectorSpaceRequested = UUID() }
+          inspecting.toggle()
+        }.help("显示声音设置")
       }
     }
     .sheet(isPresented: $comparing) { ABComparisonView(text: text) }
