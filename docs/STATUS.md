@@ -48,3 +48,5 @@ byte-level BPE 的单个 token 可能只是一部分汉字字节，不能一概�
 验证：337 项引擎测试、49 项原生测试通过，本轮跳过实际播放测试。真实缓存模型在纯中文、纯英文、中英混合三份合成音频上通过；纯英文流式及第二遍识别仍为完整英文，classification / VoiceDock / High / Extra High 全部保留，无翻译。真实 MLX 分数探针：泰文候选原本 99 分、英文 1 分，遮罩后英文获选；151705 词表位置中屏蔽 20906 个。14.60 秒混合音频实时回放：开启上下文纠错首字 426ms、最长更新间隔 1045ms、结束到 final 240ms；关闭纠错分别 692/908/51ms，最终两种路径内容相同。纯英文实际流式首字 451ms、16 次更新、所有更新均符合文字限制，第二遍结果完整。这些是合成样本与故障注入测试，不代表本人语料错误率或真实 Fn 光标延迟。原始出现泰文的音频未保留，不能称为原问题录音重放通过。
 
 证据：outputs/bilingual-engine-tests.log、bilingual-native-tests.log、qa/bilingual-model-probe.json、qa/bilingual-mixed-benchmark.json。Mac 仍锁屏，已构建的旧安装版无法通过界面退出/重启；修复版将完成签名打包，最终安装和真实 Fn 验收等待解锁。不会把源码通过当作 /Applications 运行版已经更新。
+
+中英限定交付进度：f9b01f3 已完成 Release 签名打包，应用内置 Runtime 也实际加载本地 ASR 并完成纯英文识别与外语文字检查（含模型加载约 3.79 秒）；不是仅开发虚拟环境通过。对应 DMG 已重建并通过镜像校验。此时 /Applications/VoiceDock.app 仍是 71502fb，因锁屏无法完成正常退出和重新启动，未替换运行中的安装版。源代码与安装包就绪，安装和实体 Fn/新语言行验收仍等待解锁；旧数据与权限未改动。证据 outputs/qa/bilingual-embedded-runtime.json 和 bilingual-delivery-verification.json。
