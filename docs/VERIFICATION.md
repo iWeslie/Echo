@@ -42,3 +42,5 @@
 参见 UI-ACCEPTANCE.md。修复实时音频隔离崩溃、系统三栏裁切、空搜索旧选择、导出覆盖、应用规则批量误添加、A/B 状态污染及对话阶段误导。全部 285 Python 与 10 Swift（含实际音频）回归通过。发布包移除开发路径，使用 Application Support；434 个数据文件共 14,876,180,595 字节复制后逐文件 SHA-256 相等，保留原目录及旧标准目录备份。图标重新绘制并生成全部 icns 尺寸。安装和迁移读回以对应 JSON 为准。
 
 实时听写追加回归：`outputs/native-live-dictation-tests.log` 14 项全部通过、无跳过，含原生实际播放与新增 UTF-16/emoji/人工修改保护。全局热键按用户实测仍保持未通过，正在统一运行版本并复测。详见 UI-ACCEPTANCE.md 追加记录。
+
+固定本机签名：`outputs/qa/local-signing-verification.json` 使用隔离的本机签名钥匙串，在两个内容不同的真实 App 构建上验证 CDHash 不同、证书绑定的 designated requirement 相同。没有修改系统信任设置。私钥与密码只在被 Git 排除的本机 `.signing/` 目录中，不进入 App/DMG/源码归档；这仍不是 Developer ID 或 Apple 公证。后续本机打包复用这一身份。

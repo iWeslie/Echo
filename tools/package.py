@@ -1,6 +1,7 @@
 """Build a relocatable native app with embedded Python and the included LGPL FFmpeg."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -13,6 +14,24 @@ OUT = ROOT / "outputs"
 
 def run(args, **kwargs):
     return subprocess.run([str(x) for x in args], check=True, **kwargs)
+
+
+def local_signing_arguments():
+    configuration = ROOT / ".signing/identity.json"
+    if not configuration.exists():
+        return ["--sign", "-"]
+    identity = json.loads(configuration.read_text())
+    # Keep the private key in an isolated local keychain. Never print its password,
+    # including in CalledProcessError's command representation.
+    password = Path(identity["password_file"]).read_text().strip()
+    result = subprocess.run(
+        ["security", "unlock-keychain", "-p", password, identity["keychain"]],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    if result.returncode:
+        raise RuntimeError("Could not unlock the local VoiceDock signing keychain")
+    return ["--sign", identity["name"], "--keychain", identity["keychain"]]
 
 
 def dependencies(binary):
@@ -162,8 +181,7 @@ def main():
         [
             "codesign",
             "--force",
-            "--sign",
-            "-",
+            *local_signing_arguments(),
             "--entitlements",
             ROOT / "app/VoiceDock.entitlements",
             app,
