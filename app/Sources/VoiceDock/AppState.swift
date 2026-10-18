@@ -163,9 +163,9 @@ import SwiftUI
       }
     } catch { self.error = error.localizedDescription }
   }
-  var contextCorrectionStatus: String {
+  func contextCorrectionStatus(_ health: Health?) -> String {
     guard contextCorrection else { return "已关闭" }
-    guard let state = engine.health?.context_correction else { return "准备中" }
+    guard let state = health?.context_correction else { return "准备中" }
     if !state.available { return "需要本地语言模型" }
     if state.paused { return "暂时暂停" }
     return state.ready ? "已就绪" : "准备中"

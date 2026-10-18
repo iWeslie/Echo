@@ -105,7 +105,7 @@ struct DictationView: View {
             value: ["stream": "边说边上屏", "final": "完成后上屏", "sentence": "按句上屏"][store.insertionMode]
               ?? store.insertionMode)
           LabeledContent("第二遍识别", value: store.twoPass ? "开启" : "关闭")
-          LabeledContent("实时纠错", value: store.contextCorrectionStatus)
+          LabeledContent("实时纠错", value: store.contextCorrectionStatus(engine.health))
           LabeledContent("上下文", value: store.readContext ? "开启" : "关闭")
         }
         Section("热词") { Text(store.hotwords).textSelection(.enabled) }
