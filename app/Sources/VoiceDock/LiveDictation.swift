@@ -41,6 +41,8 @@ struct TrackedTextRevision {
     let range: NSRange
     let replacement: String
     let resultingValue: String
+    let editRange: NSRange
+    let editReplacement: String
   }
   init?(value: String, range: NSRange) {
     guard range.location != NSNotFound, range.location >= 0, range.length >= 0,
@@ -61,7 +63,20 @@ struct TrackedTextRevision {
     }
     var result = currentValue
     result.replaceSubrange(swiftRange, with: replacement)
-    return Mutation(range: range, replacement: replacement, resultingValue: result)
+    // Keep the unchanged prefix in place. Web editors otherwise reinsert the
+    // whole hypothesis on every update, causing flicker and unnecessary work.
+    let owned = String(currentValue[swiftRange])
+    var prefix = owned.startIndex
+    var next = replacement.startIndex
+    while prefix < owned.endIndex, next < replacement.endIndex,
+      String(owned[prefix]).utf16.elementsEqual(String(replacement[next]).utf16) {
+      prefix = owned.index(after: prefix)
+      next = replacement.index(after: next)
+    }
+    let keptUTF16 = owned[..<prefix].utf16.count
+    return Mutation(range: range, replacement: replacement, resultingValue: result,
+      editRange: NSRange(location: range.location + keptUTF16, length: range.length - keptUTF16),
+      editReplacement: String(replacement[next...]))
   }
   mutating func accept(_ mutation: Mutation) {
     expectedValue = mutation.resultingValue

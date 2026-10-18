@@ -312,20 +312,24 @@ enum VoiceDockInputEvent {
     return AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value) == .success
   }
   func reviseLive(_ text: String, cancelling: Bool = false) async -> LiveRevisionResult {
-    guard !axWriteUnavailable, let target, var tracked = revision,
-          ["auto", "ax"].contains(rule.method), !usedFallback else {
-      if !liveRevisionChosen { axWriteUnavailable = true }
+    guard rule.enabled else { return blocked("application_disabled") }
+    guard let target, var tracked = revision,
+          ["auto", "ax", "unicode"].contains(rule.method), !usedFallback else {
       return liveRevisionChosen ? .blocked : .unsupported
     }
     let epoch = revisionEpoch
     var rangeSettable: DarwinBoolean = false
     var textSettable: DarwinBoolean = false
     guard AXUIElementIsAttributeSettable(target, kAXSelectedTextRangeAttribute as CFString, &rangeSettable) == .success,
-          AXUIElementIsAttributeSettable(target, kAXSelectedTextAttribute as CFString, &textSettable) == .success,
-          rangeSettable.boolValue, textSettable.boolValue else {
-      axWriteUnavailable = true
-      return liveRevisionChosen ? blocked("ax_not_writable") : .unsupported
+          rangeSettable.boolValue else {
+      return liveRevisionChosen ? blocked("ax_range_not_writable") : .unsupported
     }
+    // Automatic mode uses one verified keyboard write. An editor may report a
+    // successful AX setter yet apply it much later; trying both can duplicate it.
+    let canWriteAX = !axWriteUnavailable && rule.method == "ax"
+      && AXUIElementIsAttributeSettable(target, kAXSelectedTextAttribute as CFString, &textSettable) == .success
+      && textSettable.boolValue
+    guard canWriteAX || rule.method != "ax" else { return .unsupported }
     guard stillFocused(target) else { return blocked("focus_changed") }
     guard let current = textValue(target), current.utf16.elementsEqual(tracked.expectedValue.utf16) else {
       return blocked("target_value_changed")
@@ -354,64 +358,81 @@ enum VoiceDockInputEvent {
       liveRevisionStatus = "verified_unchanged"
       return .updated
     }
-    guard select(mutation.range, in: target) else {
-      axWriteUnavailable = !liveRevisionConfirmed
+    guard select(mutation.editRange, in: target) else {
       return liveRevisionConfirmed ? blocked("range_write_failed") : .unsupported
     }
-    // Web editors apply AX selection and text changes asynchronously.
-    try? await Task.sleep(for: .milliseconds(35))
+    // AX selection is asynchronous in web editors. Never type until it is read
+    // back, and never retry an ambiguous text write as an additional insertion.
+    for _ in 0..<8 {
+      if selectedRange(target) == mutation.editRange { break }
+      try? await Task.sleep(for: .milliseconds(10))
+    }
     guard epoch == revisionEpoch else { return .blocked }
     guard stillFocused(target), textValue(target)?.utf16.elementsEqual(current.utf16) == true else {
       return blocked("focus_or_value_changed")
     }
-    guard selectedRange(target) == mutation.range else {
+    guard selectedRange(target) == mutation.editRange else {
       return blocked("selection_changed_during_write")
     }
-    guard AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString, text as CFTypeRef) == .success else {
-      _ = select(selection, in: target)
-      axWriteUnavailable = !liveRevisionConfirmed
-      return liveRevisionConfirmed ? blocked("text_write_failed") : .unsupported
+    let keyboard = !canWriteAX
+    if canWriteAX {
+      let sent = AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString,
+        mutation.editReplacement as CFTypeRef) == .success
+      if sent {
+        for _ in 0..<20 {
+          try? await Task.sleep(for: .milliseconds(10))
+          guard epoch == revisionEpoch else { return .blocked }
+          guard stillFocused(target), let after = textValue(target) else { return blocked("focus_changed") }
+          if !after.utf16.elementsEqual(current.utf16) { break }
+        }
+      }
+      guard epoch == revisionEpoch else { return .blocked }
+      guard stillFocused(target), let after = textValue(target) else { return blocked("focus_changed") }
+      switch TextWriteConfirmation.classify(before: current, after: after, expected: mutation.resultingValue) {
+      case .applied: break
+      default: return blocked("ax_write_not_confirmed")
+      }
     }
-    self.revision?.accept(mutation)
-    liveRevisionWritten = true
-    insertedUTF16 = text.utf16.count
-    let caret = NSRange(location: mutation.range.location + insertedUTF16, length: 0)
-    _ = select(caret, in: target)
-    try? await Task.sleep(for: .milliseconds(50))
-    guard epoch == revisionEpoch else { return .blocked }
-    guard stillFocused(target), let after = textValue(target) else { return blocked("focus_changed") }
-    switch TextWriteConfirmation.classify(before: current, after: after, expected: mutation.resultingValue) {
-    case .applied:
+    // Some editors expose readable content and selection, but ignore AX text
+    // writes. Use their real keyboard input with the same owned-span tracking.
+    if keyboard {
+      guard !mutation.editReplacement.isEmpty || mutation.editRange.length > 0 else { return .updated }
       liveRevisionChosen = true
-      liveRevisionConfirmed = true
-      let observed = selectedRange(target) ?? caret
-      guard observed.location >= mutation.range.location,
-            observed.location + observed.length <= caret.location else {
-        return blocked("selection_moved_outside_dictation")
+      liveRevisionWritten = true
+      guard typeReplacement(mutation.editReplacement) else { return blocked("keyboard_write_failed") }
+      for _ in 0..<30 {
+        try? await Task.sleep(for: .milliseconds(10))
+        guard epoch == revisionEpoch else { return .blocked }
+        guard stillFocused(target), let after = textValue(target) else { return blocked("focus_changed") }
+        if after.utf16.elementsEqual(mutation.resultingValue.utf16) { break }
+        if !after.utf16.elementsEqual(current.utf16) {
+          // Multi-packet Unicode input may arrive incrementally.
+          continue
+        }
       }
-      observedLiveSelection = observed
-      liveRevisionStatus = "ax_write_verified"
-      return .updated
-    case .unchanged where !liveRevisionConfirmed:
-      // A successful AX return code is insufficient. This editor did not apply
-      // the write; safe to retry via the normal keyboard path from scratch.
-      if let observed = selectedRange(target), observed != selection,
-         observed != mutation.range,
-         observed != NSRange(location: min(caret.location, current.utf16.count), length: 0) {
-        return blocked("selection_changed_after_ignored_write")
-      }
-      self.revision = tracked
-      liveRevisionWritten = false
-      liveRevisionChosen = false
-      insertedUTF16 = 0
-      axWriteUnavailable = true
-      _ = select(selection, in: target)
-      liveRevisionStatus = "ax_ignored_using_keyboard"
-      return .unsupported
-    default:
+    }
+    guard epoch == revisionEpoch else { return .blocked }
+    guard stillFocused(target), let after = textValue(target),
+      after.utf16.elementsEqual(mutation.resultingValue.utf16) else {
       return blocked("write_not_confirmed")
     }
+    tracked.accept(mutation)
+    self.revision = tracked
+    liveRevisionWritten = true
+    liveRevisionChosen = true
+    liveRevisionConfirmed = true
+    insertedUTF16 = text.utf16.count
+    let caret = NSRange(location: tracked.range.location + insertedUTF16, length: 0)
+    let observed = selectedRange(target) ?? caret
+    guard observed.location >= tracked.range.location,
+          observed.location + observed.length <= caret.location else {
+      return blocked("selection_moved_outside_dictation")
+    }
+    observedLiveSelection = observed
+    liveRevisionStatus = keyboard ? "keyboard_revision_verified" : "ax_write_verified"
+    return .updated
   }
+
   func cancelLiveRevision() {
     revisionEpoch += 1
     guard liveRevisionWritten else { return }
@@ -615,6 +636,18 @@ enum VoiceDockInputEvent {
     rect.origin.y = (NSScreen.screens.first?.frame.maxY ?? 0) - rect.maxY
     return rect
   }
+  private func typeReplacement(_ text: String) -> Bool {
+    if !text.isEmpty { return typeUnicode(text) }
+    guard let source = CGEventSource(stateID: .hidSystemState),
+      let down = CGEvent(keyboardEventSource: source, virtualKey: 51, keyDown: true),
+      let up = CGEvent(keyboardEventSource: source, virtualKey: 51, keyDown: false) else { return false }
+    for event in [down, up] {
+      event.flags = []
+      event.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
+      event.post(tap: .cghidEventTap)
+    }
+    return true
+  }
   private func typeUnicode(_ text: String) -> Bool {
     guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
     let previous = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
@@ -638,7 +671,6 @@ enum VoiceDockInputEvent {
       else { return false }
       chunk.withUnsafeBufferPointer { buffer in
         down.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: buffer.baseAddress!)
-        up.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: buffer.baseAddress!)
       }
       // Physical Fn/modifier state must not turn dictated text into shortcuts.
       down.flags = []
@@ -829,7 +861,11 @@ struct WaveBars: View {
 struct HUDView: View {
   @ObservedObject var state: HUDState
   var body: some View {
-    SiriWaveIOS9(level: state.rms, active: state.listening, failed: state.error)
+    ZStack {
+      DictationBackdrop()
+      SiriWaveIOS9(level: state.rms, active: state.listening, failed: state.error)
+    }
+      .frame(width: DictationHUDMetrics.width, height: DictationHUDMetrics.height)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(state.error ? state.text : "正在聆听")
   }
@@ -852,7 +888,7 @@ struct HUDView: View {
     panel?.ignoresMouseEvents = true
     if panel == nil {
       let p = NSPanel(
-        contentRect: NSRect(x: 0, y: 0, width: 200, height: 56),
+        contentRect: NSRect(x: 0, y: 0, width: DictationHUDMetrics.width, height: DictationHUDMetrics.height),
         styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
       p.isFloatingPanel = true
       p.level = .floating
@@ -869,11 +905,11 @@ struct HUDView: View {
       let f = screen?.visibleFrame ?? .zero
       panel?.setFrameOrigin(
         NSPoint(
-          x: min(max(anchor.minX, f.minX), f.maxX - 200),
-          y: min(max(anchor.minY - 64, f.minY), f.maxY - 56)))
+          x: min(max(anchor.minX, f.minX), f.maxX - DictationHUDMetrics.width),
+          y: min(max(anchor.minY - DictationHUDMetrics.height - 8, f.minY), f.maxY - DictationHUDMetrics.height)))
     } else if let screen = NSScreen.main {
       let f = screen.visibleFrame
-      panel?.setFrameOrigin(NSPoint(x: f.midX - 100, y: f.minY + 28))
+      panel?.setFrameOrigin(NSPoint(x: f.midX - DictationHUDMetrics.width / 2, y: f.minY + 28))
     }
     isPresented = true
     panel?.orderFrontRegardless()

@@ -5,7 +5,11 @@ import Foundation
   private var state: [String: Any] = [:]
   private var frames = 0
   private var peak = 0.0
+  private var started = 0.0
+  private var finishing: Double?
   func begin(focus: String) {
+    started = ProcessInfo.processInfo.systemUptime
+    finishing = nil
     frames = 0
     peak = 0
     state = ["started_at": ISO8601DateFormatter().string(from: Date()),
@@ -17,11 +21,22 @@ import Foundation
     peak = max(peak, level)
   }
   func partial(characters: Int, insertion: String) {
+    if characters > 0 && state["first_partial_ms"] == nil {
+      state["first_partial_ms"] = (ProcessInfo.processInfo.systemUptime - started) * 1000
+    }
+    if characters > 0 && ["keyboard_revision_verified", "ax_write_verified"].contains(insertion)
+      && state["first_verified_write_ms"] == nil {
+      state["first_verified_write_ms"] = (ProcessInfo.processInfo.systemUptime - started) * 1000
+    }
     state["partials"] = (state["partials"] as? Int ?? 0) + 1
     state["recognized_characters"] = characters
     note("recognizing", insertion: insertion)
   }
   func note(_ stage: String, insertion: String? = nil, characters: Int? = nil) {
+    if stage == "finishing" && finishing == nil { finishing = ProcessInfo.processInfo.systemUptime }
+    if stage == "finished", let finishing {
+      state["release_to_final_ms"] = (ProcessInfo.processInfo.systemUptime - finishing) * 1000
+    }
     state["stage"] = stage
     state["audio_frames_20ms"] = frames
     state["peak_rms"] = peak

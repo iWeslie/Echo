@@ -3,6 +3,7 @@
 // Copyright (c) 2023, Halil Durmus. BSD-3-Clause.
 // Full license: assets/ThirdPartyNotices/siri_wave.txt (also bundled in the app).
 import Foundation
+import AppKit
 import SwiftUI
 
 /// Upstream attenuation, positive/negative filled curves, spawn ranges and additive colors.
@@ -76,6 +77,42 @@ final class SiriWaveIOS9Simulation: @unchecked Sendable {
   }
 }
 
+enum DictationHUDMetrics {
+  static let width: CGFloat = 320
+  static let height: CGFloat = 112
+  static let waveWidth: CGFloat = 288
+  static let waveHeight: CGFloat = 96
+}
+
+/// A native behind-window material with feathered edges, rather than a glass box.
+struct DictationBackdrop: NSViewRepresentable {
+  func makeNSView(context: Context) -> NSVisualEffectView {
+    let view = NSVisualEffectView()
+    view.material = .hudWindow
+    view.blendingMode = .behindWindow
+    view.state = .active
+    view.isEmphasized = false
+    let size = NSSize(width: DictationHUDMetrics.width, height: DictationHUDMetrics.height)
+    view.maskImage = NSImage(size: size, flipped: false) { rect in
+      guard let cg = NSGraphicsContext.current?.cgContext,
+        let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+          colors: [NSColor.white.withAlphaComponent(0.85).cgColor,
+                   NSColor.white.withAlphaComponent(0.65).cgColor,
+                   NSColor.white.withAlphaComponent(0).cgColor] as CFArray,
+          locations: [0, 0.38, 1]) else { return false }
+      cg.saveGState()
+      cg.translateBy(x: rect.midX, y: rect.midY)
+      cg.scaleBy(x: rect.width / 2, y: rect.height / 2)
+      cg.drawRadialGradient(gradient, startCenter: .zero, startRadius: 0,
+        endCenter: .zero, endRadius: 1, options: [])
+      cg.restoreGState()
+      return true
+    }
+    return view
+  }
+  func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
 struct SiriWaveIOS9: View {
   var level: Double
   var active: Bool
@@ -112,6 +149,6 @@ struct SiriWaveIOS9: View {
           }
         }
       }
-    }.frame(width: 200, height: 56).accessibilityHidden(true)
+    }.frame(width: DictationHUDMetrics.waveWidth, height: DictationHUDMetrics.waveHeight).accessibilityHidden(true)
   }
 }

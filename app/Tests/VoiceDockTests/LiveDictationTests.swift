@@ -29,6 +29,30 @@ final class LiveDictationTests: XCTestCase {
     revision.accept(final)
     XCTAssertEqual(revision.expectedValue, "前文：你好，VoiceDock。；后文")
   }
+  func testStreamingUpdatesAppendOnlyNewTailAndFinalCorrectsOwnedText() throws {
+    var revision = try XCTUnwrap(TrackedTextRevision(value: "前文：；后文", range: NSRange(location: 3, length: 0)))
+    var current = "前文：；后文"
+    for hypothesis in ["今天", "今天测试", "今天测试 VoiceDog", "今天测试 VoiceDock。", "今天测试 VoiceDock。"] {
+      let mutation = try XCTUnwrap(revision.mutation(currentValue: current, replacement: hypothesis))
+      let edit = try XCTUnwrap(Range(mutation.editRange, in: current))
+      current.replaceSubrange(edit, with: mutation.editReplacement)
+      XCTAssertEqual(current, mutation.resultingValue)
+      revision.accept(mutation)
+    }
+    XCTAssertEqual(current, "前文：今天测试 VoiceDock。；后文")
+    let shortened = try XCTUnwrap(revision.mutation(currentValue: current, replacement: "今天测试"))
+    XCTAssertEqual(shortened.editReplacement, "")
+    XCTAssertEqual(shortened.editRange, NSRange(location: 7, length: 11))
+  }
+  func testMinimalEditNeverSplitsEmojiOrCombiningSequence() throws {
+    let value = "前👩🏽‍💻e\u{301}错后"
+    let revision = try XCTUnwrap(TrackedTextRevision(value: value,
+      range: NSRange(location: 1, length: "👩🏽‍💻e\u{301}错".utf16.count)))
+    let mutation = try XCTUnwrap(revision.mutation(currentValue: value, replacement: "👩🏽‍💻e\u{301}对"))
+    XCTAssertEqual(mutation.editRange.length, 1)
+    XCTAssertEqual(mutation.editReplacement, "对")
+    XCTAssertNotNil(Range(mutation.editRange, in: value))
+  }
   func testRevisionRejectsManualEditsAndInvalidUnicodeRange() throws {
     let revision = try XCTUnwrap(
       TrackedTextRevision(value: "保留原文", range: NSRange(location: 2, length: 0)))
