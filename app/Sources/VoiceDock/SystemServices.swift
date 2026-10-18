@@ -271,6 +271,10 @@ enum VoiceDockInputEvent {
   var insertedUTF16 = 0
   var initialRange: CFRange?
   private var revision: TrackedTextRevision?
+  private var pendingWrite: PendingDictationWrite?
+  private var pendingKeyboard = false
+  private var pendingPaste = false
+  private var restorePendingPaste: (() -> Void)?
   private(set) var liveRevisionChosen = false
   private var liveRevisionWritten = false
   private var liveRevisionConfirmed = false
@@ -311,26 +315,68 @@ enum VoiceDockInputEvent {
     guard let value = AXValueCreate(.cfRange, &raw) else { return false }
     return AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value) == .success
   }
-  func reviseLive(_ text: String, cancelling: Bool = false) async -> LiveRevisionResult {
+  private enum PendingResolution { case ready, waiting, blocked }
+  private func settlePending(in target: AXUIElement, attempts: Int) async -> PendingResolution {
+    guard let pending = pendingWrite else { return .ready }
+    let epoch = revisionEpoch
+    for attempt in 0..<attempts {
+      if attempt > 0 { try? await Task.sleep(for: .milliseconds(25)) }
+      guard epoch == revisionEpoch else { return .blocked }
+      guard stillFocused(target), let value = textValue(target) else {
+        _ = blocked("focus_changed")
+        return .blocked
+      }
+      switch pending.acknowledge(value) {
+      case .applied(let acknowledged):
+        revision = acknowledged
+        pendingWrite = nil
+        restorePendingPaste?()
+        restorePendingPaste = nil
+        liveRevisionConfirmed = true
+        insertedUTF16 = acknowledged.range.length
+        let caret = NSRange(location: acknowledged.range.location + acknowledged.range.length, length: 0)
+        let observed = selectedRange(target) ?? caret
+        guard observed.location >= acknowledged.range.location,
+          observed.location + observed.length <= caret.location else {
+          _ = blocked("selection_moved_outside_dictation")
+          return .blocked
+        }
+        observedLiveSelection = observed
+        liveRevisionStatus = pendingPaste ? "paste_revision_verified" : pendingKeyboard ? "keyboard_revision_verified" : "ax_write_verified"
+        return .ready
+      case .waiting: continue
+      case .diverged:
+        _ = blocked("write_diverged_expected_\(pending.mutation.resultingValue.utf16.count)_actual_\(value.utf16.count)")
+        return .blocked
+      }
+    }
+    liveRevisionStatus = "waiting_for_editor"
+    return .waiting
+  }
+  func reviseLive(_ text: String, cancelling: Bool = false, finalizing: Bool = false) async -> LiveRevisionResult {
     guard rule.enabled else { return blocked("application_disabled") }
-    guard let target, var tracked = revision,
-          ["auto", "ax", "unicode"].contains(rule.method), !usedFallback else {
+    guard let target, revision != nil,
+      ["auto", "ax", "unicode"].contains(rule.method), !usedFallback else {
       return liveRevisionChosen ? .blocked : .unsupported
     }
     let epoch = revisionEpoch
     var rangeSettable: DarwinBoolean = false
     var textSettable: DarwinBoolean = false
     guard AXUIElementIsAttributeSettable(target, kAXSelectedTextRangeAttribute as CFString, &rangeSettable) == .success,
-          rangeSettable.boolValue else {
+      rangeSettable.boolValue else {
       return liveRevisionChosen ? blocked("ax_range_not_writable") : .unsupported
     }
-    // Automatic mode uses one verified keyboard write. An editor may report a
-    // successful AX setter yet apply it much later; trying both can duplicate it.
     let canWriteAX = !axWriteUnavailable && rule.method == "ax"
       && AXUIElementIsAttributeSettable(target, kAXSelectedTextAttribute as CFString, &textSettable) == .success
       && textSettable.boolValue
     guard canWriteAX || rule.method != "ax" else { return .unsupported }
     guard stillFocused(target) else { return blocked("focus_changed") }
+    switch await settlePending(in: target, attempts: finalizing || cancelling ? 20 : 1) {
+    case .ready: break
+    case .waiting: return finalizing || cancelling ? blocked("editor_write_timeout") : .updated
+    case .blocked: return .blocked
+    }
+    guard epoch == revisionEpoch, var tracked = revision else { return .blocked }
     guard let current = textValue(target) else { return blocked("target_value_unavailable") }
     guard let selection = selectedRange(target) else { return blocked("selection_unavailable") }
     if !liveRevisionWritten,
@@ -376,65 +422,28 @@ enum VoiceDockInputEvent {
     guard selectedRange(target) == mutation.editRange else {
       return blocked("selection_changed_during_write")
     }
-    let keyboard = !canWriteAX
-    if canWriteAX {
-      let sent = AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString,
-        mutation.editReplacement as CFTypeRef) == .success
-      if sent {
-        for _ in 0..<20 {
-          try? await Task.sleep(for: .milliseconds(10))
-          guard epoch == revisionEpoch else { return .blocked }
-          guard stillFocused(target), let after = textValue(target) else { return blocked("focus_changed") }
-          if !after.utf16.elementsEqual(current.utf16) { break }
-        }
-      }
-      guard epoch == revisionEpoch else { return .blocked }
-      guard stillFocused(target), let after = textValue(target) else { return blocked("focus_changed") }
-      switch TextWriteConfirmation.classify(before: current, after: after, expected: mutation.resultingValue) {
-      case .applied: break
-      default: return blocked("ax_write_not_confirmed")
-      }
-    }
-    // Some editors expose readable content and selection, but ignore AX text
-    // writes. Use their real keyboard input with the same owned-span tracking.
-    if keyboard {
-      guard !mutation.editReplacement.isEmpty || mutation.editRange.length > 0 else { return .updated }
-      liveRevisionChosen = true
-      liveRevisionWritten = true
-      guard typeReplacement(mutation.editReplacement) else { return blocked("keyboard_write_failed") }
-      for _ in 0..<30 {
-        try? await Task.sleep(for: .milliseconds(10))
-        guard epoch == revisionEpoch else { return .blocked }
-        guard stillFocused(target), let after = textValue(target) else { return blocked("focus_changed") }
-        if after.utf16.elementsEqual(mutation.resultingValue.utf16) { break }
-        if !after.utf16.elementsEqual(current.utf16) {
-          // Multi-packet Unicode input may arrive incrementally.
-          continue
-        }
-      }
-    }
-    guard epoch == revisionEpoch else { return .blocked }
-    guard stillFocused(target), let after = textValue(target),
-      after.utf16.elementsEqual(mutation.resultingValue.utf16) else {
-      return blocked("write_not_confirmed")
-    }
-    tracked.accept(mutation)
-    self.revision = tracked
-    liveRevisionWritten = true
+    pendingWrite = PendingDictationWrite(before: tracked, mutation: mutation,
+      issuedAt: ProcessInfo.processInfo.systemUptime)
+    pendingKeyboard = !canWriteAX
+    pendingPaste = rule.method == "auto" && !mutation.editReplacement.isEmpty
     liveRevisionChosen = true
-    liveRevisionConfirmed = true
-    insertedUTF16 = text.utf16.count
-    let caret = NSRange(location: tracked.range.location + insertedUTF16, length: 0)
-    let observed = selectedRange(target) ?? caret
-    guard observed.location >= tracked.range.location,
-          observed.location + observed.length <= caret.location else {
-      return blocked("selection_moved_outside_dictation")
+    liveRevisionWritten = true
+    if canWriteAX {
+      guard AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString,
+        mutation.editReplacement as CFTypeRef) == .success else {
+        pendingWrite = nil
+        return blocked("ax_write_failed")
+      }
+    } else {
+      let sent = pendingPaste ? pasteReplacement(mutation.editReplacement) : typeReplacement(mutation.editReplacement)
+      guard sent else { return blocked("keyboard_write_failed") }
     }
-    observedLiveSelection = observed
-    liveRevisionStatus = keyboard ? "keyboard_revision_verified" : "ax_write_verified"
-    return .updated
+    switch await settlePending(in: target, attempts: finalizing || cancelling ? 20 : 3) {
+    case .ready: return .updated
+    case .waiting: return finalizing || cancelling ? blocked("editor_write_timeout") : .updated
+    case .blocked: return .blocked
+    }
   }
-
   func cancelLiveRevision() {
     revisionEpoch += 1
     guard liveRevisionWritten else { return }
@@ -459,6 +468,9 @@ enum VoiceDockInputEvent {
     insertedUTF16 = 0
     initialRange = nil
     revision = nil
+    restorePendingPaste?()
+    restorePendingPaste = nil
+    pendingWrite = nil
     liveRevisionChosen = false
     liveRevisionWritten = false
     originalSelection = ""
@@ -637,6 +649,25 @@ enum VoiceDockInputEvent {
     }
     rect.origin.y = (NSScreen.screens.first?.frame.maxY ?? 0) - rect.maxY
     return rect
+  }
+  private func pasteReplacement(_ text: String) -> Bool {
+    guard let down = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: true),
+      let up = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: false) else { return false }
+    let lease = TransientDictationPaste(text: text)
+    let restore = { lease.restoreIfUnchanged() }
+    restorePendingPaste = restore
+    for event in [down, up] {
+      event.flags = .maskCommand
+      event.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
+      event.post(tap: .cghidEventTap)
+    }
+    // Normally restore immediately after the editor confirms the paste. This
+    // fallback handles a target that stops answering; respect any user copy.
+    Task {
+      try? await Task.sleep(for: .seconds(2))
+      restore()
+    }
+    return true
   }
   private func typeReplacement(_ text: String) -> Bool {
     if !text.isEmpty { return typeUnicode(text) }

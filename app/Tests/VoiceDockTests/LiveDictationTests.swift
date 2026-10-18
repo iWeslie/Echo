@@ -1,4 +1,5 @@
 import XCTest
+import AppKit
 
 @testable import VoiceDock
 
@@ -78,6 +79,62 @@ final class LiveDictationTests: XCTestCase {
     release?.resume()
     await writer.flush()
     XCTAssertEqual(applied, ["第一词", "第一词 最新修正"])
+  }
+  func testEditorTerminalNewlineDoesNotStopAfterFirstTwoCharacters() throws {
+    let before = try XCTUnwrap(TrackedTextRevision(value: "", range: NSRange(location: 0, length: 0)))
+    let first = try XCTUnwrap(before.mutation(currentValue: "", replacement: "测试"))
+    let pending = PendingDictationWrite(before: before, mutation: first, issuedAt: 0)
+    guard case .applied(var revision) = pending.acknowledge("测试\n") else { return XCTFail("Editor newline should be acknowledged") }
+    XCTAssertEqual(revision.range, NSRange(location: 0, length: 2))
+    for text in ["测试语音", "测试语音输入", "测试实时语音输入。"] {
+      let change = try XCTUnwrap(revision.mutation(currentValue: revision.expectedValue, replacement: text))
+      let next = PendingDictationWrite(before: revision, mutation: change, issuedAt: 0)
+      guard case .applied(let confirmed) = next.acknowledge(text + "\n") else { return XCTFail("Continuous correction should survive newline") }
+      revision = confirmed
+    }
+    XCTAssertEqual(revision.expectedValue, "测试实时语音输入。\n")
+  }
+  func testDelayedAcknowledgementWaitsWithoutResendingAndRejectsForeignChanges() throws {
+    let before = try XCTUnwrap(TrackedTextRevision(value: "保留：", range: NSRange(location: 3, length: 0)))
+    let change = try XCTUnwrap(before.mutation(currentValue: before.expectedValue, replacement: "你好"))
+    let pending = PendingDictationWrite(before: before, mutation: change, issuedAt: 0)
+    guard case .waiting = pending.acknowledge("保留：") else { return XCTFail("Wait for editor; do not send again") }
+    guard case .applied(let confirmed) = pending.acknowledge("保留：你好\r\n") else { return XCTFail("Late write should be reconciled") }
+    XCTAssertEqual(confirmed.range, NSRange(location: 3, length: 2))
+    guard case .diverged = pending.acknowledge("保留：用户手动修改") else { return XCTFail("Foreign content must not be adopted") }
+    guard case .diverged = pending.acknowledge("保留：你好你好") else { return XCTFail("Duplicate write must not be treated as confirmation") }
+  }
+  func testOnlyDocumentTerminalNewlineCanNormalize() throws {
+    let before = try XCTUnwrap(TrackedTextRevision(value: "前文后文", range: NSRange(location: 2, length: 0)))
+    let change = try XCTUnwrap(before.mutation(currentValue: before.expectedValue, replacement: "你好"))
+    let pending = PendingDictationWrite(before: before, mutation: change, issuedAt: 0)
+    guard case .diverged = pending.acknowledge("前文你好\n后文") else { return XCTFail("Interior changes are not document normalization") }
+    guard case .diverged = pending.acknowledge("前文你好后文 ") else { return XCTFail("Do not trim ordinary spaces") }
+    guard case .applied = pending.acknowledge("前文你好后文\n") else { return XCTFail("Only a terminal newline may be added") }
+  }
+  @MainActor func testTransientPasteRestoresAllOriginalFlavors() {
+    let pb = NSPasteboard(name: .init("VoiceDock-test-" + UUID().uuidString))
+    defer { pb.releaseGlobally() }
+    let item = NSPasteboardItem()
+    let custom = NSPasteboard.PasteboardType("com.weslie.voicedock.test-data")
+    item.setString("原来复制的文字", forType: .string)
+    item.setData(Data([0, 255, 1]), forType: custom)
+    pb.writeObjects([item])
+    let paste = TransientDictationPaste(text: "这次听写", pasteboard: pb)
+    XCTAssertEqual(pb.string(forType: .string), "这次听写")
+    paste.restoreIfUnchanged()
+    XCTAssertEqual(pb.string(forType: .string), "原来复制的文字")
+    XCTAssertEqual(pb.data(forType: custom), Data([0, 255, 1]))
+  }
+  @MainActor func testTransientPasteNeverOverwritesNewUserCopy() {
+    let pb = NSPasteboard(name: .init("VoiceDock-test-" + UUID().uuidString))
+    defer { pb.releaseGlobally() }
+    pb.setString("旧剪贴板", forType: .string)
+    let paste = TransientDictationPaste(text: "临时听写", pasteboard: pb)
+    pb.clearContents()
+    pb.setString("用户刚复制的新内容", forType: .string)
+    paste.restoreIfUnchanged()
+    XCTAssertEqual(pb.string(forType: .string), "用户刚复制的新内容")
   }
   func testRevisionRejectsManualEditsAndInvalidUnicodeRange() throws {
     let revision = try XCTUnwrap(

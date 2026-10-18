@@ -319,7 +319,7 @@ import SwiftUI
                 parkMicrophone()
                 audioContinuation?.finish()
                 if insert && insertion.liveRevisionChosen {
-                  let result = await insertion.reviseLive(final)
+                  let result = await insertion.reviseLive(final, finalizing: true)
                   guard dictationGeneration == generation else {
                     ws.cancel(with: .normalClosure, reason: nil)
                     return

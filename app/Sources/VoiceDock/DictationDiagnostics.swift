@@ -34,8 +34,12 @@ import Foundation
     lastPartial = now
   }
   func partial(characters: Int, insertion: String, writeDurationMS: Double) {
+    if state["first_write_issue"] == nil,
+      !["paste_revision_verified", "keyboard_revision_verified", "ax_write_verified", "verified_unchanged", "waiting_for_editor", "fallback_write_sent", "copied"].contains(insertion) {
+      state["first_write_issue"] = insertion
+    }
     state["max_write_ms"] = max(state["max_write_ms"] as? Double ?? 0, writeDurationMS)
-    if characters > 0 && ["keyboard_revision_verified", "ax_write_verified"].contains(insertion)
+    if characters > 0 && ["paste_revision_verified", "keyboard_revision_verified", "ax_write_verified"].contains(insertion)
       && state["first_verified_write_ms"] == nil {
       state["first_verified_write_ms"] = (ProcessInfo.processInfo.systemUptime - started) * 1000
     }
