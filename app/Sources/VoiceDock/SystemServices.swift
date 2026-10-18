@@ -260,6 +260,7 @@ enum VoiceDockInputEvent {
 @MainActor final class TextInsertion {
   var target: AXUIElement?
   var targetPID: pid_t = 0
+  private var targetPlaceholder: String?
   private(set) var focusStatus = "not_checked"
   var appName = ""
   var windowTitle = ""
@@ -295,12 +296,19 @@ enum VoiceDockInputEvent {
           let ref, CFGetTypeID(ref) == AXValueGetTypeID() else { return nil }
     var range = CFRange()
     guard AXValueGetValue(unsafeBitCast(ref, to: AXValue.self), .cfRange, &range) else { return nil }
+    if let targetPlaceholder {
+      var raw: CFTypeRef?
+      if AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &raw) == .success,
+        let text = raw as? String, EditorTextValue.isPlaceholder(text, placeholder: targetPlaceholder) {
+        return NSRange(location: 0, length: 0)
+      }
+    }
     return NSRange(location: range.location, length: range.length)
   }
   private func textValue(_ element: AXUIElement) -> String? {
     var ref: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &ref) == .success else { return nil }
-    return ref as? String
+    return (ref as? String).map { EditorTextValue.actual($0, placeholder: targetPlaceholder) }
   }
   private func stillFocused(_ element: AXUIElement) -> Bool {
     guard !secure, !IsSecureEventInputEnabled(),
@@ -346,7 +354,7 @@ enum VoiceDockInputEvent {
         return .ready
       case .waiting: continue
       case .diverged:
-        _ = blocked("write_diverged_expected_\(pending.mutation.resultingValue.utf16.count)_actual_\(value.utf16.count)")
+        _ = blocked("write_diverged_expected_\(pending.mutation.resultingValue.utf16.count)_actual_\(value.utf16.count)_before_\(pending.before.expectedValue.utf16.count)_at_\(pending.mutation.range.location)_delta_\(pending.mutation.editReplacement.utf16.count)")
         return .blocked
       }
     }
@@ -423,7 +431,8 @@ enum VoiceDockInputEvent {
       return blocked("selection_changed_during_write")
     }
     pendingWrite = PendingDictationWrite(before: tracked, mutation: mutation,
-      issuedAt: ProcessInfo.processInfo.systemUptime)
+      issuedAt: ProcessInfo.processInfo.systemUptime,
+      allowsInitialValueRefresh: !liveRevisionConfirmed)
     pendingKeyboard = !canWriteAX
     pendingPaste = rule.method == "auto" && !mutation.editReplacement.isEmpty
     liveRevisionChosen = true
@@ -461,6 +470,7 @@ enum VoiceDockInputEvent {
     observedLiveSelection = nil
     axWriteUnavailable = false
     target = nil
+    targetPlaceholder = nil
     beforeText = ""
     windowTitle = ""
     fallbackText = ""
@@ -491,6 +501,22 @@ enum VoiceDockInputEvent {
     {
       let element = unsafeBitCast(ref, to: AXUIElement.self)
       target = element
+      var placeholder: CFTypeRef?
+      if AXUIElementCopyAttributeValue(element, "AXPlaceholderValue" as CFString, &placeholder) == .success {
+        targetPlaceholder = placeholder as? String
+      }
+      if targetPlaceholder == nil {
+        var count: CFTypeRef?
+        var raw: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXNumberOfCharactersAttribute as CFString, &count) == .success,
+          (count as? NSNumber)?.intValue == 0,
+          AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &raw) == .success,
+          let raw = raw as? String, !raw.isEmpty {
+          // An explicit zero character count proves this value is presentation
+          // text rather than an existing document, even without a placeholder attribute.
+          targetPlaceholder = raw
+        }
+      }
       // A web editor's AX element can belong to a renderer helper process.
       // Keep the foreground host PID for focus checks and application queries.
       var elementPID: pid_t = 0
@@ -517,20 +543,10 @@ enum VoiceDockInputEvent {
       AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &role)
       if (role as? String) == "AXSecureTextField" { secure = true }
       if secure { focusStatus = "secure_input" }
-      if !secure, let range = initialRange {
-        var value: CFTypeRef?
-        if AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value)
-          == .success,
-          let value = value as? String
-        {
-          revision = TrackedTextRevision(
-            value: value, range: NSRange(location: range.location, length: range.length))
-          if let selection = Range(
-            NSRange(location: range.location, length: range.length), in: value)
-          {
-            originalSelection = String(value[selection])
-          }
-        }
+      if !secure, let value = textValue(element), let selection = selectedRange(element) {
+        initialRange = CFRange(location: selection.location, length: selection.length)
+        revision = TrackedTextRevision(value: value, range: selection)
+        if let span = Range(selection, in: value) { originalSelection = String(value[span]) }
       }
       if readContext && rule.readContext && !secure {
         let app = AXUIElementCreateApplication(targetPID)
@@ -548,7 +564,8 @@ enum VoiceDockInputEvent {
         var rangeValue: CFTypeRef?
         AXUIElementCopyAttributeValue(
           element, kAXSelectedTextRangeAttribute as CFString, &rangeValue)
-        if let text = value as? String {
+        if let raw = value as? String {
+          let text = EditorTextValue.actual(raw, placeholder: targetPlaceholder)
           var range = CFRange()
           var location = (text as NSString).length
           if let rangeValue, CFGetTypeID(rangeValue) == AXValueGetTypeID(),
@@ -556,6 +573,10 @@ enum VoiceDockInputEvent {
           {
             location = range.location
             initialRange = range
+          }
+          if EditorTextValue.isPlaceholder(raw, placeholder: targetPlaceholder) {
+            location = 0
+            initialRange = CFRange(location: 0, length: 0)
           }
           beforeText = (text as NSString).substring(to: min(location, (text as NSString).length))
           beforeText = String(beforeText.suffix(200))

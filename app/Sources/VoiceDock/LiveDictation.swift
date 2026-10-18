@@ -156,6 +156,7 @@ struct PendingDictationWrite {
   let before: TrackedTextRevision
   let mutation: TrackedTextRevision.Mutation
   let issuedAt: TimeInterval
+  var allowsInitialValueRefresh = false
   enum Acknowledgement {
     case applied(TrackedTextRevision)
     case waiting
@@ -176,6 +177,20 @@ struct PendingDictationWrite {
       return .applied(revision)
     }
     if value.utf16.elementsEqual(before.expectedValue.utf16) { return .waiting }
+    // A first edit can replace an editor's stale, presentation-only AX value.
+    // Adopt only when the ENTIRE observed field is exactly our newly inserted
+    // text (optionally its terminal newline). No other text can be overwritten.
+    if allowsInitialValueRefresh, before.range.length == 0,
+      !mutation.replacement.isEmpty {
+      let inserted = mutation.replacement
+      if value.utf16.elementsEqual(inserted.utf16)
+        || value.utf16.elementsEqual((inserted + "\n").utf16)
+        || value.utf16.elementsEqual((inserted + "\r\n").utf16),
+        let refreshed = TrackedTextRevision(value: value,
+          range: NSRange(location: 0, length: inserted.utf16.count)) {
+        return .applied(refreshed)
+      }
+    }
     return .diverged
   }
 }
@@ -205,5 +220,17 @@ struct PendingDictationWrite {
       for (type, data) in entries { item.setData(data, forType: type) }
       return item
     })
+  }
+}
+
+/// Some custom text fields expose their placeholder as AXValue while empty.
+/// It is not document text and disappears after the first actual insertion.
+enum EditorTextValue {
+  static func isPlaceholder(_ raw: String, placeholder: String?) -> Bool {
+    guard let placeholder, !placeholder.isEmpty else { return false }
+    return raw.utf16.elementsEqual(placeholder.utf16)
+  }
+  static func actual(_ raw: String, placeholder: String?) -> String {
+    isPlaceholder(raw, placeholder: placeholder) ? "" : raw
   }
 }

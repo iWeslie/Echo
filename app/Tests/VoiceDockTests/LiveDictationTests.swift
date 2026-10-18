@@ -136,6 +136,36 @@ final class LiveDictationTests: XCTestCase {
     paste.restoreIfUnchanged()
     XCTAssertEqual(pb.string(forType: .string), "用户刚复制的新内容")
   }
+  func testPlaceholderValueIsNotCountedAsExistingDocumentText() throws {
+    let placeholder = "Type your reply..."
+    let value = EditorTextValue.actual(placeholder, placeholder: placeholder)
+    XCTAssertEqual(value, "")
+    let before = try XCTUnwrap(TrackedTextRevision(value: value, range: NSRange(location: 0, length: 0)))
+    let change = try XCTUnwrap(before.mutation(currentValue: value, replacement: "现在测试"))
+    let pending = PendingDictationWrite(before: before, mutation: change, issuedAt: 0)
+    guard case .applied(let confirmed) = pending.acknowledge("现在测试") else { return XCTFail("Placeholder must disappear without invalidating first write") }
+    XCTAssertEqual(confirmed.expectedValue, "现在测试")
+    XCTAssertEqual(EditorTextValue.actual("已有正文", placeholder: placeholder), "已有正文")
+    XCTAssertEqual(EditorTextValue.actual("没有占位属性", placeholder: nil), "没有占位属性")
+  }
+  func testFirstWriteCanConfirmOnlyItsOwnVisibleTextAfterStaleInitialValueDisappears() throws {
+    let before = try XCTUnwrap(TrackedTextRevision(value: "Old presentation value", range: NSRange(location: 22, length: 0)))
+    let change = try XCTUnwrap(before.mutation(currentValue: before.expectedValue, replacement: "现在测试"))
+    let pending = PendingDictationWrite(before: before, mutation: change, issuedAt: 0, allowsInitialValueRefresh: true)
+    guard case .applied(let confirmed) = pending.acknowledge("现在测试") else { return XCTFail("Own visible first text must be confirmed") }
+    XCTAssertEqual(confirmed.range, NSRange(location: 0, length: 4))
+    let next = try XCTUnwrap(confirmed.mutation(currentValue: "现在测试", replacement: "现在测试连续输入"))
+    XCTAssertEqual(next.resultingValue, "现在测试连续输入")
+    guard case .diverged = pending.acknowledge("用户的其他内容现在测试") else { return XCTFail("Never adopt unrelated or partially matching content") }
+  }
+  func testFirstWriteNeverClaimsUnchangedExistingTextAsItsOwn() throws {
+    let before = try XCTUnwrap(TrackedTextRevision(value: "相同内容", range: NSRange(location: 4, length: 0)))
+    let change = try XCTUnwrap(before.mutation(currentValue: before.expectedValue, replacement: "相同内容"))
+    let pending = PendingDictationWrite(before: before, mutation: change, issuedAt: 0, allowsInitialValueRefresh: true)
+    guard case .waiting = pending.acknowledge("相同内容") else { return XCTFail("Ignored write must not claim original text") }
+    let strict = PendingDictationWrite(before: before, mutation: change, issuedAt: 0)
+    guard case .diverged = strict.acknowledge("相同内容\n") else { return XCTFail("Reset is allowed only for the initial write") }
+  }
   func testRevisionRejectsManualEditsAndInvalidUnicodeRange() throws {
     let revision = try XCTUnwrap(
       TrackedTextRevision(value: "保留原文", range: NSRange(location: 2, length: 0)))
