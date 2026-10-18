@@ -20,11 +20,18 @@ class CorrectionWorker:
         self.last_request = time.monotonic()
         self.memory_mb = 0
         self.model_id = None
+        self.idle_released = False
 
     async def prepare(self):
         if not self.enabled or time.monotonic() < self.cooldown_until:
             return False
         self.last_request = time.monotonic()
+        while models.main_llm_loading:
+            await asyncio.sleep(0.01)
+        if models.active_llm in models.loaded:
+            if self.process or (self.start_task and not self.start_task.done()):
+                await self.close()
+            return True
         if self.process and self.model_id != models.active_llm:
             await self.close()
         if self.ready and self.process and self.process.returncode is None:
@@ -38,6 +45,7 @@ class CorrectionWorker:
         if not cached_model_available():
             return False
         self.model_id = models.active_llm
+        self.idle_released = False
         env = dict(os.environ,HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
                    VOICEDOCK_CORRECTION_MODEL=self.model_id)
         try:
@@ -71,6 +79,15 @@ class CorrectionWorker:
         self.last_request = time.monotonic()
         if not await self.prepare():
             raise RuntimeError('Local correction model is not ready')
+        if models.active_llm in models.loaded:
+            from . import llm, context_correction
+            import threading
+            result = ''
+            async for delta in llm.stream_reply(
+                [dict(role='user',content=json.dumps({'transcript':text[-900:]},ensure_ascii=False))],
+                context_correction.SYSTEM,threading.Event(),128):
+                result += delta
+            return result
         async with self.lock:
             self.request_id += 1
             identifier = self.request_id

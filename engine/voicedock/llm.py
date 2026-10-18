@@ -1,6 +1,8 @@
 """Offline MLX language model. Every decode step yields the Metal executor."""
 
 import asyncio
+import os
+import time
 from .models import models, compute
 
 _generation_lock = asyncio.Lock()
@@ -28,6 +30,7 @@ def _begin(messages, system, max_tokens, state):
     from mlx_lm.utils import common_prefix_len
 
     models.load(models.active_llm)
+    models.last_llm = time.monotonic()
     model, tokenizer = models.loaded[models.active_llm]
     # Bound conversation context before tokenization; no network or remote code.
     history = [dict(role=x["role"], content=str(x["content"])[-3000:]) for x in messages[-20:]]
@@ -79,12 +82,24 @@ def _end(iterator, state):
 
     close(iterator)
     state.trim()
+    from .memory_usage import trim_cache
+    trim_cache()
 
 
 async def stream_reply(messages, system, cancelled, max_tokens=256, cache=None):
     async with _generation_lock:
         state = cache or ReplyCache()
-        iterator = await compute(_begin, messages, system, max_tokens, state)
+        # Hand ownership to the foreground engine before loading the same LLM.
+        # A later correction reuses this instance instead of duplicating weights.
+        if not os.getenv('VOICEDOCK_CORRECTION_MODEL') and models.active_llm not in models.loaded:
+            from .context_worker_client import worker
+            models.main_llm_loading = True
+            try:
+                await worker.close()
+                iterator = await compute(_begin, messages, system, max_tokens, state)
+            finally: models.main_llm_loading = False
+        else:
+            iterator = await compute(_begin, messages, system, max_tokens, state)
         try:
             while not cancelled.is_set():
                 delta = await compute(_step, iterator)

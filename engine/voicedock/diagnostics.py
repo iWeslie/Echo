@@ -36,6 +36,10 @@ def export(models):
     path = store.ROOT/"exports"/(store.uid("diagnostics")+".zip")
     with zipfile.ZipFile(path,"w",zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("diagnostics.json",json.dumps(report(models),ensure_ascii=False,indent=2))
+        memory_path=store.ROOT/'logs/memory-history.sqlite'
+        if memory_path.exists():
+            from .memory_usage import MemoryHistory
+            archive.writestr('memory-history.json',json.dumps(MemoryHistory(memory_path).summary(8640)))
         for file in (store.ROOT/"logs").glob("*.log"):
             text = file.read_text(errors="replace")[-100000:]
             text = re.sub(r"(?i)(bearer |api[_-]?key[=: ]+|token[=: ]+)[^\s,\"}]+",r"\1[REDACTED]",text)

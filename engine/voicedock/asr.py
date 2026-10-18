@@ -124,6 +124,9 @@ def prepare():
         models.load("vad")
         decoder = Decoder({})
         decoder.feed(np.zeros(5120, dtype=np.float32))
+        del decoder
+        from .memory_usage import trim_cache
+        trim_cache()
         _warmed_asr = identity
     return {"prepared": True, "model": mid}
 
@@ -140,6 +143,9 @@ async def session(ws, events, start, config):
         raise ValueError("context 必须是对象")
     if not isinstance(start.get('bounded_refinement', True), bool):
         raise ValueError('bounded_refinement 必须是布尔值')
+    remove_fillers = start.get('remove_fillers', True)
+    if not isinstance(remove_fillers, bool):
+        raise ValueError('remove_fillers 必须是布尔值')
     if start.get("sample_rate", 16000) != 16000 or start.get("format", "pcm_s16le") != "pcm_s16le":
         raise ValueError("ASR 需要 16kHz 单声道 PCM16")
     inbox = asyncio.Queue(maxsize=64)
@@ -182,6 +188,7 @@ async def session(ws, events, start, config):
     second_pass_ms = 0.0
     refinement_failures = 0
     cleanup_failed = False
+    cleaned_updates = 0
     refinement_budget_exhausted = False
     max_decode_ms = 0.0
     max_inbox_packets = 0
@@ -190,14 +197,24 @@ async def session(ws, events, start, config):
     total_samples = 0
     language_guard = SnapshotGuard()
     from .context_correction import ContextCorrector
-    corrector = ContextCorrector(events, cancelled) if contextual else None
+    from .dictation_cleanup import clean_disfluencies, clean_snapshot
+    class CleanEvents:
+        async def send(self, kind, **data):
+            nonlocal cleaned_updates
+            if kind == 'partial' and remove_fillers:
+                original = data['text']
+                data['text'], data['stable_len'] = clean_snapshot(original, data.get('stable_len',0))
+                if data['text'] != original: cleaned_updates += 1
+            await events.send(kind, **data)
+    output_events = CleanEvents()
+    corrector = ContextCorrector(output_events, cancelled) if contextual else None
 
     async def publish(text, stable_len, review=False):
         text = language_guard.accept(text)
         if corrector:
             await corrector.update(text, total_samples, force=review)
         else:
-            await events.send("partial", text=text, stable_len=stable_len)
+            await output_events.send("partial", text=text, stable_len=stable_len)
 
     # Keep long sessions bounded in memory. These private temporary recordings
     # are deleted on finalization, errors and cancellation.
@@ -318,10 +335,15 @@ async def session(ws, events, start, config):
             except Exception:
                 cleanup_failed = True
         tail_ms = (time.monotonic() - then) * 1000
+        before_cleanup = len(committed)
+        if remove_fillers: committed = clean_disfluencies(committed)
         await events.send("final", text=committed, raw_text=raw_text, cache_metrics=metrics,
                           latency_ms=dict(tail=tail_ms, second_pass=second_pass_ms),
                           refinement_failures=refinement_failures, cleanup_failed=cleanup_failed,
                           refinement_budget_exhausted=refinement_budget_exhausted,
+                          filler_cleanup_enabled=remove_fillers,
+                          filler_cleanup_updates=cleaned_updates,
+                          filler_removed_characters=before_cleanup-len(committed),
                           performance=dict(max_decode_ms=max_decode_ms,max_inbox_packets=max_inbox_packets),
                           language_policy=dict(allowed=["zh","en"],rejected_updates=language_guard.rejected+sum(m.get("language_rejected_updates",0) for m in metrics)),
                           context_corrections=corrector.accepted if corrector else 0,
@@ -338,3 +360,8 @@ async def session(ws, events, start, config):
         receiver.cancel()
         await asyncio.gather(receiver, return_exceptions=True)
         refinement_audio.close()
+        decoder = None
+        audio_parts.clear()
+        pending = np.empty(0, dtype=np.float32)
+        from .memory_usage import trim_cache
+        await compute(trim_cache)

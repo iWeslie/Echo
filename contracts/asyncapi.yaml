@@ -12,7 +12,7 @@ servers:
 channels:
   asr:
     address: /v1/asr/stream
-    description: Start JSON, 16kHz mono PCM16 binary frames, stop JSON; ready/partial/final events.
+    description: Start JSON, 16kHz mono PCM16 binary frames, stop JSON; ready/partial/final events. Start supports remove_fillers (boolean, default true), applied consistently to partial and final text.
   tts:
     address: /v1/tts/stream
     description: Start JSON fixes voice, text deltas, end/cancel; 24kHz mono PCM16 plus segment events.

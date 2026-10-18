@@ -38,6 +38,24 @@ class VAD:
 async def direct(fn, *args): return fn(*args)
 
 
+@pytest.mark.parametrize('enabled',[True,False])
+def test_disfluencies_are_optional_in_both_live_and_final_results(monkeypatch,enabled):
+    install_fakes(monkeypatch)
+    raw='呃，然后，然后测试 Siri Glass，金额 15000，不是 5000。'
+    monkeypatch.setattr(Decoder,'feed',lambda self,a:(raw,raw))
+    monkeypatch.setattr(Decoder,'finish',lambda self:(raw,{}))
+    async def run():
+        ws,events=Socket(),Events()
+        await ws.queue.put({'bytes':(np.ones(16000)*4000).astype('<i2').tobytes()})
+        await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws,events,dict(two_pass=False,remove_fillers=enabled),dict(history_enabled=False))
+        expected='然后测试 Siri Glass，金额 15000，不是 5000。' if enabled else raw
+        assert [d['text'] for kind,d in events.items if kind=='partial']==[expected]
+        final=next(d for kind,d in events.items if kind=='final')
+        assert final['text']==expected and final['raw_text']==raw
+    asyncio.run(run())
+
+
 def install_fakes(monkeypatch, fail=False):
     calls, temporary = [], []
     original = asr.tempfile.TemporaryFile

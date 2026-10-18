@@ -5,6 +5,27 @@ import XCTest
 @testable import VoiceDock
 
 final class AudioCaptureTests: XCTestCase {
+  @MainActor func testAudioSenderContinuesWhileEditorBlocksMainThread() {
+    let pair = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingOldest(32))
+    let received = RecordingBuffer()
+    for i in 0..<20 { pair.continuation.yield(Data([UInt8(i)])) }
+    pair.continuation.finish()
+    let sender = DictationAudioSender.start(pair.stream) { received.append($0) }
+    defer { sender.cancel() }
+    // An AX/editor call can block this actor; audio must not need it to drain.
+    for _ in 0..<200 {
+      if received.take().count == 20 { break }
+      usleep(1000)
+    }
+    XCTAssertEqual(received.take(), Data(0..<20))
+  }
+  func testVolumeUpdatesAreCoalescedWithoutLosingCaptureStatistics() {
+    let levels = DictationCaptureLevels()
+    let offered = (0..<300).filter { levels.record(Double($0) / 300) }
+    XCTAssertEqual(offered.count, 100)
+    XCTAssertEqual(levels.statistics.frames, 300)
+    XCTAssertEqual(levels.statistics.peak, 299.0 / 300)
+  }
   func testNextHoldRetainsAllCapturedFramesWhilePreviousRecognitionFinishes() async {
     let next = BufferedDictationAudio()
     let data = (0..<120).map { Data([UInt8($0), 0]) }
@@ -89,6 +110,29 @@ final class AudioCaptureTests: XCTestCase {
     let samples = data.withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
     XCTAssertEqual(samples.filter { $0 != 0 }.count, 80)
     XCTAssertTrue(samples.dropFirst(80).allSatisfy { $0 == 0 })
+  }
+  @MainActor func testConverterRebindsNextHoldAndNeverReplaysEarlierGeneration() throws {
+    let window = HeldAudioWindow()
+    window.press(at: 30)
+    let received = RecordingBuffer()
+    let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+    let box = try AudioConverterBox(input: format, window: window) { frame, _ in received.append(frame) }
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 320)!
+    buffer.frameLength = 320
+    buffer.floatChannelData![0].initialize(repeating: 0.5, count: 320)
+    window.release(at: 30.1)
+    window.press(at: 31)
+    // A converter still bound to the previous physical hold must reject this.
+    box.process(buffer, at: AVAudioTime(hostTime: AVAudioTime.hostTime(forSeconds: 31)))
+    XCTAssertTrue(received.take().isEmpty)
+    box.reset(window: window)
+    box.process(buffer, at: AVAudioTime(hostTime: AVAudioTime.hostTime(forSeconds: 30)))
+    XCTAssertTrue(received.take().isEmpty)
+    window.release(at: 31.02)
+    // Buffered samples remain valid even if Fn was released before consumption.
+    box.process(buffer, at: AVAudioTime(hostTime: AVAudioTime.hostTime(forSeconds: 31)))
+    box.finish()
+    XCTAssertEqual(received.take().count, 640)
   }
   @MainActor func testBufferBeforePressAndAfterReleaseProducesNothing() throws {
     let window = HeldAudioWindow()

@@ -2,6 +2,35 @@ import Foundation
 import AppKit
 import SwiftUI
 
+enum DictationAudioSender {
+  nonisolated static func start(
+    _ stream: AsyncStream<Data>, send: @escaping @Sendable (Data) async throws -> Void
+  ) -> Task<Void, Error> {
+    Task.detached(priority: .userInitiated) {
+      for await frame in stream {
+        try Task.checkCancellation()
+        try await send(frame)
+      }
+    }
+  }
+}
+
+final class DictationCaptureLevels: @unchecked Sendable {
+  private let lock = NSLock()
+  private var frames = 0
+  private var peak = 0.0
+  func record(_ level: Double) -> Bool {
+    lock.lock(); defer { lock.unlock() }
+    frames += 1
+    peak = max(peak, level)
+    return frames % 3 == 1
+  }
+  var statistics: (frames: Int, peak: Double) {
+    lock.lock(); defer { lock.unlock() }
+    return (frames, peak)
+  }
+}
+
 /// Captures the next physical hold while the previous utterance is finishing.
 /// Each hold owns its stream, so release never closes another utterance's audio.
 final class BufferedDictationAudio: @unchecked Sendable {

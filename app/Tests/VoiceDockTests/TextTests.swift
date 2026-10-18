@@ -3,6 +3,14 @@ import XCTest
 @testable import VoiceDock
 
 final class TextTests: XCTestCase {
+  func testMemoryChartRetainsBriefPeakWhenReducingDayOfSamples() {
+    let points = (0..<8640).map {
+      MemoryHistoryReport.Point(time: Double($0 * 10), total_mb: $0 == 1234 ? 15000 : 5000, processes: [])
+    }
+    let report = MemoryHistoryReport(current: points.last, peak_mb: 15000, points: points)
+    XCTAssertLessThanOrEqual(report.plotted.count, 720)
+    XCTAssertEqual(report.plotted.map(\.total_mb).max(), 15000)
+  }
   @MainActor func testReadRequestsNeverCarryJSONBodies() throws {
     let engine = EngineClient()
     engine.port = 1

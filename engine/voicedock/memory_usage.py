@@ -1,0 +1,114 @@
+"""Bounded local numeric memory history for this application process tree."""
+import ctypes
+import contextlib
+import json
+import os
+from pathlib import Path
+import platform
+import sys
+import sqlite3
+import threading
+import time
+
+MIB = 1048576
+HISTORY_LIMIT = 8640  # At a 10 s interval, at most 24 hours.
+
+
+class _Usage(ctypes.Structure):
+    _fields_ = [('uuid', ctypes.c_ubyte * 16)] + [(key, ctypes.c_uint64) for key in
+        'user system idle interrupts pageins wired resident footprint started exited child_user child_system child_idle child_interrupts child_pageins child_elapsed disk_read disk_write'.split()]
+
+class _UsageV4(_Usage):
+    _fields_ = [(key, ctypes.c_uint64) for key in 'qos_default qos_maintenance qos_background qos_utility qos_legacy qos_initiated qos_interactive billed_system serviced_system logical_writes lifetime_peak instructions cycles billed_energy serviced_energy interval_peak runnable_time'.split()]
+
+
+def process_memory(pid):
+    if platform.system() != 'Darwin' or not isinstance(pid, int) or pid <= 0:
+        return None
+    try:
+        lib = ctypes.CDLL('/usr/lib/libproc.dylib')
+        lib.proc_pid_rusage.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+        info = _UsageV4()
+        if lib.proc_pid_rusage(pid, 4, ctypes.byref(info)) != 0:
+            info = _Usage()
+            if lib.proc_pid_rusage(pid, 2, ctypes.byref(info)) != 0: return None
+        return dict(pid=pid, footprint_mb=round(info.footprint/MIB, 2),
+                    resident_mb=round(info.resident/MIB, 2), started=info.started,
+                    peak_mb=round(getattr(info,'lifetime_peak',info.footprint)/MIB,2))
+    except (AttributeError, OSError):
+        return None
+
+
+def mlx_memory():
+    mx = sys.modules.get('mlx.core')
+    if mx is None: return dict(active_mb=0, cache_mb=0, peak_mb=0)
+    return dict(active_mb=round(mx.get_active_memory()/MIB, 2),
+                cache_mb=round(mx.get_cache_memory()/MIB, 2),
+                peak_mb=round(mx.get_peak_memory()/MIB, 2))
+
+
+def configure_cache():
+    """Called on the Metal owner thread. Keep weights; bound reusable buffers."""
+    import mlx.core as mx
+    correction = os.getenv('VOICEDOCK_CORRECTION_MODEL') is not None
+    mx.set_cache_limit((128 if correction else 256) * MIB)
+
+
+def trim_cache():
+    """Call after a completed utterance, never at every token or audio packet."""
+    import gc
+    gc.collect()
+    mx = sys.modules.get('mlx.core')
+    if mx is not None: mx.clear_cache()
+
+
+class MemoryHistory:
+    def __init__(self, path, limit=HISTORY_LIMIT):
+        self.path, self.limit = Path(path), limit
+        self.lock = threading.Lock()
+        self.path.parent.mkdir(parents=True,exist_ok=True)
+        with self.connect() as db:
+            db.execute('CREATE TABLE IF NOT EXISTS samples(time REAL PRIMARY KEY,total_mb REAL NOT NULL,data TEXT NOT NULL)')
+            self.prune(db)
+
+    @contextlib.contextmanager
+    def connect(self):
+        db = sqlite3.connect(self.path,timeout=5)
+        try:
+            db.execute('PRAGMA journal_mode=WAL')
+            with db: yield db
+        finally: db.close()
+
+    def prune(self,db):
+        db.execute('DELETE FROM samples WHERE time < ?',(time.time()-86400,))
+        db.execute('DELETE FROM samples WHERE time IN (SELECT time FROM samples ORDER BY time DESC LIMIT -1 OFFSET ?)',(self.limit,))
+
+    def record(self, worker=None, loaded=(), activity='idle'):
+        roles = [('engine', os.getpid())]
+        parent = int(os.getenv('VOICEDOCK_PARENT_PID', '0'))
+        if parent == os.getppid(): roles.insert(0, ('app', parent))
+        if worker and worker.process and worker.process.returncode is None:
+            roles.append(('correction', worker.process.pid))
+        processes = []
+        for role, pid in roles:
+            value = process_memory(pid)
+            if value is not None: processes.append(dict(role=role, **value))
+        loaded_names=list(loaded)
+        if worker and worker.process and worker.process.returncode is None and getattr(worker,'model_id',None):
+            loaded_names.append('correction/'+worker.model_id)
+        point = dict(time=time.time(), total_mb=round(sum(p['footprint_mb'] for p in processes),2),
+                     processes=processes, mlx=mlx_memory(), loaded_models=sorted(loaded_names), activity=activity)
+        with self.lock:
+            with self.connect() as db:
+                db.execute('INSERT OR REPLACE INTO samples VALUES(?,?,?)',
+                           (point['time'],point['total_mb'],json.dumps(point,separators=(',',':'))))
+                self.prune(db)
+        return point
+
+    def summary(self, count=720):
+        with self.lock, self.connect() as db:
+            self.prune(db)
+            points=[json.loads(row[0]) for row in db.execute('SELECT data FROM samples ORDER BY time DESC LIMIT ?',(max(1,min(count,self.limit)),))][::-1]
+            peak=db.execute('SELECT MAX(total_mb) FROM samples').fetchone()[0] or 0
+        return dict(current=points[-1] if points else None,
+                    peak_mb=peak,points=points,retention_hours=24,interval_seconds=10)

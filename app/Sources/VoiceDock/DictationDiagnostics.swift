@@ -1,18 +1,21 @@
 import Foundation
 
-/// Last-session health only. Never persist speech, selected text, window titles or clipboard data.
+/// Bounded session health only. Never persist speech, selected text, window titles or clipboard data.
 @MainActor final class DictationDiagnostics {
   private let directory: URL?
   init(directory: URL? = nil) { self.directory = directory }
   private var state: [String: Any] = [:]
+  private var archived = false
   private var frames = 0
   private var peak = 0.0
   private var started = 0.0
   private var finishing: Double?
   private var lastPartial: Double?
   private var revisionMetrics = DictationRevisionMetrics()
-  func begin(focus: String) {
-    started = ProcessInfo.processInfo.systemUptime
+  func begin(focus: String, beganAt: Double? = nil) {
+    archiveSession()
+    archived = false
+    started = beganAt ?? ProcessInfo.processInfo.systemUptime
     finishing = nil
     lastPartial = nil
     frames = 0
@@ -31,7 +34,8 @@ import Foundation
     self.peak = peak
   }
   func processingSummary(_ event: [String: Any]) {
-    for key in ["refinement_failures", "cleanup_failed", "refinement_budget_exhausted"] {
+    for key in ["refinement_failures", "cleanup_failed", "refinement_budget_exhausted",
+                "filler_cleanup_enabled", "filler_cleanup_updates", "filler_removed_characters"] {
       if let value = event[key] as? NSNumber { state[key] = value }
     }
     for (group, keys) in ["performance": ["max_decode_ms", "max_inbox_packets"],
@@ -41,6 +45,10 @@ import Foundation
         if let value = values[key] as? NSNumber { state[group + "_" + key] = value }
       }
     }
+  }
+  func captureStarted(milliseconds: Double, targetReadyMS: Double) {
+    state["capture_start_ms"] = milliseconds
+    state["target_ready_ms"] = targetReadyMS
   }
   func queuedFor(milliseconds: Double) { state["capture_queue_wait_ms"] = milliseconds }
   func receivedPartial(text: String, contextualReview: Bool = false) {
@@ -106,5 +114,20 @@ import Foundation
     else { return }
     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     try? data.write(to: directory.appendingPathComponent("dictation-status.json"), options: .atomic)
+    if ["finished", "cancelled", "recognition_error", "capture_or_connection_error"].contains(stage) {
+      archiveSession()
+    }
+  }
+  private func archiveSession() {
+    guard !archived, !state.isEmpty,
+      let directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("VoiceDock") else { return }
+    let path = directory.appendingPathComponent("dictation-sessions.json")
+    var sessions = (try? Data(contentsOf: path)).flatMap {
+      try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]]
+    } ?? []
+    sessions.append(state)
+    guard let data = try? JSONSerialization.data(withJSONObject: Array(sessions.suffix(100)), options: [.sortedKeys]) else { return }
+    try? data.write(to: path, options: .atomic)
+    archived = true
   }
 }

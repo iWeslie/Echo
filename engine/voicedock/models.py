@@ -164,6 +164,8 @@ class Models:
         self.active_tts = "tts-standard"
         self.active_llm = "llm-local"
         self.last_tts = time.monotonic()
+        self.last_llm = time.monotonic()
+        self.main_llm_loading = False
 
     def entry(self, mid):
         return next(x for x in CATALOG if x["id"] == mid)
@@ -281,6 +283,9 @@ class Models:
     def load(self, mid):
         if mid in self.loaded:
             return
+        if mid not in AUXILIARY and mid != 'separator':
+            from .memory_usage import configure_cache
+            configure_cache()
         self.states[mid] = "loading"
         try:
             entry = self.entry(mid)

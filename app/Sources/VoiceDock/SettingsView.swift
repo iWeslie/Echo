@@ -34,6 +34,7 @@ struct SettingsView: View {
   @State private var sourceSaved = false
   @State private var selfTest = false
   @State private var addingRule = false
+  @State private var memoryHistory = false
 
   var body: some View {
     TabView(selection: $tab) {
@@ -47,10 +48,18 @@ struct SettingsView: View {
     }
     .frame(width: 720, height: 610)
     .sheet(isPresented: $selfTest) { SelfTestSheet() }
+    .sheet(isPresented: $memoryHistory) { MemoryHistorySheet() }
     .sheet(isPresented: $addingRule) {
       AppRulePicker(existing: Set(rules.map(\.id))) { rules.append($0) }
     }
     .task { await load() }
+    .task(id: tab) {
+      guard tab == "models" else { return }
+      while !Task.isCancelled {
+        engine.health = try? await engine.get("/v1/health")
+        do { try await Task.sleep(for: .seconds(10)) } catch { return }
+      }
+    }
     .onChange(of: rules) { _, value in AppRules.all = value }
     .onChange(of: shortcut) { _, _ in applyHotkey() }
     .onChange(of: toggle) { _, _ in applyHotkey() }
@@ -164,6 +173,9 @@ struct SettingsView: View {
         }
       }
       Section("识别与上屏") {
+        Toggle("清理语气词和口头重复", isOn: $store.removeFillers)
+        Text("边说边清理常见停顿词和重复连接词，保留引号内的原文。")
+          .font(.caption).foregroundStyle(.secondary)
         LabeledContent("识别语言", value: "中文、英文（可混说）")
         Picker("上屏方式", selection: $store.insertionMode) {
           Text("边说边上屏").tag("stream")
@@ -271,8 +283,6 @@ struct SettingsView: View {
           Text("高质量 · ASR 1.7B / TTS 1.7B").tag("quality")
         }
         HStack {
-          Text("引擎内存：\(engine.health?.memory_mb ?? 0, specifier: "%.0f") MB").foregroundStyle(
-            .secondary)
           Spacer()
           Button("应用档位") {
             Task {
@@ -287,6 +297,16 @@ struct SettingsView: View {
           }
         }
       }.disabled(store.recording || store.synthesizing || store.conversing)
+      Section("内存") {
+        HStack {
+          Text("模型与引擎：\(engine.health?.memory_mb ?? 0, specifier: "%.0f") MB").foregroundStyle(.secondary)
+          Spacer()
+          Button("内存记录…") { memoryHistory = true }
+        }
+        if let notice = store.memoryPressureNotice {
+          Label(notice, systemImage: "memorychip").font(.caption).foregroundStyle(.secondary)
+        }
+      }
       Section {
         HStack {
           Button("下载推荐模型") { prepareModels(studio: false) }

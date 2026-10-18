@@ -66,6 +66,7 @@ final class MacPlaybackTests: XCTestCase {
     let report: [String: Any] = [
       "sdk": try JSONSerialization.jsonObject(with: data), "native_playback_callbacks": callbacks,
       "conversation_metrics": try JSONSerialization.jsonObject(with: JSONEncoder().encode(metrics)),
+      "memory_history": try await store.engine.raw("/v1/system/memory",method: "GET"),
     ]
     try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
       .write(to: store.engine.root.appendingPathComponent("outputs/qa/native-robot-playback.json"))

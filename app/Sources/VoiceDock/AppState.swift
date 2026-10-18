@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import Carbon
 import SwiftUI
 
 @MainActor final class PendingHeldDictation {
@@ -7,6 +8,8 @@ import SwiftUI
   let audio = BufferedDictationAudio()
   let target = TextInsertion()
   var released = false
+  var captureStarted = 0.0
+  var targetReady = 0.0
 }
 
 @MainActor final class AppState: ObservableObject {
@@ -38,6 +41,7 @@ import SwiftUI
   @Published var newVoiceRequested = false
   @Published var benchmarkRequested = false
   @Published var error: String?
+  @Published var memoryPressureNotice: String?
   @Published var projects: [Project] = []
   @Published var voices: [Voice] = []
   @Published var history: [HistoryEntry] = []
@@ -101,6 +105,7 @@ import SwiftUI
   @AppStorage("twoPass") var twoPass = true
   @AppStorage("fullRefinement") var fullRefinement = false
   @AppStorage("contextCorrection") var contextCorrection = true
+  @AppStorage("removeFillers") var removeFillers = true
   @AppStorage("insertionMode") var insertionMode = "stream"
   @AppStorage("saveHistory") var saveHistory = true
   struct ChatLine: Identifiable {
@@ -116,20 +121,29 @@ import SwiftUI
       Task { @MainActor in
         guard let self, self.engine.port > 0 else { return }
         _ = try? await self.engine.raw("/v1/system/memory-pressure")
-        self.error = "系统内存紧张，已暂停后台处理并释放空闲模型。"
+        self.memoryPressureNotice = "系统内存紧张，已暂停后台处理并释放空闲模型。"
       }
     }
     pressure.resume()
     memoryPressure = pressure
     hotkey.onPress = { [weak self] in
-      guard let self, !self.recording else { return }
+      guard let self else { return }
+      if self.usesHeldFn {
+        if !self.recording || self.dictationStopRequested { self.queueHeldDictation() }
+        return
+      }
+      guard !self.recording else { return }
       self.insertion.lockTarget(readContext: self.readContext)
       self.hud.anchor = self.insertion.caretRect()
       self.hud.show("按住开始听写")
     }
     hotkey.onDown = { [weak self] in
       guard let self else { return }
-      Task { await self.beginDictation(preserveTarget: true) }
+      if self.usesHeldFn {
+        Task { await self.resumeQueuedDictation() }
+      } else {
+        Task { await self.beginDictation(preserveTarget: true) }
+      }
     }
     hotkey.onUp = { [weak self] in self?.endDictation() }
     hotkey.onCancel = { [weak self] in self?.cancelDictation() }
@@ -181,6 +195,7 @@ import SwiftUI
     guard let state = health?.context_correction else { return "准备中" }
     if !state.available { return "需要本地语言模型" }
     if state.paused { return "暂时暂停" }
+    if state.idle == true { return "待用 · 按住 Fn 时准备" }
     return state.ready ? "已就绪" : "准备中"
   }
   func prepareRecognition() async {
@@ -218,24 +233,33 @@ import SwiftUI
     // A completed older socket must not stop the newer physical hold.
     if queuedCapture == nil { capture.stop() }
   }
+  private var usesHeldFn: Bool { !hotkey.custom && hotkey.keyCode == 63 && !hotkey.toggle }
   private func queueHeldDictation() {
     guard queuedCapture == nil, hotkey.fnAudioWindow.isHeld else { return }
+    guard permissions.microphone else {
+      UserDefaults.standard.set("privacy", forKey: "settingsTab")
+      page = .settings
+      error = "请先在设置中授权麦克风"
+      return
+    }
+    guard !IsSecureEventInputEnabled() else { return }
     guard queuedDictations.count < 4 else {
       error = "前面的听写仍在处理，请稍候再说。"
       return
     }
     let pending = PendingHeldDictation()
-    pending.target.lockTarget(readContext: false)
-    guard pending.target.rule.enabled, !pending.target.secure else { return }
     queuedDictations.append(pending)
     queuedCapture = pending
-    hud.anchor = pending.target.caretRect()
-    hud.show("正在聆听")
-    hud.state.listening = true
     do {
+      if !remotePlaybackID.isEmpty { cancelRemotePlayback() }
+      if conversationMic { setConversationMicrophone(false) }
       let audio = pending.audio
+      let levels = DictationCaptureLevels()
+      // Start I/O before synchronous AX queries: a slow editor must not discard
+      // the beginning of a short utterance. Host-time clipping still gates Fn.
       try capture.start(window: hotkey.fnAudioWindow) { [weak self, weak pending] frame, level in
         let accepted = audio.append(frame, level: level)
+        guard !accepted || levels.record(level) else { return }
         Task { @MainActor in
           guard let self, let pending else { return }
           if !accepted && audio.overflowed &&
@@ -249,7 +273,28 @@ import SwiftUI
           self.hud.state.rms = level
         }
       }
+      pending.captureStarted = ProcessInfo.processInfo.systemUptime
+      pending.target.lockTarget(readContext: false)
+      pending.targetReady = ProcessInfo.processInfo.systemUptime
+      guard pending.target.rule.enabled, !pending.target.secure else {
+        capture.stop()
+        pending.audio.finish()
+        queuedCapture = nil
+        queuedDictations.removeAll { $0 === pending }
+        return
+      }
+      hud.anchor = pending.target.caretRect()
+      if hotkey.fnAudioWindow.isHeld {
+        hud.show("正在聆听")
+        hud.state.listening = true
+      } else {
+        // The physical release can arrive while AX is blocked on this actor.
+        pending.released = true
+        capture.stop()
+        pending.audio.finish()
+      }
     } catch {
+      capture.stop()
       pending.audio.finish()
       queuedCapture = nil
       queuedDictations.removeAll { $0 === pending }
@@ -301,9 +346,11 @@ import SwiftUI
     stable = StableText()
     transcript = ""
     hypothesis = DictationHypothesis(text: "", stableScalars: 0)
-    dictationDiagnostics.begin(focus: insertion.focusStatus)
+    dictationDiagnostics.begin(focus: insertion.focusStatus, beganAt: buffered?.began)
     if let buffered {
       dictationDiagnostics.queuedFor(milliseconds: (ProcessInfo.processInfo.systemUptime - buffered.began) * 1000)
+      dictationDiagnostics.captureStarted(milliseconds: (buffered.captureStarted - buffered.began) * 1000,
+        targetReadyMS: (buffered.targetReady - buffered.began) * 1000)
     }
     dictationMode = insertionMode
     dictationTarget = insert
@@ -318,27 +365,30 @@ import SwiftUI
     do {
       let ws = try engine.socket("/v1/asr/stream")
       asrSocket = ws
+      let captureLevels = DictationCaptureLevels()
       let stream: AsyncStream<Data>
       if let buffered {
         stream = buffered.audio.stream
         audioContinuation = buffered.audio.continuation
       } else {
-        stream = AsyncStream<Data>(bufferingPolicy: .bufferingOldest(500)) { audioContinuation = $0 }
+        stream = AsyncStream<Data>(bufferingPolicy: .bufferingOldest(3000)) { audioContinuation = $0 }
         let continuation = audioContinuation
         try capture.start(voiceProcessing: forConversation, window: strictFn ? hotkey.fnAudioWindow : nil) { [weak self] frame, level in
           if case .dropped = continuation?.yield(frame) {
             continuation?.finish()
             Task { @MainActor in
               guard let self, self.dictationGeneration == generation else { return }
-              self.error = "音频发送阻塞，已停止录音以保留完整结果"
+              self.error = "处理暂时跟不上，已停止录音。请等本段完成后再试。"
               self.endDictation()
             }
           }
+          guard captureLevels.record(level) else { return }
           Task { @MainActor in
             guard let self, self.dictationGeneration == generation, !self.dictationStopRequested else { return }
             self.rms = level
             self.hud.state.rms = level
-            self.dictationDiagnostics.audio(level: level)
+            let stats = captureLevels.statistics
+            self.dictationDiagnostics.bufferedAudio(frames: stats.frames, peak: stats.peak)
           }
         }
       }
@@ -353,6 +403,7 @@ import SwiftUI
           "type": "start", "sample_rate": 16000, "format": "pcm_s16le", "language": "zh-en",
           "two_pass": twoPass, "auto_endpoint": forConversation || (!strictFn && hotkey.toggle),
           "bounded_refinement": !fullRefinement,
+          "remove_fillers": removeFillers,
           "contextual_revision": !forConversation && dictationMode == "stream" && contextCorrection,
           "context": [
             "hotwords": hotwords.components(separatedBy: ",").map {
@@ -367,7 +418,7 @@ import SwiftUI
         ws.cancel(with: .goingAway, reason: nil)
         return
       }
-      audioSender = Task { for await frame in stream { try await ws.send(.data(frame)) } }
+      audioSender = DictationAudioSender.start(stream) { try await ws.send(.data($0)) }
       dictationStarting = false
       if dictationStopRequested { finishActiveDictation() }
       Task { [weak self] in
@@ -415,6 +466,9 @@ import SwiftUI
                   text: final, stableScalars: final.unicodeScalars.count)
                 if let buffered {
                   let stats = buffered.audio.statistics
+                  dictationDiagnostics.bufferedAudio(frames: stats.frames, peak: stats.peak)
+                } else {
+                  let stats = captureLevels.statistics
                   dictationDiagnostics.bufferedAudio(frames: stats.frames, peak: stats.peak)
                 }
                 parkMicrophone()

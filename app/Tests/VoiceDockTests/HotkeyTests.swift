@@ -38,6 +38,50 @@ final class HotkeyTests: XCTestCase {
     XCTAssertEqual(result.1, Array(repeating: [true, true, false], count: 20).flatMap { $0 })
     XCTAssertEqual(result.2, 20)
   }
+  @MainActor func testPhysicalCallbackKeepsFastPressReleaseOrderWhenMainActorIsBusy() async {
+    let hotkey = HotkeyService()
+    hotkey.holdMs = 0
+    var transitions: [String] = []
+    hotkey.onDown = { transitions.append("down") }
+    hotkey.onUp = { transitions.append("up") }
+    await Task.detached {
+      let callback: CGEventTapCallBack = voiceDockPhysicalEventCallback
+      let ref = Unmanaged.passUnretained(hotkey).toOpaque()
+      for _ in 0..<30 {
+        for down in [true, false] {
+          let event = CGEvent(keyboardEventSource: nil, virtualKey: 63, keyDown: down)!
+          event.type = .flagsChanged
+          event.flags = down ? .maskSecondaryFn : []
+          _ = callback(OpaquePointer(bitPattern: 1)!, .flagsChanged, event, ref)
+        }
+      }
+    }.value
+    for _ in 0..<100 where transitions.count < 60 {
+      try? await Task.sleep(for: .milliseconds(5))
+    }
+    XCTAssertEqual(transitions, Array(repeating: ["down", "up"], count: 30).flatMap { $0 })
+  }
+  @MainActor func testSessionHistoryRetainsBoundedNumericEvidenceAcrossSubsequentHolds() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let diagnostics = DictationDiagnostics(directory: directory)
+    for index in 0..<120 {
+      diagnostics.begin(focus: "editable")
+      diagnostics.captureStarted(milliseconds: 20, targetReadyMS: 300)
+      diagnostics.bufferedAudio(frames: 50, peak: 0.2)
+      diagnostics.receivedPartial(text: "private speech \(index)")
+      diagnostics.note("finished", insertion: "focus_changed", characters: index)
+      diagnostics.note("finished")
+    }
+    let data = try Data(contentsOf: directory.appendingPathComponent("dictation-sessions.json"))
+    let sessions = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+    XCTAssertEqual(sessions.count, 100)
+    XCTAssertEqual(sessions.first?["recognized_characters"] as? Int, 20)
+    XCTAssertEqual(sessions.last?["recognized_characters"] as? Int, 119)
+    XCTAssertEqual(sessions.last?["capture_start_ms"] as? Int, 20)
+    XCTAssertEqual(sessions.last?["target_ready_ms"] as? Int, 300)
+    XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("private speech"))
+  }
   @MainActor func testOwnDictationKeystrokesCannotCancelFnHold() async {
     let hotkey = HotkeyService()
     hotkey.holdMs = 0
@@ -107,6 +151,7 @@ final class HotkeyTests: XCTestCase {
     XCTAssertTrue(hud.panel?.isVisible == true)
     XCTAssertEqual(hud.panel?.animationBehavior, NSWindow.AnimationBehavior.none)
     XCTAssertFalse(hud.panel?.hasShadow ?? true)
+    XCTAssertFalse(hud.panel?.hidesOnDeactivate ?? true)
     XCTAssertFalse(hud.panel?.isOpaque ?? true)
     hud.hide()
     hud.offer("后到的修正", button: "替换") {}

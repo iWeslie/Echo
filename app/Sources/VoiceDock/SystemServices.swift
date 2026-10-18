@@ -164,7 +164,9 @@ final class AudioRing: @unchecked Sendable {
   private var processing = false
   func prepare(voiceProcessing: Bool = false, window: HeldAudioWindow? = nil) throws {
     if processing == voiceProcessing, let box {
-      if !engine.isRunning { box.reset(window: window) }
+      // start() may hand a still-running graph to the next Fn hold. Always
+      // bind its converter to the new window generation before accepting audio.
+      box.reset(window: window)
       return
     }
     stop()
@@ -878,7 +880,11 @@ nonisolated func voiceDockPhysicalEventCallback(
       service.fnAudioWindow.release(at: timestamp)
     }
   }
-  Task { @MainActor in service.handle(type: type, code: code, flags: flags, sourceTag: sourceTag) }
+  // Dispatch preserves the physical event order; independent actor tasks may
+  // otherwise overtake each other when a quick release and next press arrive.
+  DispatchQueue.main.async {
+    service.handle(type: type, code: code, flags: flags, sourceTag: sourceTag)
+  }
   return Unmanaged.passUnretained(event)
 }
 
@@ -1072,6 +1078,7 @@ struct HUDView: View {
         contentRect: NSRect(x: 0, y: 0, width: DictationHUDMetrics.width, height: DictationHUDMetrics.height),
         styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
       p.isFloatingPanel = true
+      p.hidesOnDeactivate = false
       p.level = .floating
       p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
       p.backgroundColor = .clear

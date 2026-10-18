@@ -343,4 +343,27 @@ def test_context_review_can_be_disabled_without_loading_or_recording(monkeypatch
     assert client.post('/v1/asr/prepare',json={'contextual_revision':False}).json()['prepared']
     assert calls==['closed'] and not server.correction_worker.enabled
     state=client.get('/v1/health').json()['context_correction']
-    assert set(state)=={'ready','available','paused'}
+    assert set(state)=={'ready','available','paused','idle'}
+    assert isinstance(state['idle'],bool)
+
+
+def test_memory_history_is_authenticated_and_readable_without_models(tmp_path,monkeypatch):
+    from voicedock import server
+    from voicedock.memory_usage import MemoryHistory
+    memory=MemoryHistory(tmp_path/'memory.sqlite')
+    memory.record()
+    monkeypatch.setattr(server,'MEMORY_HISTORY',memory)
+    assert TestClient(app).get('/v1/system/memory').status_code==401
+    response=client.get('/v1/system/memory?limit=1')
+    assert response.status_code==200
+    assert len(response.json()['points'])==1
+    assert response.json()['interval_seconds']==10
+
+
+def test_memory_storage_failure_does_not_stop_speech_engine_health(monkeypatch):
+    from voicedock import server
+    monkeypatch.setattr(server,'MEMORY_HISTORY',None)
+    def unavailable(*args):raise OSError('No space')
+    monkeypatch.setattr(server,'MemoryHistory',unavailable)
+    assert client.get('/v1/system/memory').status_code==503
+    assert client.get('/v1/health').status_code==200

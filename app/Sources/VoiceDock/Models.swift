@@ -20,6 +20,7 @@ struct Health: Codable, Sendable {
     let ready: Bool
     let available: Bool
     let paused: Bool
+    var idle: Bool? = nil
   }
   let status: String
   let version: String

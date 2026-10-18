@@ -6,6 +6,7 @@ import hmac
 import json
 import os
 import secrets
+import sqlite3
 import threading
 import time
 import zipfile
@@ -19,6 +20,9 @@ from . import store, studio
 from .models import models, compute, EXECUTOR, INTERACTIVE, download_endpoint
 from .text import SentenceSplitter, clean_text
 from .context_worker_client import worker as correction_worker
+from .memory_usage import MemoryHistory, process_memory
+MEMORY_HISTORY = None
+_MEMORY_LOCK = threading.Lock()
 
 TOKEN = os.environ.get("VOICEDOCK_TOKEN") or secrets.token_urlsafe(32)
 CONFIG = dict(
@@ -56,13 +60,16 @@ for role in ["asr", "tts", "llm"]:
 @contextlib.asynccontextmanager
 async def lifespan(application):
     task = asyncio.create_task(maintenance())
+    memory_task = asyncio.create_task(memory_sampling())
     try:
         yield
     finally:
         task.cancel()
+        memory_task.cancel()
         await correction_worker.close()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+        with contextlib.suppress(asyncio.CancelledError): await memory_task
 
 
 app = FastAPI(title="VoiceDock Engine", version="1.0.0", lifespan=lifespan)
@@ -113,15 +120,20 @@ def health():
     from .diagnostics import resident_mb
 
     catalog = models.catalog()
+    processes=[process_memory(os.getpid())]
+    if correction_worker.process and correction_worker.process.returncode is None:
+        processes.append(process_memory(correction_worker.process.pid))
+    physical=sum(p['footprint_mb'] for p in processes if p is not None)
     return dict(
         status="ok",
         version="0.1.0",
         contract_version="1.0.0",
         models=catalog,
-        memory_mb=resident_mb(round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1048576,1)) + correction_worker.memory_mb,
-        context_correction=dict(ready=correction_worker.ready,
+        memory_mb=physical or resident_mb(round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1048576,1)),
+        context_correction=dict(ready=correction_worker.ready or models.active_llm in models.loaded,
             available=any(x['id']==models.active_llm and x.get('state') in ['installed','loaded'] for x in catalog),
-            paused=time.monotonic() < correction_worker.cooldown_until),
+            paused=time.monotonic() < correction_worker.cooldown_until,
+            idle=correction_worker.idle_released and models.active_llm not in models.loaded),
         data_root=str(store.ROOT),
         capabilities=dict(
             asr="cached-streaming",
@@ -132,6 +144,33 @@ def health():
             training="local-reference-adaptation",
         ),
     )
+
+
+@app.get('/v1/system/memory')
+def memory_history(limit: int = 720):
+    try: return memory_history_store().summary(limit)
+    except (OSError,sqlite3.Error): raise HTTPException(503,detail='暂时无法读取内存记录')
+
+
+def memory_history_store():
+    global MEMORY_HISTORY
+    with _MEMORY_LOCK:
+        if MEMORY_HISTORY is None: MEMORY_HISTORY = MemoryHistory(store.ROOT / 'logs/memory-history.sqlite')
+    return MEMORY_HISTORY
+
+
+def record_memory_sample():
+    return memory_history_store().record(correction_worker,list(models.loaded),
+        'speech' if INTERACTIVE.is_set() else 'idle')
+
+
+async def memory_sampling():
+    while True:
+        try:
+            await asyncio.to_thread(record_memory_sample)
+        except (OSError,sqlite3.Error):
+            pass  # Optional history cannot stop live speech if storage is unavailable.
+        await asyncio.sleep(10)
 
 
 @app.get("/v1/models")
@@ -1000,11 +1039,13 @@ async def evaluate(payload: dict):
 async def maintenance():
     while True:
         await asyncio.sleep(30)
-        if correction_worker.ready and time.monotonic() - correction_worker.last_request > 300:
+        if correction_worker.ready and time.monotonic() - correction_worker.last_request > 60:
             await correction_worker.close()
-        if not INTERACTIVE.is_set() and time.monotonic() - models.last_tts > 300:
+            correction_worker.idle_released = True
+        if not INTERACTIVE.is_set():
             for mid in list(models.loaded):
-                if models.entry(mid)["role"] == "tts":
+                role = models.entry(mid)["role"]
+                if (role == 'tts' and time.monotonic()-models.last_tts > 60) or (role == 'llm' and time.monotonic()-models.last_llm > 90):
                     await compute(models.unload, mid)
 
 
