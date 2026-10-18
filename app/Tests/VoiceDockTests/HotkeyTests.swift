@@ -4,6 +4,10 @@ import XCTest
 @testable import VoiceDock
 
 final class HotkeyTests: XCTestCase {
+  @MainActor func testTestHostCannotAutomaticallyStartGlobalShortcutOrEngine() {
+    XCTAssertTrue(VoiceDockApp.isRunningUnitTests,
+      "The hosted test app must detect XCTest before its window starts services")
+  }
   @MainActor func testRealCEventCallbackRunsOnBackgroundThreadWithoutActorTrap() async {
     let hotkey = HotkeyService()
     let result = await Task.detached {
@@ -100,8 +104,47 @@ final class HotkeyTests: XCTestCase {
     let hud = HUDController()
     hud.show("正在聆听")
     XCTAssertTrue(hud.isPresented)
+    XCTAssertTrue(hud.panel?.isVisible == true)
+    XCTAssertEqual(hud.panel?.animationBehavior, NSWindow.AnimationBehavior.none)
+    XCTAssertFalse(hud.panel?.hasShadow ?? true)
+    XCTAssertFalse(hud.panel?.isOpaque ?? true)
     hud.hide()
     hud.offer("后到的修正", button: "替换") {}
     XCTAssertFalse(hud.isPresented)
+    XCTAssertFalse(hud.panel?.isVisible ?? true)
+  }
+  @MainActor func testIdleFnReleaseCannotMarkAnotherSessionAsFinishing() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let diagnostics = DictationDiagnostics(directory: directory)
+    let store = AppState(dictationDiagnostics: diagnostics)
+    diagnostics.begin(focus: "test")
+    store.hud.show("按下后尚未启动收音")
+    XCTAssertTrue(store.hud.isPresented)
+    let path = directory.appendingPathComponent("dictation-status.json")
+    let before = try Data(contentsOf: path)
+    store.hotkey.onUp?()
+    store.hotkey.onUp?()
+    XCTAssertEqual(try Data(contentsOf: path), before)
+    XCTAssertFalse(store.recording)
+    XCTAssertFalse(store.hud.isPresented)
+  }
+  @MainActor func testTerminalDiagnosticsSurviveLateEventsAndNextSessionCanBegin() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let diagnostics = DictationDiagnostics(directory: directory)
+    let path = directory.appendingPathComponent("dictation-status.json")
+    for terminal in ["finished", "cancelled", "recognition_error", "capture_or_connection_error"] {
+      diagnostics.begin(focus: "test")
+      diagnostics.note(terminal, characters: 7)
+      let before = try Data(contentsOf: path)
+      diagnostics.note("finishing")
+      diagnostics.partial(characters: 3, insertion: "late", writeDurationMS: 1)
+      XCTAssertEqual(try Data(contentsOf: path), before)
+    }
+    diagnostics.begin(focus: "next")
+    let next = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any])
+    XCTAssertEqual(next["stage"] as? String, "connecting")
+    XCTAssertEqual(next["recognized_characters"] as? Int, 0)
   }
 }

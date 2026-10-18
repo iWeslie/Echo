@@ -11,6 +11,12 @@ final class MacPlaybackTests: XCTestCase {
         atPath: root.appendingPathComponent("outputs/qa/run-native-audio-acceptance").path),
       "Opt-in real local model and speaker acceptance")
     let store = AppState()
+    // This playback fixture must never respond to the user's physical Fn key
+    // while the installed application is running alongside it.
+    store.hotkey.onPress = nil
+    store.hotkey.onDown = nil
+    store.hotkey.onUp = nil
+    store.hotkey.onCancel = nil
     await store.boot()
     defer {
       store.relayTask?.cancel()

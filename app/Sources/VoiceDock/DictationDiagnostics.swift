@@ -2,6 +2,8 @@ import Foundation
 
 /// Last-session health only. Never persist speech, selected text, window titles or clipboard data.
 @MainActor final class DictationDiagnostics {
+  private let directory: URL?
+  init(directory: URL? = nil) { self.directory = directory }
   private var state: [String: Any] = [:]
   private var frames = 0
   private var peak = 0.0
@@ -88,6 +90,8 @@ import Foundation
     note("recognizing", insertion: insertion)
   }
   func note(_ stage: String, insertion: String? = nil, characters: Int? = nil) {
+    if let previous = state["stage"] as? String,
+      ["finished", "cancelled", "recognition_error", "capture_or_connection_error"].contains(previous) { return }
     if stage == "finishing" && finishing == nil { finishing = ProcessInfo.processInfo.systemUptime }
     if stage == "finished", let finishing {
       state["release_to_final_ms"] = (ProcessInfo.processInfo.systemUptime - finishing) * 1000
@@ -97,10 +101,9 @@ import Foundation
     state["peak_rms"] = peak
     if let insertion { state["insertion"] = insertion }
     if let characters { state["recognized_characters"] = characters }
-    guard let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+    guard let directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("VoiceDock"),
           let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys])
     else { return }
-    let directory = root.appendingPathComponent("VoiceDock")
     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     try? data.write(to: directory.appendingPathComponent("dictation-status.json"), options: .atomic)
   }

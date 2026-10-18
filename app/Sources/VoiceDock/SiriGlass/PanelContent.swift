@@ -44,8 +44,9 @@ final class WaveContainerView: NSView {
     private let backdrop: CALayer?
     private let waveView: NSView
     weak var renderer: WaveRenderer? {
-        didSet { if let window, let renderer { renderer.isPaused = !window.occlusionState.contains(.visible) } }
+        didSet { if let window, let renderer { renderer.isPaused = !presentationActive || !window.occlusionState.contains(.visible) } }
     }
+    private var presentationActive = true
 
     /// 最大模糊半径（pt）。只是让波形边缘和后面的内容柔和过渡，不是一大片雾
     private let maxRadius: CGFloat = 3
@@ -68,6 +69,9 @@ final class WaveContainerView: NSView {
         backdrop = blurOff ? nil : Self.makeVariableBlurLayer(radius: maxRadius)
         super.init(frame: .zero)
         wantsLayer = true
+        layer?.isOpaque = false
+        layer?.backgroundColor = NSColor.clear.cgColor
+        layer?.shadowOpacity = 0
         if let backdrop { layer?.addSublayer(backdrop) }
         addSubview(waveView)
     }
@@ -86,7 +90,8 @@ final class WaveContainerView: NSView {
     }
 
     private static func makeVariableBlurLayer(radius: CGFloat) -> CALayer? {
-        guard let backdropClass = NSClassFromString("CABackdropLayer") as? CALayer.Type,
+        guard let clearMask,
+              let backdropClass = NSClassFromString("CABackdropLayer") as? CALayer.Type,
               let filterClass = NSClassFromString("CAFilter") as? NSObject.Type,
               let filter = (filterClass as AnyObject)
                 .perform(NSSelectorFromString("filterWithType:"), with: "variableBlur")?
@@ -94,10 +99,37 @@ final class WaveContainerView: NSView {
         else { return nil }
         filter.setValue(radius, forKey: "inputRadius")
         filter.setValue(true, forKey: "inputNormalizeEdges")
+        // A missing mask can briefly blur the full rectangular window.
+        filter.setValue(clearMask, forKey: "inputMaskImage")
         let layer = backdropClass.init()
+        layer.isOpaque = false
+        layer.backgroundColor = NSColor.clear.cgColor
+        layer.shadowOpacity = 0
         layer.setValue(true, forKey: "windowServerAware")   // 采样窗口后面的桌面内容
         layer.filters = [filter]
         return layer
+    }
+    private static let clearMask: CGImage? = {
+        guard let provider = CGDataProvider(data: Data([0, 0, 0, 0]) as CFData) else { return nil }
+        return CGImage(width: 1, height: 1, bitsPerComponent: 8, bitsPerPixel: 32,
+          bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+          provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }()
+
+    func setPresented(_ visible: Bool) {
+        presentationActive = visible
+        renderer?.isPaused = !visible || window?.occlusionState.contains(.visible) != true
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        backdrop?.isHidden = !visible
+        if !visible {
+            held = [Float](repeating: 0, count: cols)
+            builtFrom = [Float](repeating: -1, count: cols)
+            lastMaskTime = 0
+            backdrop?.setValue(Self.clearMask, forKeyPath: "filters.variableBlur.inputMaskImage")
+        }
+        CATransaction.commit()
     }
 
     // 蒙版的距离衰减曲线：两层（紧贴轮廓的重模糊核 + 很轻但很长的 ease-out 尾巴），
@@ -125,7 +157,7 @@ final class WaveContainerView: NSView {
         guard let window else { return }
         let update: @MainActor @Sendable () -> Void = { [weak self, weak window] in
             guard let self, let window else { return }
-            self.renderer?.isPaused = !window.occlusionState.contains(.visible)
+            self.renderer?.isPaused = !self.presentationActive || !window.occlusionState.contains(.visible)
         }
         occlusionObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
@@ -134,7 +166,7 @@ final class WaveContainerView: NSView {
     }
 
     func updateBlur(envelope: [Float]) {
-        guard let backdrop else { return }
+        guard presentationActive, let backdrop else { return }
         let n = cols
         // 1. 时间平滑：变大立刻跟上，变小慢慢收
         var changed: Float = 0
@@ -216,4 +248,11 @@ final class WaveContainerView: NSView {
         CATransaction.commit()
     }
     private static let colorSpace = CGColorSpaceCreateDeviceRGB()
+}
+
+extension NSView {
+    @MainActor func setSiriGlassPresented(_ visible: Bool) {
+        if #available(macOS 15.0, *), let wave = self as? WaveContainerView { wave.setPresented(visible) }
+        for child in subviews { child.setSiriGlassPresented(visible) }
+    }
 }

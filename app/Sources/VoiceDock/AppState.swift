@@ -76,7 +76,7 @@ import SwiftUI
   private var speechGeneration = UUID()
   private var conversationGeneration = UUID()
   private var dictationGeneration = UUID()
-  private let dictationDiagnostics = DictationDiagnostics()
+  private let dictationDiagnostics: DictationDiagnostics
   private var permissionWatchTask: Task<Void, Never>?
   private var dictationStarting = false
   @Published private var dictationStopRequested = false
@@ -108,7 +108,8 @@ import SwiftUI
     let user: Bool
     var text: String
   }
-  init() {
+  init(dictationDiagnostics: DictationDiagnostics = DictationDiagnostics()) {
+    self.dictationDiagnostics = dictationDiagnostics
     let pressure = DispatchSource.makeMemoryPressureSource(
       eventMask: [.warning, .critical], queue: .main)
     pressure.setEventHandler { [weak self] in
@@ -528,6 +529,11 @@ import SwiftUI
       queuedCapture = nil
       hud.state.listening = false
       hud.state.rms = 0
+      hud.hide()
+      return
+    }
+    guard recording else {
+      // A very short press can release before the async start task runs.
       hud.hide()
       return
     }

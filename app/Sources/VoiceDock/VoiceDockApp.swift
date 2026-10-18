@@ -1,6 +1,7 @@
 import SwiftUI
 
 @main struct VoiceDockApp: App {
+  static var isRunningUnitTests: Bool { NSClassFromString("XCTestCase") != nil }
   @StateObject private var store = AppState()
   @AppStorage("appearance") private var appearance = "system"
   @Environment(\.openWindow) private var openWindow
@@ -21,10 +22,11 @@ import SwiftUI
         store.permissions
       )
       .preferredColorScheme(colorScheme).frame(minWidth: 980, minHeight: 640)
-      .task { await store.boot() }
+      .task { if !Self.isRunningUnitTests { await store.boot() } }
       .onReceive(
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
       ) { _ in
+        guard !Self.isRunningUnitTests else { return }
         store.permissions.refresh()
         store.hotkey.start()
         store.prepareMicrophone()

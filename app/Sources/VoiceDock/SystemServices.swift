@@ -1053,7 +1053,7 @@ struct HUDView: View {
 }
 @MainActor final class HUDController {
   let state = HUDState()
-  private var panel: NSPanel?
+  private(set) var panel: NSPanel?
   private(set) var isPresented = false
   var anchor: CGRect?
   private var dismissal: Task<Void, Never>?
@@ -1077,9 +1077,14 @@ struct HUDView: View {
       p.backgroundColor = .clear
       p.isOpaque = false
       p.hasShadow = false
+      p.animationBehavior = .none
       p.ignoresMouseEvents = true
       let host = NSHostingView(rootView: HUDView(state: state))
       host.sizingOptions = []
+      host.wantsLayer = true
+      host.layer?.isOpaque = false
+      host.layer?.backgroundColor = NSColor.clear.cgColor
+      host.layer?.shadowOpacity = 0
       p.contentView = host
       panel = p
     }
@@ -1094,15 +1099,20 @@ struct HUDView: View {
       let f = screen.visibleFrame
       panel?.setFrameOrigin(NSPoint(x: f.midX - DictationHUDMetrics.width / 2, y: f.minY))
     }
+    panel?.contentView?.layoutSubtreeIfNeeded()
+    panel?.contentView?.setSiriGlassPresented(true)
     isPresented = true
     panel?.orderFrontRegardless()
   }
   func hide() {
     isPresented = false
+    // Remove the complete surface before changing its waveform or backdrop.
+    // No intermediate blur-only frame may reach WindowServer on release.
+    panel?.orderOut(nil)
+    panel?.contentView?.setSiriGlassPresented(false)
     state.listening = false
     state.rms = 0
     dismissal?.cancel()
-    panel?.orderOut(nil)
   }
   func offer(_ text: String, button: String, action: @escaping () -> Void) {
     guard isPresented else { return }
