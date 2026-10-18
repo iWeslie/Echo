@@ -53,6 +53,32 @@ final class LiveDictationTests: XCTestCase {
     XCTAssertEqual(mutation.editReplacement, "对")
     XCTAssertNotNil(Range(mutation.editRange, in: value))
   }
+  func testInitialCollapsedCaretCanRefreshWithoutReplacingExistingContent() throws {
+    let locked = try XCTUnwrap(TrackedTextRevision(value: "", range: NSRange(location: 0, length: 0)))
+    let refreshed = try XCTUnwrap(locked.startingAtCurrentCaret(value: "\n", selection: NSRange(location: 0, length: 0)))
+    XCTAssertEqual(refreshed.mutation(currentValue: "\n", replacement: "现在说话")?.resultingValue, "现在说话\n")
+    XCTAssertNil(locked.startingAtCurrentCaret(value: "原有内容", selection: NSRange(location: 0, length: 4)))
+    let selected = try XCTUnwrap(TrackedTextRevision(value: "旧词", range: NSRange(location: 0, length: 2)))
+    XCTAssertNil(selected.startingAtCurrentCaret(value: "新词", selection: NSRange(location: 2, length: 0)))
+  }
+  @MainActor func testSlowEditorReceivesNewestHypothesisWithoutObsoleteQueue() async {
+    var applied: [String] = []
+    var release: CheckedContinuation<Void, Never>?
+    let writer = LatestDictationWriter { update in
+      applied.append(update.text)
+      if applied.count == 1 { await withCheckedContinuation { release = $0 } }
+    }
+    writer.submit(text: "第一词", stableScalars: 0)
+    for _ in 0..<100 {
+      if release != nil { break }
+      try? await Task.sleep(for: .milliseconds(2))
+    }
+    writer.submit(text: "第一词 过时结果", stableScalars: 0)
+    writer.submit(text: "第一词 最新修正", stableScalars: 2)
+    release?.resume()
+    await writer.flush()
+    XCTAssertEqual(applied, ["第一词", "第一词 最新修正"])
+  }
   func testRevisionRejectsManualEditsAndInvalidUnicodeRange() throws {
     let revision = try XCTUnwrap(
       TrackedTextRevision(value: "保留原文", range: NSRange(location: 2, length: 0)))

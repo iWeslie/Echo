@@ -582,6 +582,18 @@ async def playback_sink(ws: WebSocket):
         with contextlib.suppress(Exception): await ws.close(code=1011)
 
 
+@app.post("/v1/asr/prepare")
+async def prepare_asr():
+    from .asr import prepare
+    if INTERACTIVE.is_set():
+        return {"prepared": False, "reason": "interactive_session_active"}
+    INTERACTIVE.set()
+    try:
+        return await compute(prepare)
+    finally:
+        INTERACTIVE.clear()
+
+
 @app.websocket("/v1/asr/stream")
 async def asr(ws: WebSocket):
     if not await authorize(ws):

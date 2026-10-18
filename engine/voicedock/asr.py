@@ -5,6 +5,7 @@ import contextlib
 import json
 import threading
 import time
+import tempfile
 import numpy as np
 from .models import models, compute, context_hint
 from . import store
@@ -62,7 +63,7 @@ class Decoder:
         self.model = models.loaded[models.active_asr]
         self.state = init_streaming(
             model=models.paths[models.active_asr], context=context_hint(context),
-            chunk_size_sec=0.4, max_context_sec=30,
+            chunk_size_sec=0.32, max_context_sec=30,
             endpoint_min_chunk_sec=0.2, unfixed_token_num=2,
             unfixed_chunk_num=2, finalization_mode="latency",
         )
@@ -78,6 +79,25 @@ class Decoder:
 
         self.state = finish_streaming(self.state, model=self.model)
         return self.state.text, streaming_metrics(self.state)
+
+
+_warmed_asr = None
+
+def prepare():
+    """Warm cached local weights and Metal kernels before the first utterance."""
+    global _warmed_asr
+    mid = models.active_asr
+    installed = next((x for x in models.catalog() if x["id"] == mid), {})
+    if installed.get("state") not in ["installed", "loaded"]:
+        return {"prepared": False, "reason": "model_not_installed"}
+    models.load(mid)
+    identity = (mid, id(models.loaded[mid]))
+    if _warmed_asr != identity:
+        models.load("vad")
+        decoder = Decoder({})
+        decoder.feed(np.zeros(5120, dtype=np.float32))
+        _warmed_asr = identity
+    return {"prepared": True, "model": mid}
 
 
 def join_text(prefix, suffix):
@@ -130,6 +150,11 @@ async def session(ws, events, start, config):
     pending = np.empty(0, dtype=np.float32)
     second_pass_ms = 0.0
     metrics = []
+    committed_parts = []
+    # Keep long sessions bounded in memory. These private temporary recordings
+    # are deleted on finalization, errors and cancellation.
+    refinement_audio = tempfile.TemporaryFile(prefix="voicedock-asr-refine-")
+    refinement_chunks = []
 
     async def finish_chunk():
         nonlocal decoder, committed, audio_parts, sample_count, second_pass_ms, pending, last_text
@@ -142,10 +167,10 @@ async def session(ws, events, start, config):
         text, cache_metrics = await compute(decoder.finish)
         metrics.append(cache_metrics)
         if start.get("two_pass", True) and audio_parts and not cancelled.is_set():
-            then = time.monotonic()
-            refined = await compute(models.transcribe, np.concatenate(audio_parts), context)
-            second_pass_ms += (time.monotonic() - then) * 1000
-            text = refined or text
+            offset = refinement_audio.tell()
+            await asyncio.to_thread(np.save, refinement_audio, np.concatenate(audio_parts))
+            refinement_chunks.append((len(committed_parts), offset))
+        committed_parts.append(text)
         committed = join_text(committed, text)
         last_text = committed
         decoder, audio_parts, sample_count = None, [], 0
@@ -170,7 +195,7 @@ async def session(ws, events, start, config):
             audio_parts.append(audio)
             sample_count += len(audio)
             pending = np.concatenate([pending, audio])
-            if len(pending) >= 6400:
+            if len(pending) >= 5120:
                 text, stable = await compute(decoder.feed, pending)
                 pending = np.empty(0, dtype=np.float32)
                 whole = join_text(committed, text)
@@ -191,6 +216,27 @@ async def session(ws, events, start, config):
         then = time.monotonic()
         await finish_chunk()
         raw_text = committed
+        # Always publish the completed streaming hypothesis before slower
+        # accuracy passes. Pausing mid-utterance must not stall the next words.
+        if committed != last_text or refinement_chunks:
+            await events.send("partial", text=committed, stable_len=len(committed))
+            last_text = committed
+        for index, offset in refinement_chunks:
+            if cancelled.is_set():
+                return
+            began = time.monotonic()
+            refinement_audio.seek(offset)
+            audio = await asyncio.to_thread(np.load, refinement_audio, allow_pickle=False)
+            refined = await compute(models.transcribe, audio, context)
+            second_pass_ms += (time.monotonic() - began) * 1000
+            committed_parts[index] = refined or committed_parts[index]
+            updated = ""
+            for part in committed_parts:
+                updated = join_text(updated, part)
+            committed = updated
+            if committed != last_text:
+                await events.send("partial", text=committed, stable_len=len(committed))
+                last_text = committed
         if config.get("cleanup_enabled") and committed:
             from .llm import tidy
             committed = await tidy(committed, cancelled)
@@ -206,3 +252,4 @@ async def session(ws, events, start, config):
         cancelled.set()
         receiver.cancel()
         await asyncio.gather(receiver, return_exceptions=True)
+        refinement_audio.close()

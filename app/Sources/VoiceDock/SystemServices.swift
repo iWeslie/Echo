@@ -331,25 +331,27 @@ enum VoiceDockInputEvent {
       && textSettable.boolValue
     guard canWriteAX || rule.method != "ax" else { return .unsupported }
     guard stillFocused(target) else { return blocked("focus_changed") }
-    guard let current = textValue(target), current.utf16.elementsEqual(tracked.expectedValue.utf16) else {
-      return blocked("target_value_changed")
-    }
+    guard let current = textValue(target) else { return blocked("target_value_unavailable") }
     guard let selection = selectedRange(target) else { return blocked("selection_unavailable") }
-    if !liveRevisionWritten, tracked.range.length == 0, selection.length == 0,
-       selection != tracked.range,
-       let relocated = TrackedTextRevision(value: current, range: selection) {
-      // Before our first write, an unchanged field with a collapsed caret is safe
-      // to insert into. Never replace a different selection or any manual edits.
-      tracked = relocated
-      revision = relocated
+    if !liveRevisionWritten,
+       let refreshed = tracked.startingAtCurrentCaret(value: current, selection: selection) {
+      // Some web fields finish updating their AX value after Fn-down. Since no
+      // text has been sent and both selections are empty, nothing is overwritten.
+      tracked = refreshed
+      revision = refreshed
       initialRange = CFRange(location: selection.location, length: 0)
-    } else if liveRevisionWritten {
-      guard tracked.acceptsSelection(selection, observed: observedLiveSelection)
-        || (cancelling && selection == tracked.range) else {
+    } else {
+      guard current.utf16.elementsEqual(tracked.expectedValue.utf16) else {
+        return blocked("target_value_changed")
+      }
+      if liveRevisionWritten {
+        guard tracked.acceptsSelection(selection, observed: observedLiveSelection)
+          || (cancelling && selection == tracked.range) else {
+          return blocked("selection_changed_\(selection.location)_\(selection.length)")
+        }
+      } else if selection != tracked.range {
         return blocked("selection_changed_\(selection.location)_\(selection.length)")
       }
-    } else if selection != tracked.range {
-      return blocked("selection_changed_\(selection.location)_\(selection.length)")
     }
     guard let mutation = tracked.mutation(currentValue: current, replacement: text) else {
       return blocked("target_value_changed")
@@ -358,7 +360,7 @@ enum VoiceDockInputEvent {
       liveRevisionStatus = "verified_unchanged"
       return .updated
     }
-    guard select(mutation.editRange, in: target) else {
+    guard selection == mutation.editRange || select(mutation.editRange, in: target) else {
       return liveRevisionConfirmed ? blocked("range_write_failed") : .unsupported
     }
     // AX selection is asynchronous in web editors. Never type until it is read

@@ -55,6 +55,12 @@ struct TrackedTextRevision {
     expectedValue = value
     self.range = range
   }
+  /// Before any dictation has been written, accept an editor's asynchronous
+  /// value refresh only at a collapsed caret. This inserts without overwriting.
+  func startingAtCurrentCaret(value: String, selection: NSRange) -> Self? {
+    guard range.length == 0, selection.length == 0 else { return nil }
+    return Self(value: value, range: selection)
+  }
   func mutation(currentValue: String, replacement: String) -> Mutation? {
     guard currentValue.utf16.elementsEqual(expectedValue.utf16),
       let swiftRange = Range(range, in: currentValue)
@@ -114,4 +120,31 @@ enum TextWriteConfirmation {
     if after.utf16.elementsEqual(before.utf16) { return .unchanged }
     return .diverged
   }
+}
+
+/// While an editor applies one write, keep only the newest complete hypothesis.
+/// Receiving ASR must never queue obsolete revisions behind a slow editor.
+@MainActor final class LatestDictationWriter {
+  struct Update {
+    let text: String
+    let stableScalars: Int
+  }
+  private var pending: Update?
+  private var task: Task<Void, Never>?
+  private let apply: @MainActor (Update) async -> Void
+  init(apply: @escaping @MainActor (Update) async -> Void) { self.apply = apply }
+  func submit(text: String, stableScalars: Int) {
+    pending = Update(text: text, stableScalars: stableScalars)
+    guard task == nil else { return }
+    task = Task { [weak self] in
+      guard let self else { return }
+      while !Task.isCancelled, let next = self.pending {
+        self.pending = nil
+        await self.apply(next)
+      }
+      self.task = nil
+    }
+  }
+  func flush() async { while let task { await task.value } }
+  func cancel() { pending = nil; task?.cancel() }
 }

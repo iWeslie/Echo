@@ -158,14 +158,9 @@ import SwiftUI
       await refresh()
       hotkey.start()
       prepareMicrophone()
-      if let model = (engine.health?.models ?? []).first(where: {
-        $0.id == "asr-standard" && $0.state == "installed"
-      })
-        ?? (engine.health?.models ?? []).first(where: {
-          $0.id == "asr-light" && $0.state == "installed"
-        })
-      {
-        Task { await runModel(model, action: "load") }
+      Task { [weak self] in
+        // Only cached local models; warmup neither records nor downloads.
+        _ = try? await self?.engine.raw("/v1/asr/prepare", body: [:])
       }
     } catch { self.error = error.localizedDescription }
   }
@@ -284,6 +279,16 @@ import SwiftUI
       }
       Task { [weak self] in
         guard let self else { return }
+        let liveWriter = LatestDictationWriter { [weak self] update in
+          guard let self, self.dictationGeneration == generation else { return }
+          await self.applyDictationPartial(update.text, stableScalars: update.stableScalars,
+            insert: insert, generation: generation)
+        }
+        defer {
+          liveWriter.cancel()
+          ws.cancel(with: .normalClosure, reason: nil)
+          if asrSocket === ws { asrSocket = nil }
+        }
         do {
           while true {
             let message = try await ws.receive()
@@ -302,35 +307,12 @@ import SwiftUI
                 self.hypothesis = DictationHypothesis(
                   text: hypothesis, stableScalars: event["stable_len"] as? Int ?? 0)
                 hud.state.hypothesis = self.hypothesis
-                var liveHandled = false
-                if insert && dictationMode == "stream" {
-                  let result = await insertion.reviseLive(hypothesis)
-                  guard dictationGeneration == generation else {
-                    ws.cancel(with: .normalClosure, reason: nil)
-                    return
-                  }
-                  switch result {
-                  case .updated: liveHandled = true
-                  case .blocked: liveHandled = true
-                  case .unsupported: break
-                  }
-                }
-                if insert && dictationMode != "final" && !liveHandled {
-                  var length = event["stable_len"] as? Int ?? 0
-                  if dictationMode == "sentence" {
-                    let prefix = Array(hypothesis.unicodeScalars.prefix(length))
-                    length =
-                      prefix.lastIndex(where: { "。！？；.!?;\n".unicodeScalars.contains($0) }).map {
-                        $0 + 1
-                      } ?? 0
-                  }
-                  let delta = stable.append(hypothesis, stableLength: length)
-                  if let message = insertion.insert(delta) { hud.state.text = message }
-                }
-                dictationDiagnostics.partial(characters: hypothesis.count,
-                  insertion: liveHandled ? insertion.liveRevisionStatus : insertion.usedFallback ? "copied" : "fallback_write_sent")
+                dictationDiagnostics.receivedPartial(characters: hypothesis.count)
+                liveWriter.submit(text: hypothesis, stableScalars: event["stable_len"] as? Int ?? 0)
               }
               if kind == "final", let final = event["text"] as? String {
+                await liveWriter.flush()
+                guard dictationGeneration == generation else { return }
                 transcript = final
                 hypothesis = DictationHypothesis(
                   text: final, stableScalars: final.unicodeScalars.count)
@@ -397,6 +379,30 @@ import SwiftUI
       self.error = error.localizedDescription
       dictationDiagnostics.note("capture_or_connection_error")
     }
+  }
+  private func applyDictationPartial(_ text: String, stableScalars: Int, insert: Bool, generation: UUID) async {
+    let began = ProcessInfo.processInfo.systemUptime
+    var liveHandled = false
+    if insert && dictationMode == "stream" {
+      let result = await insertion.reviseLive(text)
+      guard dictationGeneration == generation else { return }
+      switch result {
+      case .updated, .blocked: liveHandled = true
+      case .unsupported: break
+      }
+    }
+    if insert && dictationMode != "final" && !liveHandled {
+      var length = stableScalars
+      if dictationMode == "sentence" {
+        let prefix = Array(text.unicodeScalars.prefix(length))
+        length = prefix.lastIndex(where: { "。！？；.!?;\n".unicodeScalars.contains($0) }).map { $0 + 1 } ?? 0
+      }
+      let delta = stable.append(text, stableLength: length)
+      if let message = insertion.insert(delta) { hud.state.text = message }
+    }
+    dictationDiagnostics.partial(characters: text.count,
+      insertion: liveHandled ? insertion.liveRevisionStatus : insertion.usedFallback ? "copied" : "fallback_write_sent",
+      writeDurationMS: (ProcessInfo.processInfo.systemUptime - began) * 1000)
   }
   func endDictation() {
     hud.hide()

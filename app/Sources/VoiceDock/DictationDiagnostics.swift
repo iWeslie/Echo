@@ -7,9 +7,11 @@ import Foundation
   private var peak = 0.0
   private var started = 0.0
   private var finishing: Double?
+  private var lastPartial: Double?
   func begin(focus: String) {
     started = ProcessInfo.processInfo.systemUptime
     finishing = nil
+    lastPartial = nil
     frames = 0
     peak = 0
     state = ["started_at": ISO8601DateFormatter().string(from: Date()),
@@ -20,10 +22,19 @@ import Foundation
     frames += 1
     peak = max(peak, level)
   }
-  func partial(characters: Int, insertion: String) {
+  func receivedPartial(characters: Int) {
+    let now = ProcessInfo.processInfo.systemUptime
+    state["received_partials"] = (state["received_partials"] as? Int ?? 0) + 1
     if characters > 0 && state["first_partial_ms"] == nil {
-      state["first_partial_ms"] = (ProcessInfo.processInfo.systemUptime - started) * 1000
+      state["first_partial_ms"] = (now - started) * 1000
     }
+    if let lastPartial {
+      state["max_partial_gap_ms"] = max(state["max_partial_gap_ms"] as? Double ?? 0, (now - lastPartial) * 1000)
+    }
+    lastPartial = now
+  }
+  func partial(characters: Int, insertion: String, writeDurationMS: Double) {
+    state["max_write_ms"] = max(state["max_write_ms"] as? Double ?? 0, writeDurationMS)
     if characters > 0 && ["keyboard_revision_verified", "ax_write_verified"].contains(insertion)
       && state["first_verified_write_ms"] == nil {
       state["first_verified_write_ms"] = (ProcessInfo.processInfo.systemUptime - started) * 1000

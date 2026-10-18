@@ -292,3 +292,18 @@ def test_migration_rejects_voice_or_running_jobs_and_invalid_destination():
     try: assert client.post('/v1/projects/location',json=dict(path='/tmp/unused')).status_code==409
     finally: INTERACTIVE.clear()
     assert client.post('/v1/projects/location',json={}).status_code==400
+
+
+def test_asr_prepare_warms_without_capturing_and_respects_active_speech(monkeypatch):
+    from voicedock import asr
+    from voicedock.models import INTERACTIVE
+    calls = []
+    monkeypatch.setattr(asr, 'prepare', lambda: calls.append(True) or {'prepared': True})
+    assert client.post('/v1/asr/prepare').json()['prepared']
+    assert not INTERACTIVE.is_set()
+    INTERACTIVE.set()
+    try:
+        assert client.post('/v1/asr/prepare').json()['reason'] == 'interactive_session_active'
+        assert calls == [True]
+    finally:
+        INTERACTIVE.clear()
