@@ -177,6 +177,8 @@ def test_later_phrase_corrects_earlier_segment_without_blocking_live_asr(monkeyp
     monkeypatch.setattr(context_correction,'cached_model_available',lambda:True)
     async def propose(*args,**kwargs):
         return json.dumps({'edits':[{'before':'classfication','after':'classification'}]})
+    async def prepared(): return True
+    monkeypatch.setattr(context_correction.worker,'prepare',prepared)
     monkeypatch.setattr(context_correction.worker,'request',propose)
     class ContextEvents(Events):
         def __init__(self):super().__init__();self.corrected=asyncio.Event()

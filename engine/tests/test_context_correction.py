@@ -135,3 +135,66 @@ def test_changing_selected_local_model_replaces_the_old_worker(monkeypatch):
         assert await worker.prepare()
         assert calls==['close','start'] and worker.model_id==c.models.active_llm
     asyncio.run(run())
+
+
+def test_parallel_warmup_does_not_delay_raw_text_or_wait_on_release(monkeypatch):
+    monkeypatch.setattr(c,'cached_model_available',lambda:True)
+    async def run():
+        started=asyncio.Event()
+        async def prepare():
+            started.set();await asyncio.Event().wait()
+        monkeypatch.setattr(c.worker,'prepare',prepare)
+        events=Events();corrector=c.ContextCorrector(events,threading.Event())
+        await asyncio.wait_for(corrector.begin(),.1);await started.wait()
+        await asyncio.wait_for(corrector.update('正在开始说话，当前的语音识别必须照常出字。',16000),.1)
+        assert events.items[-1][1]['text']==corrector.raw
+        assert corrector.warm_started and not corrector.warm_ready
+        await asyncio.wait_for(corrector.stop(),.1)
+        assert corrector.warm_task.done()
+    asyncio.run(run())
+
+
+def test_same_length_replaced_hypothesis_can_trigger_another_review(monkeypatch):
+    monkeypatch.setattr(c,'cached_model_available',lambda:True)
+    async def run():
+        calls=[]
+        async def request(text):calls.append(text);return '{"edits":[]}'
+        monkeypatch.setattr(c.worker,'request',request)
+        events=Events();corrector=c.ContextCorrector(events,threading.Event())
+        first='今天讨论 classfication 的词汇，后面有更多内容来判断这个词的拼写。'
+        await corrector.update(first,64000);await corrector.task
+        revised=first.replace('今天','昨天')
+        assert len(revised)==len(first)
+        await corrector.update(revised,128000);await corrector.task
+        await corrector.update(revised,192000)
+        assert calls==[first,revised]
+        assert corrector.metrics()['deferred_unchanged']==1
+        await corrector.stop()
+    asyncio.run(run())
+
+
+def test_adjacent_english_spelling_swap_is_one_edit_without_widening_chinese_matching():
+    assert c.distance('swfitui','swiftui')==2
+    assert c.distance('swfitui','swiftui',allow_transposition=True)==1
+    assert c.valid_spelling_edit('SwfitUI','SwiftUI')
+    assert not c.valid_spelling_edit('classification','translation')
+
+
+@pytest.mark.parametrize('text',[
+    '代码中的变量名就是 classfication，这是已有字段的原始拼写，不能把这个字段改名。',
+    'Keep the original field classfication exactly as it is. This is a literal identifier in existing data.',
+    '这里引用 `classfication` 这个字段，后面继续说明这个词在文档中的原始含义。',
+])
+def test_literal_identifiers_are_preserved_even_when_the_model_proposes_a_fix(text):
+    assert not c.parse_patches(text,response('classfication','classification'))
+
+
+def test_prewarming_refreshes_idle_time_so_maintenance_does_not_close_a_newly_warmed_worker(monkeypatch):
+    from voicedock import context_worker_client as client
+    async def run():
+        worker=client.CorrectionWorker();worker.ready=True;worker.process=type('P',(),{'returncode':None})();worker.model_id=c.models.active_llm
+        worker.last_request=1
+        monkeypatch.setattr(client.time,'monotonic',lambda:1000)
+        assert await worker.prepare()
+        assert worker.last_request==1000
+    asyncio.run(run())

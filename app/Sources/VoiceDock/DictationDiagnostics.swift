@@ -50,7 +50,9 @@ import Foundation
   }
   func contextReview(_ summary: [String: Any]?) {
     guard let summary else { return }
-    for key in ["available", "attempts", "accepted", "failures"] {
+    for key in ["available", "attempts", "accepted", "failures", "warm_started", "warm_ready",
+                "cancelled_at_release", "deferred_busy", "deferred_short", "deferred_unchanged",
+                "deferred_growth", "deferred_audio"] {
       if let value = summary[key] as? NSNumber { state["context_review_" + key] = value }
     }
   }

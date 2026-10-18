@@ -24,6 +24,7 @@ class CorrectionWorker:
     async def prepare(self):
         if not self.enabled or time.monotonic() < self.cooldown_until:
             return False
+        self.last_request = time.monotonic()
         if self.process and self.model_id != models.active_llm:
             await self.close()
         if self.ready and self.process and self.process.returncode is None:

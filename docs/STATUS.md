@@ -50,3 +50,15 @@ byte-level BPE 的单个 token 可能只是一部分汉字字节，不能一概�
 证据：outputs/bilingual-engine-tests.log、bilingual-native-tests.log、qa/bilingual-model-probe.json、qa/bilingual-mixed-benchmark.json。Mac 仍锁屏，已构建的旧安装版无法通过界面退出/重启；修复版将完成签名打包，最终安装和真实 Fn 验收等待解锁。不会把源码通过当作 /Applications 运行版已经更新。
 
 中英限定交付进度：f9b01f3 已完成 Release 签名打包，应用内置 Runtime 也实际加载本地 ASR 并完成纯英文识别与外语文字检查（含模型加载约 3.79 秒）；不是仅开发虚拟环境通过。对应 DMG 已重建并通过镜像校验。此时 /Applications/VoiceDock.app 仍是 71502fb，因锁屏无法完成正常退出和重新启动，未替换运行中的安装版。源代码与安装包就绪，安装和实体 Fn/新语言行验收仍等待解锁；旧数据与权限未改动。证据 outputs/qa/bilingual-embedded-runtime.json 和 bilingual-delivery-verification.json。
+
+## 上下文纠错优化复查（2026-10-19）
+
+需要区分版本：/Applications 的 71502fb 已含上下文校对层；未安装的是 f9b01f3 的中英限制修复。不能把用户“后文不纠正”简单归因于完全没有安装校对代码。现存本机 dictation-status 仍是更新前 21:45 的会话，不含新校对统计，因此不能用它断言用户最新反馈具体卡在模型还是上屏。
+
+固定合成转写的真实本地 LLM 审核（tools/context_audit.py）：10 个预置错词、8 个无需改动或需原样保留的案例。原提示词与加示例的候选提示词都只修对 5/10，且各误改 1/8 个保留案例，故未采用候选提示词。发现 SwfitUI→SwiftUI 已被模型正确提出，却被普通编辑距离把相邻交换算两次而拒绝；英文拼写校验现接受相邻字母交换，中文音近阈值不变。明确要求保留的代码字段名及反引号代码增加保护。将同一批原模型建议重放到新校验后为 6/10、误改 0/8；这不是重新生成的模型结果，更不是本人录音准确率。余音/概律/声文/期全等四个中文样例仍未被模型提出纠正，继续开放。
+
+触发方面：听写开始即在独立进程并行预热校对器，音频和识别不等待它；等长/变短但内容被 ASR 重写的假设可以重新复核，不再只看字数增长；相同内容不重复请求。预热刷新空闲时间，避免维护任务立即释放刚加载的模型。增加仅数字/布尔的预热、延后原因及松手取消统计，供真实 Fn 复测辨别触发、提议和上屏问题，不存听写正文。
+
+真实本地模型 + 定时合成文字流对比：不提前预热时复核超时，9 秒内未回改；提前预热后在开始后 5.313 秒、补充语境后约 1.313 秒修正 VoiceDog→VoiceDock，后续尾句保留，stop 本身等待约 0.04ms。该试验不是麦克风或 ASR 时延测量。另以 14.60 秒合成音频实时回放、校对器从冷启动：首字 443ms、最长更新间隔 1154ms、停止到 final 182ms，无翻译或额外改动；关闭校对对照为 437/1002/60ms。本轮 344 项引擎回归、49 项原生回归通过，跳过实际播放测试。
+
+证据：outputs/qa/context-optimization-audit.json、context-optimization-validation-replay.json、context-cold-review.json、context-optimized-cold-stream.json，以及 context-optimization-*-tests.log。模型权重没有微调。仍需优化中文近音纠正命中、收尾时未完成的校对及本人快语速/术语语料准确率；完整外部下划线合成态与广泛跨应用验收保持开放。用户已回复解锁，将继续安装最新包并复测设置、实际 Fn 与光标回写。

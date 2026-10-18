@@ -184,6 +184,8 @@ async def session(ws, events, start, config):
     language_guard = SnapshotGuard()
     from .context_correction import ContextCorrector
     corrector = ContextCorrector(events, cancelled) if contextual else None
+    if corrector:
+        await corrector.begin()
 
     async def publish(text, stable_len, review=False):
         text = language_guard.accept(text)
@@ -291,8 +293,7 @@ async def session(ws, events, start, config):
                           latency_ms=dict(tail=tail_ms, second_pass=second_pass_ms),
                           language_policy=dict(allowed=["zh","en"],rejected_updates=language_guard.rejected+sum(m.get("language_rejected_updates",0) for m in metrics)),
                           context_corrections=corrector.accepted if corrector else 0,
-                          context_review=dict(available=corrector.available,attempts=corrector.attempts,
-                                              accepted=corrector.accepted,failures=corrector.failures) if corrector else None)
+                          context_review=corrector.metrics() if corrector else None)
         if config["history_enabled"] and committed:
             with store.connect() as db:
                 db.execute("INSERT INTO history(id,text,app,created_at,latency,raw_text) VALUES(?,?,?,?,?,?)", (

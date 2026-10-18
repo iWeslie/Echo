@@ -76,12 +76,16 @@ def phonetic(text):
     return ''.join(x for x in text if x.isascii() and x.isalpha())
 
 
-def distance(a, b):
+def distance(a, b, allow_transposition=False):
     row = list(range(len(b) + 1))
+    previous_row = None
     for i, x in enumerate(a, 1):
         next_row = [i]
         for j, y in enumerate(b, 1):
             next_row.append(min(next_row[-1] + 1, row[j] + 1, row[j-1] + (x != y)))
+            if allow_transposition and previous_row is not None and j > 1 and x == b[j-2] and a[i-2] == y:
+                next_row[j] = min(next_row[j], previous_row[j-2] + 1)
+        previous_row = row
         row = next_row
     return row[-1]
 
@@ -110,7 +114,22 @@ def valid_spelling_edit(before, after):
     a, b = phonetic(before), phonetic(after)
     if not a or not b or min(len(a),len(b)) < max(len(a),len(b)) * .65:
         return False
-    return distance(a,b) <= max(1, int(max(len(a),len(b)) * (.15 if has_cjk(before) else .25)))
+    return distance(a,b,allow_transposition=not has_cjk(before)) <= max(1, int(max(len(a),len(b)) * (.15 if has_cjk(before) else .25)))
+
+
+def protected_literal(text, at, size):
+    # Explicitly preserved code identifiers are data, even when they look like
+    # misspellings. Never turn a working field name into an English dictionary word.
+    left = text[max(0,at-48):at]
+    nearby = left + text[at:at+size+80]
+    code = re.search(r'变量名|字段|参数名|函数名|方法名|类名|文件名|标识符|\b(?:variable|identifier|field|filename|function|parameter)\b',left,re.I)
+    keep = re.search(r'原样|原始|保留|不能.{0,18}改|不要.{0,18}改|\b(?:literal|exact|original|keep|do not|don[’\']t)\b',nearby,re.I)
+    if code and keep:
+        return True
+    for match in re.finditer(r'`[^`]*`',text):
+        if match.start() < at and at+size < match.end():
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -148,6 +167,8 @@ def parse_patches(snapshot, response):
             if not valid_spelling_edit(before,after) or snapshot.count(before) != 1:
                 continue
             at = snapshot.index(before)
+            if protected_literal(snapshot,at,len(before)):
+                continue
             if at + len(before) > len(snapshot) - 8:
                 continue  # The newest words still belong to the acoustic decoder.
             patches.append(Patch(before,after,snapshot[max(0,at-12):at],snapshot[at+len(before):at+len(before)+12]))
@@ -195,12 +216,40 @@ class ContextCorrector:
         self.attempts = 0
         self.failures = 0
         self.last_requested_size = 0
+        self.last_requested_text = ''
         self.last_requested_sample = 0
         self.task = None
+        self.warm_task = None
+        self.warm_started = False
+        self.warm_ready = False
+        self.cancelled_at_release = 0
+        self.deferred = {}
         self.stopped = False
         self.cancelled = threading.Event()
         self.publish_lock = asyncio.Lock()
         self.available = cached_model_available()
+
+    async def begin(self):
+        # Overlap cold model loading with the first audio, rather than starting
+        # it only when the first review becomes eligible several seconds later.
+        if self.available and self.warm_task is None and not self.stopped:
+            self.warm_started = True
+            self.warm_task = asyncio.create_task(self.warm())
+
+    async def warm(self):
+        try:
+            self.warm_ready = bool(await worker.prepare())
+        except (Exception, asyncio.CancelledError):
+            pass
+
+    def defer(self, reason):
+        self.deferred[reason] = self.deferred.get(reason, 0) + 1
+
+    def metrics(self):
+        return dict(available=self.available, attempts=self.attempts, accepted=self.accepted,
+                    failures=self.failures, cancelled_at_release=self.cancelled_at_release,
+                    warm_started=self.warm_started, warm_ready=self.warm_ready,
+                    **{'deferred_'+k:v for k,v in self.deferred.items()})
 
     def apply(self, text):
         edits = []
@@ -228,12 +277,20 @@ class ContextCorrector:
     async def update(self, text, samples, force=False):
         self.raw = text
         await self.publish()
-        if self.stopped or not self.available or (self.task and not self.task.done()):
+        if self.stopped or not self.available:
             return
-        if len(text) < 24 or len(text)-self.last_requested_size < (8 if force else 20):
-            return
+        if self.task and not self.task.done():
+            self.defer('busy'); return
+        if len(text) < 24:
+            self.defer('short'); return
+        if text == self.last_requested_text:
+            self.defer('unchanged'); return
+        replaced_context = bool(self.last_requested_text) and not text.startswith(self.last_requested_text)
+        if len(text)-self.last_requested_size < (8 if force else 20) and not replaced_context:
+            self.defer('growth'); return
         if samples-self.last_requested_sample < (32000 if force else 64000):
-            return
+            self.defer('audio'); return
+        self.last_requested_text = text
         self.last_requested_size, self.last_requested_sample = len(text), samples
         snapshot = text
         self.task = asyncio.create_task(self.review(snapshot))
@@ -263,5 +320,9 @@ class ContextCorrector:
         self.stopped = True
         self.cancelled.set()
         if self.task and not self.task.done():
+            self.cancelled_at_release += 1
             self.task.cancel()
             await asyncio.gather(self.task,return_exceptions=True)
+        if self.warm_task and not self.warm_task.done():
+            self.warm_task.cancel()
+            await asyncio.gather(self.warm_task,return_exceptions=True)
