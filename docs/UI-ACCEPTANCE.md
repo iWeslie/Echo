@@ -51,7 +51,7 @@
 
 最小工作室窗口已通过系统 Window → Move & Resize → Left / Top Left 实测（约 980×640 内容区），时间线、审听和滚动检查器可用；其他页面最小尺寸组合仍待补查。减少动态效果与高对比度组合、三小时原生连续 60fps、实体机器人、另一台 Mac、本人 30 条语音及真实 50 正/50 负标签仍未全部验证。完整语音到实际出声 1.8 秒和 RTF 0.5 目标不得因界面测试通过而视为达标。
 
-最终安装路径、签名、图标、数据复制 hash 和独立运行检查见 outputs/app-install-verification.json、data-install-verification.json、relocation-verification.json 与 delivery-verification.json。三项系统权限由用户确认，助手只负责打开对应入口。
+最终安装路径、签名、图标、数据复制 hash 和独立运行检查见 outputs/app-install-verification.json、data-install-verification.json、relocation-verification.json 与 delivery-verification.json。三项系统权限按用户明确授权通过正常系统入口配置；密码与 Touch ID 仍由用户处理。
 
 最终安装版追加读回：数据目录为 ~/Library/Application Support/VoiceDock；11 个模型、2 个音色和既有历史均可见。浅色设置、看板和迁移后的 64 秒时间线已截图核对，恢复跟随系统。最终安装版麦克风已授权且真实五秒采集通过。另两项发现系统授权记录与安装版签名失配，已仅重置 VoiceDock 的 Accessibility 与 ListenEvent 旧记录；用户亲自重新添加后，安装版已读回输入监控及辅助功能均已授权。启动后 codesign --verify --deep --strict 仍通过，内置 Runtime 没有应用数据库。
 
@@ -69,3 +69,7 @@
 - 缩小至约 980×640 内容区后切页曾实际触发 AppKit 约束循环崩溃（2026-10-18 19:39）。听写历史改成稳定的列表/正文布局，窄窗口自动收起主导航；展开导航和打开检查器时互相腾出空间，使用系统原生侧栏。独立 QA 下六个主页面已复查；最终完整构建的试听和工作室已实际验证展开导航→检查器收起、打开检查器→导航收起，时间线和检查器完整显示。
 
 `outputs/native-live-dictation-tests.log`：14 项原生回归通过、无跳过，含四项实时假设/修正安全测试及六次真实 SDK 播放回调。最初的 emoji 范围测试确实失败，补上字符边界限制后全套重跑通过。新安装版的真实 Fn、跨应用修正和麦克风回声测试仍须读回，未提前判定通过。
+
+## 固定证书安装版授权复核
+
+2026-10-18：系统开关开启但实际授权失败的原因已由 tccd 只读日志确认：旧记录绑定旧 ad-hoc CDHash，与当前固定本机证书身份不匹配。用户明确允许仅清除 VoiceDock 的 ListenEvent 和 Accessibility 两条旧授权后，使用系统入口重新添加 /Applications/VoiceDock.app，按系统提示 Quit & Reopen。安装版原生设置已实际读回：麦克风、输入监控、辅助功能均已授权，全局热键“监听已启动”。麦克风旧记录、其他应用和录音数据未改动。权限通过不代表真实物理 Fn、跨应用写入和实时修正已经验收通过。

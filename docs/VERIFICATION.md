@@ -7,7 +7,7 @@
 | Python 回归 | `outputs/python-tests-local.log`：285 项通过。包含迁移/WAL/取消、标定、下载续传与 hash、鉴权、协议、218 条共享分句用例、Unicode 稳定前缀、超时切句与取消、真实 Opus 编解码、SDK 完成竞态、字幕、采样裁剪质量、缓存清理与后台进程暂停。模型替身仅用于协议与边界测试。 |
 | 新增 Swift 回归 | `outputs/native-ui-rerun-tests.log`：10 项通过，无跳过；包含原生 UndoManager、GET 设置、实时音频转换、导出覆盖及真实 SDK 音频集成。 |
 | Swift 播放回归 | `outputs/native-tests-final.log`：5 项 XCTest 通过；4 项文本/Unicode/超时测试，1 项真实 SDK→原生音频播放集成测试。最后一轮约 51 秒。 |
-| 真实 Mac 播放 | `outputs/qa/native-robot-playback.json`：PCM 和 Opus 各执行 say、文字对话、按 20ms 节奏传入系统测试录音的语音对话，共 6 次原生播放开始/结束回调；远端收到完成事件时已实际播完。最新两次完整录音→实际出声为约 2.578 与 2.602 秒，未达到 1.8 秒目标。最新文字输入的预热约 1.770 秒不计作完整语音性能。 |
+| 真实 Mac 播放 | `outputs/qa/native-robot-playback.json`：PCM 和 Opus 各执行 say、文字对话、按 20ms 节奏传入系统测试录音的语音对话，共 6 次原生播放开始/结束回调；远端收到完成事件时已实际播完。最新两次完整录音→实际出声为约 3.238 与 3.406 秒，未达到 1.8 秒目标。最新文字输入的预热约 1.511 秒不计作完整语音性能。 |
 | 独立机器人服务 | `outputs/qa/robot-acceptance.json`：独立 loopback 管理/机器人端口、独立鉴权，真实 PCM/Opus say/listen/converse，socket 审计未见外网连接。SDK 返回可播放 PCM；实体设备仍未验收。 |
 | 工作室十阶段 | `outputs/qa/studio-separation-acceptance.log/json`：64 秒系统测试录音，真实两个人声分离分块、上下文重叠和交叉淡化，拼接后的母版/人声/伴奏时长一致；VAD、ASR、词级对齐、CAM++、响度、削波、重叠与伴奏能量比均实际计算。不能替代多人影视素材验收。 |
 | 字幕与恢复 | `outputs/qa/studio-resume-subtitles.log`：真实 MKV 文字字幕抽取、故意不一致的字幕被标出；第一段对齐完成后暂停，继续时复用该段而仅计算其余两段。 |
@@ -44,3 +44,5 @@
 实时听写追加回归：`outputs/native-live-dictation-tests.log` 14 项全部通过、无跳过，含原生实际播放与新增 UTF-16/emoji/人工修改保护。全局热键按用户实测仍保持未通过，正在统一运行版本并复测。详见 UI-ACCEPTANCE.md 追加记录。
 
 固定本机签名：`outputs/qa/local-signing-verification.json` 使用隔离的本机签名钥匙串，在两个内容不同的真实 App 构建上验证 CDHash 不同、证书绑定的 designated requirement 相同。没有修改系统信任设置。私钥与密码只在被 Git 排除的本机 `.signing/` 目录中，不进入 App/DMG/源码归档；这仍不是 Developer ID 或 Apple 公证。后续本机打包复用这一身份。
+
+最后一次完整原生回归共 14 项通过，六次真实播放回调齐全；同轮完整录音到实际出声为 3.238 与 3.406 秒（不是此前较快轮次），仍不满足 1.8 秒。固定证书安装版重授权后的原生权限与监听状态已读回通过，物理 Fn 和跨应用输入待实测。
