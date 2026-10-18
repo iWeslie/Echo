@@ -178,6 +178,31 @@ def test_refinement_time_budget_preserves_the_complete_paragraph(monkeypatch):
     asyncio.run(run())
 
 
+def test_explicit_complete_review_preserves_the_original_unlimited_second_pass(monkeypatch):
+    install_fakes(monkeypatch)
+    deadlines=[]
+    def complete(audio, context, deadline, cancelled):
+        deadlines.append(deadline)
+        return '完整复核。'
+    monkeypatch.setattr(asr.models,'transcribe',complete)
+    async def run():
+        ws,events=Socket(),Events()
+        await utterance(ws);await utterance(ws)
+        await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws,events,{'two_pass':True,'bounded_refinement':False},{'history_enabled':False})
+        final=next(v for k,v in events.items if k=='final')
+        assert final['text']=='完整复核。完整复核。'
+        assert deadlines==[None,None] and not final['refinement_budget_exhausted']
+    asyncio.run(run())
+
+
+def test_invalid_refinement_option_is_rejected_before_receiving_audio():
+    async def run():
+        with pytest.raises(ValueError, match='bounded_refinement'):
+            await asr.session(Socket(),Events(),{'bounded_refinement':'false'},{'history_enabled':False})
+    asyncio.run(run())
+
+
 def test_invalid_context_does_not_leave_a_websocket_receiver_waiting(monkeypatch):
     install_fakes(monkeypatch)
     async def run():

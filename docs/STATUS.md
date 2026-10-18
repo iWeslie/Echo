@@ -83,4 +83,7 @@ byte-level BPE 的单个 token 可能只是一部分汉字字节，不能一概�
 
 实际缓存模型按真实速度回放：静音、弱噪声、3 次短句、保持音高的 1.35 倍速、取消/下一段、中英混说均完成。短句首 partial 约 450ms、第二遍开启时收尾约 1.2s；混说首 partial 451ms、95% 实时更新间隔 983ms、收尾 2.45s，全部示例名称与中文均保留。70.47 秒、14 次参考句开启上下文和第二遍识别时，旧收尾 11.50s；新预算在 Metal 拥有线程的 token 步之间检查并安全结束可选复核，收尾 3.16s、首 partial 457ms、95% 实时更新间隔 1189ms、14 次 VoiceDock 全部保留。预算只约束第二遍，保留完整实时结果；长段标点仍可能有差异，不把名称计数当全句准确率。设置说明“收尾复核最多约 3 秒；超时保留完整实时结果”。后台校对与原快路径不增加声学重跑。
 
-仍存在约 3.95s 最坏实时更新间隔，需继续优化滚动窗口；不是全部卡顿已解决。系统曾出现内存压力提示；路由回归确认 ASR/VAD 保留，背景校对暂停释放；不以该测试替代完整系统压力恢复验收。此轮引擎 352 项通过；原生最终回归与签名安装正在继续核对。证据 outputs/asr-audit-reproduced.log、asr-audit-engine-tests.log、qa/asr-audit-user-before-fixes.json、asr-audit-performance-before-budget.json、asr-audit-performance-after-budget.json，性能样本均为合成录音回放，非本人准确率或真实 Fn 光标延迟。
+仍存在约 3.95s 最坏实时更新间隔，需继续优化滚动窗口；不是全部卡顿已解决。系统曾出现内存压力提示；路由回归确认 ASR/VAD 保留，背景校对暂停释放；不以该测试替代完整系统压力恢复验收。此轮引擎 354 项通过；原生最终回归与签名安装正在继续核对。证据 outputs/asr-audit-reproduced.log、asr-audit-engine-tests.log、qa/asr-audit-user-before-fixes.json、asr-audit-performance-before-budget.json、asr-audit-performance-after-budget.json，性能样本均为合成录音回放，非本人准确率或真实 Fn 光标延迟。
+
+
+收尾策略明确保留两种选择：默认“快速完成”约 3 秒预算，超时采用完整实时文本；“完整复核”不设上述时限，沿用全部音频的第二遍识别。固定长英文样本共 182 词，完整复核 WER=0，限时回退的实时结果有 2 个词级编辑错误（约 1.10%，workstation 被标点拆开），因此不能宣称加速没有精度代价；14 次专名保留也不代表全句无错。仅是该合成固定样本对比，不代表本人错误率。连接/采集启动失败也会关闭旧音频流及 socket，避免留下后台等待。

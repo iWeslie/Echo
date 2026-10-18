@@ -138,6 +138,8 @@ async def session(ws, events, start, config):
     context = start.get("context", {})
     if not isinstance(context, dict):
         raise ValueError("context 必须是对象")
+    if not isinstance(start.get('bounded_refinement', True), bool):
+        raise ValueError('bounded_refinement 必须是布尔值')
     if start.get("sample_rate", 16000) != 16000 or start.get("format", "pcm_s16le") != "pcm_s16le":
         raise ValueError("ASR 需要 16kHz 单声道 PCM16")
     inbox = asyncio.Queue(maxsize=64)
@@ -275,7 +277,7 @@ async def session(ws, events, start, config):
         if committed != last_text or refinement_chunks:
             await publish(committed, len(committed))
             last_text = committed
-        refinement_deadline = time.monotonic() + MAX_REFINEMENT_SECONDS
+        refinement_deadline = time.monotonic() + MAX_REFINEMENT_SECONDS if start.get('bounded_refinement',True) else None
         for index, offset in refinement_chunks:
             if cancelled.is_set():
                 return

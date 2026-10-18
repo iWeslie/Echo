@@ -99,6 +99,7 @@ import SwiftUI
   @AppStorage("hotwords") var hotwords = "Qwen, MLX, SwiftUI, VoiceDock"
   @AppStorage("readContext") var readContext = true
   @AppStorage("twoPass") var twoPass = true
+  @AppStorage("fullRefinement") var fullRefinement = false
   @AppStorage("contextCorrection") var contextCorrection = true
   @AppStorage("insertionMode") var insertionMode = "stream"
   @AppStorage("saveHistory") var saveHistory = true
@@ -350,6 +351,7 @@ import SwiftUI
         [
           "type": "start", "sample_rate": 16000, "format": "pcm_s16le", "language": "zh-en",
           "two_pass": twoPass, "auto_endpoint": forConversation || (!strictFn && hotkey.toggle),
+          "bounded_refinement": !fullRefinement,
           "contextual_revision": !forConversation && dictationMode == "stream" && contextCorrection,
           "context": [
             "hotwords": hotwords.components(separatedBy: ",").map {
@@ -467,6 +469,7 @@ import SwiftUI
           parkMicrophone()
           prepareMicrophone()
           audioContinuation?.finish()
+          audioSender?.cancel()
           finishDictationHUD(error.localizedDescription, error: true)
           self.error = error.localizedDescription
           dictationDiagnostics.note("recognition_error")
@@ -481,6 +484,10 @@ import SwiftUI
       dictationStarting = false
       recording = false
       parkMicrophone()
+      audioContinuation?.finish()
+      audioSender?.cancel()
+      asrSocket?.cancel(with: .goingAway, reason: nil)
+      asrSocket = nil
       prepareMicrophone()
       finishDictationHUD(error.localizedDescription, error: true)
       self.error = error.localizedDescription
