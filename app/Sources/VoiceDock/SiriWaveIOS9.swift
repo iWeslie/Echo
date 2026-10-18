@@ -78,10 +78,10 @@ final class SiriWaveIOS9Simulation: @unchecked Sendable {
 }
 
 enum DictationHUDMetrics {
-  static let width: CGFloat = 320
-  static let height: CGFloat = 112
-  static let waveWidth: CGFloat = 288
-  static let waveHeight: CGFloat = 96
+  static let width: CGFloat = 640
+  static let height: CGFloat = 168
+  static let waveWidth: CGFloat = 640
+  static let waveHeight: CGFloat = 168
 }
 
 /// A native behind-window material with feathered edges, rather than a glass box.

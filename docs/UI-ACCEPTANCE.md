@@ -155,3 +155,14 @@ outputs/editor-placeholder-tests.log：26 项相关原生测试通过，新增�
 长段节奏对比：同一 70.47 秒音频、标准模型、14 次参考短语，前 8 批保持 320ms，之后每 640ms 解码。处理时间 62.12 秒、RTF 0.882、103 次 partial、14 次参考名称均保留、1149 字符；30 秒窗口维持，缩成 12 秒的对比没有收益（97.53 秒，且当时与原生播放验收并行，不能视为严格独占性能比较）。采用解码节奏调整，不采用 12 秒窗口。音频半批仍保留到后续 feed 或 finish，不丢样本；每次自然端点重建的短句仍保持快速开头。
 
 本轮完整原生 43 项通过（outputs/strict-capture-native-full-tests.log），含真实本机播放；相关 34 项早期子集通过（outputs/strict-capture-tests.log）。完整引擎 293 项通过（outputs/strict-capture-engine-tests.log），新增长句不在旧 28 秒处重建、批次加速仍保留半包与新短句快速开头。真实输入框的无蓝色选区、收音前后边界及平顺度保持待验收；自动测试不替代物理 Fn 和本人说话。
+
+
+按真实语速回放 70.47 秒音频：首 partial 571ms，14 次参考名称全部保留、1149 字符、103 次更新，最后输入后约 830ms 给出 final。最长 partial 间隔仍有 3921ms，包含滚动窗口提交；不能宣称全部卡顿已消除。该测试关闭第二遍识别，未含真实麦克风启动与编辑器写入，报告 outputs/qa/long-rolling-asr-realtime.json。
+
+## 用户提供的 SiriGlass 替换
+
+用户要求直接使用 `/Users/iweslie/Documents/Claude/Siri9/files/SiriGlass.zip` 中已实现效果。原压缩包按字节复制到 vendor/SiriGlass/SiriGlass.zip（SHA-256 543f1819d644d99f1095f53fbf9d1502ebeb6044302339d8661402dfce5957e8），源码和构建元信息保存在 original/；没有执行压缩包内 build.sh 或预编译应用。生产接入位于 app/Sources/VoiceDock/SiriGlass/。
+
+沿用原 WaveModel、Metal shader、CAMetalDisplayLink、EDR 辉光与按波形包络变化的 variableBlur，画布和无框面板为原始 640×168pt。适配仅涉及 Swift 6 主线程隔离、系统版本保护，以及将 levelProvider 接至已有 Fn 收音 RMS，沿用 -55/-12 dBFS 映射。没有引入独立 AudioLevelMonitor，不新增空闲收音或授权。默认透明、无文本、无阴影、不抢焦点，Fn 松开隐藏逻辑不变。模糊保留原实现的私有 Core Animation 类，不可用时保留纯光效；macOS 14 使用旧波形兼容路径。
+
+接入后相关原生 34 项通过（outputs/siriglass-integration-tests.log），新增 2 项通过（outputs/siriglass-metal-tests.log）：实际设备创建 GPU render/compute pipelines；600 帧模型重生后的有限数值、子波边界与 CPU/MSL uniform 布局检查。完整引擎 293 项对应未再次更改的识别源码。效果检查窗口不收音；被完全遮挡时正式实现会暂停帧，截图夹具仅取消自身遮挡暂停以便核对像素，不改正式应用的遮挡节能路径。

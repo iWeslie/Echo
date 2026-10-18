@@ -1008,8 +1008,16 @@ struct HUDView: View {
   @ObservedObject var state: HUDState
   var body: some View {
     ZStack {
-      DictationBackdrop()
-      SiriWaveIOS9(level: state.rms, active: state.listening, failed: state.error)
+      if #available(macOS 15.0, *) {
+        MetalWaveView(levelProvider: {
+          guard state.listening else { return 0 }
+          let db = 20 * log10(max(Float(state.rms), 1e-7))
+          return min(max((db + 55) / 43, 0), 1)
+        })
+      } else {
+        DictationBackdrop()
+        SiriWaveIOS9(level: state.rms, active: state.listening, failed: state.error)
+      }
     }
       .frame(width: DictationHUDMetrics.width, height: DictationHUDMetrics.height)
       .accessibilityElement(children: .ignore)
@@ -1043,7 +1051,9 @@ struct HUDView: View {
       p.isOpaque = false
       p.hasShadow = false
       p.ignoresMouseEvents = true
-      p.contentView = NSHostingView(rootView: HUDView(state: state))
+      let host = NSHostingView(rootView: HUDView(state: state))
+      host.sizingOptions = []
+      p.contentView = host
       panel = p
     }
     if UserDefaults.standard.string(forKey: "hudPosition") == "caret", let anchor {
@@ -1055,7 +1065,7 @@ struct HUDView: View {
           y: min(max(anchor.minY - DictationHUDMetrics.height - 8, f.minY), f.maxY - DictationHUDMetrics.height)))
     } else if let screen = NSScreen.main {
       let f = screen.visibleFrame
-      panel?.setFrameOrigin(NSPoint(x: f.midX - DictationHUDMetrics.width / 2, y: f.minY + 28))
+      panel?.setFrameOrigin(NSPoint(x: f.midX - DictationHUDMetrics.width / 2, y: f.minY))
     }
     isPresented = true
     panel?.orderFrontRegardless()
