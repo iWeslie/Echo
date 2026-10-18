@@ -166,6 +166,16 @@ final class LiveDictationTests: XCTestCase {
     let strict = PendingDictationWrite(before: before, mutation: change, issuedAt: 0)
     guard case .diverged = strict.acknowledge("相同内容\n") else { return XCTFail("Reset is allowed only for the initial write") }
   }
+  func testSelectionFreeCorrectionWaitsForOwnTailDeletionThenConfirmsPaste() throws {
+    let before = try XCTUnwrap(TrackedTextRevision(value: "前文：VoiceDog；后文", range: NSRange(location: 3, length: 8)))
+    let change = try XCTUnwrap(before.mutation(currentValue: before.expectedValue, replacement: "VoiceDock"))
+    let pending = PendingDictationWrite(before: before, mutation: change, issuedAt: 0,
+      allowsIntermediateSuffixDeletion: true)
+    guard case .waiting = pending.acknowledge("前文：VoiceDo；后文") else { return XCTFail("Wait during own suffix deletion") }
+    guard case .applied(let final) = pending.acknowledge("前文：VoiceDock；后文") else { return XCTFail("Confirm completed local paste") }
+    XCTAssertEqual(final.range, NSRange(location: 3, length: 9))
+    guard case .diverged = pending.acknowledge("用户修改：VoiceDo；后文") else { return XCTFail("Foreign prefix edits are not intermediate input") }
+  }
   func testRevisionRejectsManualEditsAndInvalidUnicodeRange() throws {
     let revision = try XCTUnwrap(
       TrackedTextRevision(value: "保留原文", range: NSRange(location: 2, length: 0)))

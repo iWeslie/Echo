@@ -112,3 +112,49 @@ def test_prepare_never_downloads_missing_models(monkeypatch):
     monkeypatch.setattr(asr.models, 'catalog', lambda: [{'id': asr.models.active_asr, 'state': 'missing'}])
     monkeypatch.setattr(asr.models, 'load', lambda mid: pytest.fail('Missing weights must never be downloaded'))
     assert asr.prepare() == {'prepared': False, 'reason': 'model_not_installed'}
+
+
+def test_long_uninterrupted_speech_uses_internal_rolling_decoder(monkeypatch):
+    install_fakes(monkeypatch)
+    created = []
+    class CountedDecoder(Decoder):
+        def __init__(self, context): created.append(True)
+    monkeypatch.setattr(asr, 'Decoder', CountedDecoder)
+    async def run():
+        ws, events = Socket(), Events()
+        packet = (np.ones(16000) * 4000).astype('<i2').tobytes()
+        for _ in range(65): await ws.queue.put({'bytes': packet})
+        await ws.queue.put({'text': '{"type":"stop"}'})
+        await asyncio.wait_for(asr.session(ws, events, {'two_pass': False}, {'history_enabled': False}), 3)
+        assert len(created) == 1, 'Long speech must not restart ASR at the old 28 s boundaries'
+        final = next(v for k, v in events.items if k == 'final')
+        assert len(final['cache_metrics']) == 1
+    asyncio.run(run())
+
+
+def test_long_decode_pacing_preserves_partial_batches_and_fast_session_start(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    decoded = []
+    def initialize(**kwargs):
+        return SimpleNamespace(chunk_id=0, chunk_size_samples=5120,
+                               buffered=0, text='', stable_text='')
+    def feed(audio, state, model):
+        state.buffered += len(audio)
+        while state.buffered >= state.chunk_size_samples:
+            state.buffered -= state.chunk_size_samples
+            state.chunk_id += 1
+            decoded.append(state.chunk_size_samples)
+        return state
+    monkeypatch.setitem(sys.modules, 'mlx_qwen3_asr.streaming',
+                        SimpleNamespace(init_streaming=initialize, feed_audio=feed))
+    monkeypatch.setattr(asr.models, 'load', lambda mid: None)
+    monkeypatch.setitem(asr.models.paths, asr.models.active_asr, 'cached-test-model')
+    monkeypatch.setitem(asr.models.loaded, asr.models.active_asr, object())
+    decoder = asr.Decoder({})
+    for _ in range(13): decoder.feed(np.zeros(5120, dtype=np.float32))
+    assert decoded[:8] == [5120] * 8
+    assert decoded[8:] == [10240] * 2
+    assert sum(decoded) + decoder.state.buffered == 13 * 5120
+    assert decoder.state.buffered == 5120, 'Finalization must still receive the pending half-batch'
+    assert asr.Decoder({}).state.chunk_size_samples == 5120, 'New utterances retain fast first words'

@@ -59,7 +59,6 @@ struct SettingsView: View {
     .onChange(of: customKeyFlags) { _, _ in applyHotkey() }
     .onChange(of: store.saveHistory) { _, _ in saveHistorySettings() }
     .onChange(of: historyDays) { _, _ in saveHistorySettings() }
-    .onChange(of: store.prebuffer) { _, _ in store.prepareMicrophone() }
     .alert("清空听写历史？", isPresented: $clearHistory) {
       Button("取消", role: .cancel) {}
       Button("清空历史", role: .destructive) {
@@ -149,11 +148,16 @@ struct SettingsView: View {
         if shortcut == "custom" {
           LabeledContent("组合键") { ShortcutRecorder().frame(width: 200, height: 28) }
         }
-        Toggle("按一下开始，再按一下结束", isOn: $toggle)
-        LabeledContent("长按阈值") {
-          Slider(value: $hold, in: 100...600, step: 50).frame(width: 200).accessibilityLabel("长按阈值")
-          Text("\(Int(hold)) ms").monospacedDigit().frame(width: 60, alignment: .trailing)
-        }.disabled(toggle)
+        if shortcut == "fn" {
+          Text("Fn 按下开始收音，松开立即停止；已收到的音频会继续处理。")
+            .font(.caption).foregroundStyle(.secondary)
+        } else {
+          Toggle("按一下开始，再按一下结束", isOn: $toggle)
+          LabeledContent("长按阈值") {
+            Slider(value: $hold, in: 100...600, step: 50).frame(width: 200).accessibilityLabel("长按阈值")
+            Text("\(Int(hold)) ms").monospacedDigit().frame(width: 60, alignment: .trailing)
+          }.disabled(toggle)
+        }
         Picker("浮动听写条", selection: $hudPosition) {
           Text("屏幕底部").tag("bottom")
           Text("跟随光标").tag("caret")
@@ -166,9 +170,13 @@ struct SettingsView: View {
           Text("按句上屏").tag("sentence")
         }
         Toggle("读取光标前的上下文", isOn: $store.readContext)
+          .disabled(shortcut == "fn")
+        if shortcut == "fn" {
+          Text("Fn 听写只使用本次语音与热词，不带入之前的文字。")
+            .font(.caption).foregroundStyle(.secondary)
+        }
         Toggle("结束时进行第二遍识别", isOn: $store.twoPass)
-        Toggle("保留 300 ms 麦克风预缓冲", isOn: $store.prebuffer)
-        Text("预缓冲保存在内存中，用于保留开头的语音；开启时会持续显示系统麦克风指示。")
+        Text("听写不保留按下前的音频，空闲时不启动麦克风。")
           .font(.caption).foregroundStyle(.secondary)
         TextField("热词", text: $store.hotwords, prompt: Text("用逗号分隔"))
       }
@@ -505,8 +513,8 @@ struct SettingsView: View {
     store.hotkey.customCode = Int64(UserDefaults.standard.integer(forKey: "customKeyCode"))
     store.hotkey.customFlags = UInt64(UserDefaults.standard.integer(forKey: "customKeyFlags"))
     store.hotkey.keyCode = shortcut == "fn" ? 63 : shortcut == "option" ? 61 : 54
-    store.hotkey.toggle = toggle
-    store.hotkey.holdMs = Int(hold)
+    store.hotkey.toggle = shortcut != "fn" && toggle
+    store.hotkey.holdMs = shortcut == "fn" ? 0 : Int(hold)
     store.hotkey.start()
   }
   private func saveHistorySettings() {

@@ -157,6 +157,7 @@ struct PendingDictationWrite {
   let mutation: TrackedTextRevision.Mutation
   let issuedAt: TimeInterval
   var allowsInitialValueRefresh = false
+  var allowsIntermediateSuffixDeletion = false
   enum Acknowledgement {
     case applied(TrackedTextRevision)
     case waiting
@@ -177,6 +178,20 @@ struct PendingDictationWrite {
       return .applied(revision)
     }
     if value.utf16.elementsEqual(before.expectedValue.utf16) { return .waiting }
+    if allowsIntermediateSuffixDeletion,
+      let edit = Range(mutation.editRange, in: before.expectedValue) {
+      let prefix = String(before.expectedValue[..<edit.lowerBound])
+      let suffix = String(before.expectedValue[edit.upperBound...])
+      let oldTail = String(before.expectedValue[edit])
+      let units = Array(value.utf16)
+      if units.count >= prefix.utf16.count + suffix.utf16.count,
+        units.starts(with: prefix.utf16), units.suffix(suffix.utf16.count).elementsEqual(suffix.utf16) {
+        let middleUnits = units.dropFirst(prefix.utf16.count).dropLast(suffix.utf16.count)
+        let middle = String(decoding: middleUnits, as: UTF16.self)
+        if oldTail.utf16.starts(with: middle.utf16),
+          String(oldTail.prefix(middle.count)).utf16.elementsEqual(middle.utf16) { return .waiting }
+      }
+    }
     // A first edit can replace an editor's stale, presentation-only AX value.
     // Adopt only when the ENTIRE observed field is exactly our newly inserted
     // text (optionally its terminal newline). No other text can be overwritten.

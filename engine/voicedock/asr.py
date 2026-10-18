@@ -10,6 +10,10 @@ import numpy as np
 from .models import models, compute, context_hint
 from . import store
 
+# The decoder itself keeps a 30 s rolling window with silence-aware boundaries.
+# Bound saved refinement audio separately, without restarting live ASR every 28 s.
+MAX_STREAM_CHUNK_SAMPLES = 120 * 16000
+
 
 class StreamingVAD:
     """Silero's actual recurrent ONNX model, accepting arbitrary 20 ms packets."""
@@ -71,6 +75,11 @@ class Decoder:
     def feed(self, audio):
         from mlx_qwen3_asr.streaming import feed_audio
 
+        # Keep the first words fast, then amortize repeated window decoding so
+        # long uninterrupted speech does not accumulate a growing audio queue.
+        # feed_audio retains any partial batch; no input samples are discarded.
+        if self.state.chunk_id >= 8:
+            self.state.chunk_size_samples = 10240
         self.state = feed_audio(audio, self.state, model=self.model)
         return self.state.text, self.state.stable_text
 
@@ -204,7 +213,7 @@ async def session(ws, events, start, config):
                     last_text = whole
             # Commit at a real silence endpoint; hard bound also permits uninterrupted dictation.
             endpoint = vad is not None and vad.endpoint and sample_count >= 8000
-            if endpoint or sample_count >= 448000:
+            if endpoint or sample_count >= MAX_STREAM_CHUNK_SAMPLES:
                 await finish_chunk()
                 await events.send("partial", text=committed, stable_len=len(committed))
                 if endpoint and start.get("auto_endpoint", False):

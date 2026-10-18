@@ -41,6 +41,14 @@ final class HotkeyTests: XCTestCase {
     hotkey.handle(type: .flagsChanged, code: 63, flags: 0)
     XCTAssertEqual(cancelled, 1)
   }
+  @MainActor func testFnStartsSynchronouslyWithoutHoldDelay() {
+    let hotkey = HotkeyService()
+    var count = 0
+    hotkey.onDown = { count += 1 }
+    hotkey.handle(type: .flagsChanged, code: 63, flags: CGEventFlags.maskSecondaryFn.rawValue)
+    XCTAssertEqual(count, 1)
+    hotkey.handle(type: .flagsChanged, code: 63, flags: 0)
+  }
   @MainActor func testUnmatchedFnReleaseCannotCancelAnotherSession() {
     let hotkey = HotkeyService()
     var cancelled = 0

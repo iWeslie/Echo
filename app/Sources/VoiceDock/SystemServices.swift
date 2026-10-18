@@ -47,7 +47,11 @@ final class AudioConverterBox: @unchecked Sendable {
   let format: AVAudioFormat
   let onFrame: @Sendable (Data, Double) -> Void
   var pending = Data()
-  init(input: AVAudioFormat, onFrame: @escaping @Sendable (Data, Double) -> Void) throws {
+  private let lock = NSLock()
+  private var finished = false
+  private var window: HeldAudioWindow?
+  private var windowGeneration: Int?
+  init(input: AVAudioFormat, window: HeldAudioWindow? = nil, onFrame: @escaping @Sendable (Data, Double) -> Void) throws {
     guard
       let format = AVAudioFormat(
         commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false),
@@ -56,8 +60,29 @@ final class AudioConverterBox: @unchecked Sendable {
     self.converter = converter
     self.format = format
     self.onFrame = onFrame
+    self.window = window
+    windowGeneration = window?.generation
   }
-  func process(_ buffer: AVAudioPCMBuffer) {
+  func process(_ source: AVAudioPCMBuffer, at time: AVAudioTime? = nil) {
+    lock.lock()
+    defer { lock.unlock() }
+    guard !finished else { return }
+    var buffer = source
+    if let window {
+      guard let time, time.isHostTimeValid,
+        let span = window.allowedSamples(start: AVAudioTime.seconds(forHostTime: time.hostTime),
+          count: Int(source.frameLength), sampleRate: source.format.sampleRate, generation: windowGeneration),
+        let clipped = AVAudioPCMBuffer(pcmFormat: source.format, frameCapacity: AVAudioFrameCount(span.count)) else { return }
+      clipped.frameLength = AVAudioFrameCount(span.count)
+      let bytesPerFrame = Int(source.format.streamDescription.pointee.mBytesPerFrame)
+      let input = UnsafeMutableAudioBufferListPointer(source.mutableAudioBufferList)
+      let output = UnsafeMutableAudioBufferListPointer(clipped.mutableAudioBufferList)
+      for channel in 0..<min(input.count, output.count) {
+        guard let from = input[channel].mData, let to = output[channel].mData else { continue }
+        memcpy(to, from.advanced(by: span.lowerBound * bytesPerFrame), span.count * bytesPerFrame)
+      }
+      buffer = clipped
+    }
     let capacity = AVAudioFrameCount(
       Double(buffer.frameLength) * 16000 / buffer.format.sampleRate + 32)
     guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return }
@@ -90,23 +115,39 @@ final class AudioConverterBox: @unchecked Sendable {
       pending.removeFirst(640)
     }
   }
+  func reset(window: HeldAudioWindow?) {
+    lock.lock(); defer { lock.unlock() }
+    converter.reset()
+    pending = Data()
+    finished = false
+    self.window = window
+    windowGeneration = window?.generation
+  }
+  func finish() {
+    lock.lock()
+    defer { lock.unlock() }
+    guard !finished else { return }
+    finished = true
+    if !pending.isEmpty {
+      pending.append(Data(repeating: 0, count: 640 - pending.count))
+      onFrame(pending, 0)
+      pending = Data()
+    }
+  }
+
 }
 
 final class AudioRing: @unchecked Sendable {
   private let lock = NSLock()
-  private var frames: [(Data, Double)] = []
   private var handler: (@Sendable (Data, Double) -> Void)?
   func feed(_ frame: Data, level: Double) {
     lock.lock()
     defer { lock.unlock() }
-    frames.append((frame, level))
-    if frames.count > 15 { frames.removeFirst(frames.count - 15) }
     handler?(frame, level)
   }
   func activate(_ callback: @escaping @Sendable (Data, Double) -> Void) {
     lock.lock()
     defer { lock.unlock() }
-    for (frame, level) in frames { callback(frame, level) }
     handler = callback
   }
   func park() {
@@ -121,8 +162,11 @@ final class AudioRing: @unchecked Sendable {
   private var box: AudioConverterBox?
   private var ring = AudioRing()
   private var processing = false
-  func prepare(voiceProcessing: Bool = false) throws {
-    if engine.isRunning && processing == voiceProcessing { return }
+  func prepare(voiceProcessing: Bool = false, window: HeldAudioWindow? = nil) throws {
+    if processing == voiceProcessing, let box {
+      if !engine.isRunning { box.reset(window: window) }
+      return
+    }
     stop()
     ring = AudioRing()
     let input = engine.inputNode
@@ -137,27 +181,28 @@ final class AudioRing: @unchecked Sendable {
       throw NSError(domain: "Audio", code: 2, userInfo: [NSLocalizedDescriptionKey: "没有可用的麦克风"])
     }
     let router = ring
-    let box = try AudioConverterBox(input: format) { frame, level in
+    let box = try AudioConverterBox(input: format, window: window) { frame, level in
       router.feed(frame, level: level)
     }
     self.box = box
-    input.installTap(onBus: 0, bufferSize: 1024, format: format) { @Sendable buffer, _ in
-      box.process(buffer)
+    input.installTap(onBus: 0, bufferSize: 512, format: format) { @Sendable buffer, time in
+      box.process(buffer, at: time)
     }
     engine.prepare()
-    try engine.start()
   }
-  func start(voiceProcessing: Bool = false, onFrame: @escaping @Sendable (Data, Double) -> Void)
+  func start(voiceProcessing: Bool = false, window: HeldAudioWindow? = nil, onFrame: @escaping @Sendable (Data, Double) -> Void)
     throws
   {
-    try prepare(voiceProcessing: voiceProcessing)
+    try prepare(voiceProcessing: voiceProcessing, window: window)
     ring.activate(onFrame)
+    try engine.start()
   }
-  func park() { ring.park() }
+  func park() { stop() }
   func stop() {
-    ring.park()
-    if box != nil { engine.inputNode.removeTap(onBus: 0) }
     engine.stop()
+    if box != nil { engine.inputNode.removeTap(onBus: 0) }
+    box?.finish()
+    ring.park()
     box = nil
   }
 }
@@ -349,7 +394,12 @@ enum VoiceDockInputEvent {
           _ = blocked("selection_moved_outside_dictation")
           return .blocked
         }
-        observedLiveSelection = observed
+        if observed.length > 0 {
+          // Pasting can leave the newly inserted text selected in web editors.
+          // Collapse our own span immediately instead of leaving a blue block.
+          _ = select(caret, in: target)
+        }
+        observedLiveSelection = observed.length == 0 ? observed : caret
         liveRevisionStatus = pendingPaste ? "paste_revision_verified" : pendingKeyboard ? "keyboard_revision_verified" : "ax_write_verified"
         return .ready
       case .waiting: continue
@@ -414,25 +464,33 @@ enum VoiceDockInputEvent {
       liveRevisionStatus = "verified_unchanged"
       return .updated
     }
-    guard selection == mutation.editRange || select(mutation.editRange, in: target) else {
+    let keyboard = !canWriteAX
+    let desiredSelection = keyboard
+      ? NSRange(location: mutation.editRange.location + mutation.editRange.length, length: 0)
+      : mutation.editRange
+    guard let editSpan = Range(mutation.editRange, in: current) else { return blocked("invalid_edit_span") }
+    let deletedCharacters = keyboard ? current[editSpan].count : 0
+    guard deletedCharacters <= 4096 else { return blocked("revision_too_large") }
+    guard selection == desiredSelection || select(desiredSelection, in: target) else {
       return liveRevisionConfirmed ? blocked("range_write_failed") : .unsupported
     }
     // AX selection is asynchronous in web editors. Never type until it is read
     // back, and never retry an ambiguous text write as an additional insertion.
     for _ in 0..<8 {
-      if selectedRange(target) == mutation.editRange { break }
+      if selectedRange(target) == desiredSelection { break }
       try? await Task.sleep(for: .milliseconds(10))
     }
     guard epoch == revisionEpoch else { return .blocked }
     guard stillFocused(target), textValue(target)?.utf16.elementsEqual(current.utf16) == true else {
       return blocked("focus_or_value_changed")
     }
-    guard selectedRange(target) == mutation.editRange else {
+    guard selectedRange(target) == desiredSelection else {
       return blocked("selection_changed_during_write")
     }
     pendingWrite = PendingDictationWrite(before: tracked, mutation: mutation,
       issuedAt: ProcessInfo.processInfo.systemUptime,
-      allowsInitialValueRefresh: !liveRevisionConfirmed)
+      allowsInitialValueRefresh: !liveRevisionConfirmed,
+      allowsIntermediateSuffixDeletion: keyboard && deletedCharacters > 0)
     pendingKeyboard = !canWriteAX
     pendingPaste = rule.method == "auto" && !mutation.editReplacement.isEmpty
     liveRevisionChosen = true
@@ -444,7 +502,9 @@ enum VoiceDockInputEvent {
         return blocked("ax_write_failed")
       }
     } else {
-      let sent = pendingPaste ? pasteReplacement(mutation.editReplacement) : typeReplacement(mutation.editReplacement)
+      guard postBackspaces(deletedCharacters) else { return blocked("keyboard_delete_failed") }
+      let sent = mutation.editReplacement.isEmpty || (pendingPaste
+        ? pasteReplacement(mutation.editReplacement) : typeReplacement(mutation.editReplacement))
       guard sent else { return blocked("keyboard_write_failed") }
     }
     switch await settlePending(in: target, attempts: finalizing || cancelling ? 20 : 3) {
@@ -671,6 +731,20 @@ enum VoiceDockInputEvent {
     rect.origin.y = (NSScreen.screens.first?.frame.maxY ?? 0) - rect.maxY
     return rect
   }
+  private func postBackspaces(_ count: Int) -> Bool {
+    guard count > 0 else { return true }
+    guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+    for _ in 0..<count {
+      guard let down = CGEvent(keyboardEventSource: source, virtualKey: 51, keyDown: true),
+        let up = CGEvent(keyboardEventSource: source, virtualKey: 51, keyDown: false) else { return false }
+      for event in [down, up] {
+        event.flags = []
+        event.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
+        event.post(tap: .cghidEventTap)
+      }
+    }
+    return true
+  }
   private func pasteReplacement(_ text: String) -> Bool {
     guard let down = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: true),
       let up = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: false) else { return false }
@@ -773,7 +847,8 @@ enum VoiceDockInputEvent {
   var customCode: Int64 = 49
   var customFlags: UInt64 = CGEventFlags.maskControl.union(.maskAlternate).rawValue
   var toggle = false
-  var holdMs = 250
+  var holdMs = 0
+  nonisolated let fnAudioWindow = HeldAudioWindow()
   private var tap: CFMachPort?
   private var source: CFRunLoopSource?
   private var pending: Task<Void, Never>?
@@ -802,12 +877,24 @@ enum VoiceDockInputEvent {
         let code = event.getIntegerValueField(.keyboardEventKeycode)
         let flags = event.flags.rawValue
         let sourceTag = event.getIntegerValueField(.eventSourceUserData)
+        if sourceTag != VoiceDockInputEvent.tag {
+          let timestamp = InputAudioClock.seconds(eventTimestamp: event.timestamp)
+          if type == .flagsChanged && code == 63 {
+            if CGEventFlags(rawValue: flags).contains(.maskSecondaryFn) {
+              service.fnAudioWindow.press(at: timestamp)
+            } else {
+              service.fnAudioWindow.release(at: timestamp)
+            }
+          } else if type == .keyDown {
+            service.fnAudioWindow.release(at: timestamp)
+          }
+        }
         Task { @MainActor in service.handle(type: type, code: code, flags: flags, sourceTag: sourceTag) }
         return Unmanaged.passUnretained(event)
       }, userInfo: ref)
     if let tap {
       source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-      CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+      if let source { InputEventRunLoop.install(source) }
       CGEvent.tapEnable(tap: tap, enable: true)
       status = "监听已启动"
     } else {
@@ -864,6 +951,11 @@ enum VoiceDockInputEvent {
       if toggle {
         active.toggle()
         if active { onDown?() } else { onUp?() }
+        return
+      }
+      if holdMs == 0 {
+        active = true
+        onDown?()
         return
       }
       pending = Task {
