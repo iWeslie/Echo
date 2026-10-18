@@ -178,3 +178,5 @@ outputs/editor-placeholder-tests.log：26 项相关原生测试通过，新增�
 后台入口专项 outputs/physical-callback-focused-tests.log：7 项通过，含生产 C 函数指针从 detached worker 连续 20 轮调用；每轮按下与自身输入后门开启、松开后门关闭，总 generation=20，确认在非主线程执行。夹具使用独立 .privateState 事件源区分物理和自身输入：CGEvent 的 eventSourceUserData 置零不会清除已有源标记，故不能复用已标记的同一事件冒充物理松开。没有放宽预期断言或发布任何系统事件。完整回归和修复安装版物理 Fn 仍待继续读回。
 
 完整原生回归 outputs/physical-callback-full-tests.log：46 项全部通过、无跳过，含后台真实 C 入口、SiriGlass GPU pipeline/模型、音频采集边界、编辑器保护与本机实际播放。引擎源码未变，完整 293 项通过结果仍适用。修复版真实 Fn 操作仍单独等待安装后验收，不用自动测试代替。
+
+248128c 修复版已用相同固定本机签名更新到 /Applications/VoiceDock.app，三项权限再次读回授权，本地引擎已连接。安装版搜索框真实输入 a 后删除可继续正常操作；通过应用内开始/停止录音入口实测 229 个 20ms 帧（4.58 秒）、峰值 RMS 0.0222、最终 preview_only / finished，停止到 final 1756ms，无写入错误或崩溃。该操作不等于真实 Fn 通过；已再次请求物理 Fn 复测并继续包校验。证据 outputs/qa/physical-callback-native-smoke.json、outputs/physical-callback-installation.json。
