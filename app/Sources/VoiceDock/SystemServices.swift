@@ -374,7 +374,10 @@ enum VoiceDockInputEvent {
     {
       let element = unsafeBitCast(ref, to: AXUIElement.self)
       target = element
-      AXUIElementGetPid(element, &targetPID)
+      // A web editor's AX element can belong to a renderer helper process.
+      // Keep the foreground host PID for focus checks and application queries.
+      var elementPID: pid_t = 0
+      AXUIElementGetPid(element, &elementPID)
       var selected: CFTypeRef?
       AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &selected)
       if let selected, CFGetTypeID(selected) == AXValueGetTypeID() {
@@ -391,7 +394,7 @@ enum VoiceDockInputEvent {
         target = nil
         focusStatus = "non_editable_\(elementRole as? String ?? "unknown")"
       } else {
-        focusStatus = "editable"
+        focusStatus = elementPID == targetPID ? "editable" : "editable_remote_renderer"
       }
       var role: CFTypeRef?
       AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &role)
