@@ -687,6 +687,7 @@ final class AudioRing: @unchecked Sendable {
   @Published var text = "正在聆听"
   @Published var hypothesis: DictationHypothesis?
   @Published var rms: Double = 0
+  @Published var listening = false
   @Published var error = false
   @Published var actionTitle: String?
   var action: (() -> Void)?
@@ -708,6 +709,41 @@ struct WaveBars: View {
     }.frame(height: 32).animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: level)
   }
 }
+struct ListeningLight: View {
+  var level: Double
+  var active: Bool
+  var failed: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  var body: some View {
+    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || !active)) { clock in
+      Canvas { context, size in
+        let energy = active ? min(1, max(0, level * 8)) : 0
+        let phase = reduceMotion || !active ? 0 : clock.date.timeIntervalSinceReferenceDate * 3
+        let colors: [Color] = failed ? [.red, .orange, .red] : [.cyan, .blue, .purple, .pink]
+        let gradient = Gradient(colors: colors)
+        for layer in 0..<3 {
+          var wave = Path()
+          for step in 0...96 {
+            let fraction = Double(step) / 96
+            let envelope = pow(sin(fraction * .pi), 1.3)
+            let displacement = sin(fraction * .pi * (3 + Double(layer)) - phase + Double(layer))
+            let y = size.height / 2 + displacement * envelope * (2 + energy * 10)
+            let point = CGPoint(x: fraction * size.width, y: y)
+            if step == 0 { wave.move(to: point) } else { wave.addLine(to: point) }
+          }
+          let ink = GraphicsContext.Shading.linearGradient(
+            gradient, startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height))
+          var glow = context
+          glow.addFilter(.blur(radius: 3))
+          glow.opacity = active ? 0.6 : 0.25
+          glow.stroke(wave, with: ink, lineWidth: 5)
+          context.opacity = active ? 0.9 : 0.4
+          context.stroke(wave, with: ink, style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
+        }
+      }
+    }.frame(width: 86, height: 28).accessibilityHidden(true)
+  }
+}
 struct HUDView: View {
   @ObservedObject var state: HUDState
   var body: some View {
@@ -717,21 +753,18 @@ struct HUDView: View {
       } else {
         content.background(.regularMaterial, in: Capsule())
       }
-    }.padding(4)
+    }.padding(4).accessibilityElement(children: .contain)
+      .accessibilityLabel(state.error ? state.text : state.listening ? "正在聆听" : "正在处理")
   }
   private var content: some View {
-    HStack(spacing: 12) {
-      WaveBars(level: state.rms, color: state.error ? .red : .primary, count: 20)
-      Group {
-        if let hypothesis = state.hypothesis {
-          Text(hypothesis.compact.attributed)
-        } else {
-          Text(state.text)
-        }
-      }.font(.callout.weight(.medium)).lineLimit(3).frame(
-        maxWidth: .infinity, alignment: .leading)
-      if let title = state.actionTitle { Button(title) { state.action?() }.controlSize(.small) }
-    }.padding(.horizontal, 18).frame(height: 92)
+    HStack(spacing: 6) {
+      ListeningLight(level: state.rms, active: state.listening, failed: state.error)
+      if let title = state.actionTitle {
+        Button { state.action?() } label: {
+          Image(systemName: "arrow.triangle.2.circlepath")
+        }.buttonStyle(.plain).help(title).accessibilityLabel(title)
+      }
+    }.padding(.horizontal, 14).frame(width: 146, height: 40)
   }
 }
 @MainActor final class HUDController {
@@ -742,6 +775,8 @@ struct HUDView: View {
   func show(_ text: String) {
     dismissal?.cancel()
     state.text = text
+    state.listening = false
+    state.rms = 0
     state.hypothesis = nil
     state.error = false
     state.actionTitle = nil
@@ -749,7 +784,7 @@ struct HUDView: View {
     panel?.ignoresMouseEvents = true
     if panel == nil {
       let p = NSPanel(
-        contentRect: NSRect(x: 0, y: 0, width: 560, height: 100),
+        contentRect: NSRect(x: 0, y: 0, width: 154, height: 48),
         styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
       p.isFloatingPanel = true
       p.level = .floating
@@ -766,15 +801,17 @@ struct HUDView: View {
       let f = screen?.visibleFrame ?? .zero
       panel?.setFrameOrigin(
         NSPoint(
-          x: min(max(anchor.minX, f.minX), f.maxX - 560),
-          y: min(max(anchor.minY - 108, f.minY), f.maxY - 100)))
+          x: min(max(anchor.minX, f.minX), f.maxX - 154),
+          y: min(max(anchor.minY - 56, f.minY), f.maxY - 48)))
     } else if let screen = NSScreen.main {
       let f = screen.visibleFrame
-      panel?.setFrameOrigin(NSPoint(x: f.midX - 280, y: f.minY + 28))
+      panel?.setFrameOrigin(NSPoint(x: f.midX - 77, y: f.minY + 28))
     }
     panel?.orderFrontRegardless()
   }
   func hide() {
+    state.listening = false
+    state.rms = 0
     dismissal?.cancel()
     panel?.orderOut(nil)
   }
@@ -793,6 +830,8 @@ struct HUDView: View {
     }
   }
   func finish(_ text: String, error: Bool = false) {
+    state.listening = false
+    state.rms = 0
     state.hypothesis = nil
     state.text = text
     state.error = error

@@ -270,11 +270,13 @@ import SwiftUI
             }
           }
           Task { @MainActor in
-            self?.rms = level
-            self?.hud.state.rms = level
+            guard let self, self.dictationGeneration == generation, !self.dictationStopRequested else { return }
+            self.rms = level
+            self.hud.state.rms = level
           }
         }
         hud.state.text = "正在聆听"
+        hud.state.listening = true
       }
       Task { [weak self] in
         guard let self else { return }
@@ -379,6 +381,8 @@ import SwiftUI
   }
   func endDictation() {
     dictationStopRequested = true
+    hud.state.listening = false
+    hud.state.rms = 0
     parkMicrophone()
     audioContinuation?.finish()
     hud.state.text = "正在收尾"
