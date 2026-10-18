@@ -39,6 +39,8 @@ with connect() as db:
     CREATE TABLE IF NOT EXISTS history(id TEXT PRIMARY KEY, text TEXT, app TEXT, created_at TEXT, latency REAL);
     CREATE TABLE IF NOT EXISTS metrics(id TEXT PRIMARY KEY, data TEXT, created_at TEXT);
     """)
+    if "raw_text" not in {r[1] for r in db.execute("PRAGMA table_info(history)")}:
+        db.execute("ALTER TABLE history ADD COLUMN raw_text TEXT DEFAULT ''")
 
 
 def project_db(pid):
@@ -47,7 +49,13 @@ def project_db(pid):
     path = ROOT / "projects" / pid
     if not path.exists():
         raise FileNotFoundError("Project not found")
-    return connect(path / "project.sqlite")
+    db = connect(path / "project.sqlite")
+    columns = {r[1] for r in db.execute("PRAGMA table_info(candidates)")}
+    for name in ["start_sample", "end_sample"]:
+        if name not in columns:
+            db.execute(f"ALTER TABLE candidates ADD COLUMN {name} INTEGER")
+    db.commit()
+    return db
 
 
 def create_project(name):

@@ -1,4 +1,4 @@
-"""Build a relocatable native development app with embedded Python and ffmpeg libraries."""
+"""Build a relocatable native app with embedded Python and the included LGPL FFmpeg."""
 
 import argparse
 import os
@@ -29,7 +29,14 @@ def bundle_ffmpeg(resources):
     processed = set()
     for name in ["ffmpeg", "ffprobe"]:
         target = binaries / name
-        shutil.copy2(shutil.which(name), target)
+        source = ROOT/".build/ffmpeg-runtime/bin"/name
+        if not source.exists(): raise RuntimeError("Run tools/build_ffmpeg.py first")
+        shutil.copy2(source, target)
+        queue.append(target)
+    opus = Path("/opt/homebrew/lib/libopus.0.dylib")
+    if opus.exists():
+        target = libraries / opus.name
+        shutil.copy2(opus.resolve(), target)
         queue.append(target)
     while queue:
         binary = queue.pop(0)
@@ -37,7 +44,7 @@ def bundle_ffmpeg(resources):
             continue
         processed.add(binary)
         for source in dependencies(binary):
-            if not source.startswith(("/opt/homebrew/", "/usr/local/")):
+            if not source.startswith(("/opt/homebrew/", "/usr/local/", str(ROOT/".build/ffmpeg-runtime"))):
                 continue
             original = Path(source).resolve(strict=True)
             target = libraries / original.name
@@ -174,7 +181,7 @@ def main():
         [
             resources / "Runtime/bin/python3.12",
             "-c",
-            'import fastapi, soundfile, numpy, onnxruntime; from voicedock.server import app; print("Embedded runtime imports passed")',
+            'import fastapi, soundfile, numpy, onnxruntime, mlx_lm, mlx_qwen3_asr; from voicedock.server import app; print("Embedded runtime imports passed")',
         ],
         env=python_env,
     )
@@ -199,7 +206,8 @@ def main():
         staging.mkdir()
         shutil.copytree(app, staging / "VoiceDock.app", symlinks=True)
         os.symlink("/Applications", staging / "Applications")
-        dmg = OUT / "VoiceDock-0.1.0-arm64-dev.dmg"
+        version = plistlib.loads((app / "Contents/Info.plist").read_bytes())["CFBundleShortVersionString"]
+        dmg = OUT / f"VoiceDock-{version}-arm64.dmg"
         if dmg.exists():
             dmg.unlink()
         run(

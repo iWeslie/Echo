@@ -117,11 +117,13 @@ def test_positive_negative_speaker_scoring():
     )
 
 
-def test_secrets_never_returned():
-    client.post("/v1/config", json={"claude_key": "private-test-key"})
+def test_local_configuration_rejects_cloud_credentials():
+    result = client.post("/v1/config", json={"claude_key": "private-test-key"})
+    assert result.status_code == 400
     result = client.get("/v1/config")
-    assert result.json()["claude_key_present"] is True
+    assert result.json()["deployment"] == "local"
     assert "private-test-key" not in result.text
+    assert "claude_key_present" not in result.json()
 
 
 def test_third_party_ack_required(tmp_path):
@@ -129,26 +131,9 @@ def test_third_party_ack_required(tmp_path):
         studio.create_voice(dict(third_party_media=True, audio_path="no-file"))
 
 
-def test_no_shell_injection_in_ssh_host():
-    assert (
-        client.post(
-            "/v1/training/preflight",
-            json={"host": "-oProxyCommand=evil", "user": "root"},
-        ).status_code
-        == 400
-    )
-
-
-def test_training_script_rejects_directory_injection():
-    from voicedock.training import remote_script
-
-    with pytest.raises(ValueError):
-        remote_script("/tmp/hello; touch /tmp/escape")
-    with pytest.raises(ValueError):
-        remote_script("/tmp/../escape")
-    with pytest.raises(ValueError):
-        remote_script("/tmp/job", epochs=1000)
-    assert "qwen-tts==0.1.1" in remote_script("/tmp/voicedock-job")
+def test_remote_training_is_unavailable():
+    assert client.post("/v1/training/preflight", json={}).status_code == 410
+    assert client.post("/v1/training/jobs", json={}).status_code == 410
 
 
 def test_robot_listener_stays_disabled_by_default():

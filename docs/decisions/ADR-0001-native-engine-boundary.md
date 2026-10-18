@@ -10,4 +10,4 @@ Use Swift 6 / SwiftUI / AppKit for the app and Python 3.12 / FastAPI for inferen
 An embedded web UI cannot provide the native HUD and accessibility behavior requested. A fully Swift MLX engine would reduce packaging weight but requires a separate model integration effort. Keep that option replaceable through the contracts.
 
 ## Consequences
-The Python engine owns SQLite writes. The app does not read project databases directly. Voice and media files remain local unless the user starts Claude or an explicitly configured SSH training job.
+The Python engine owns SQLite writes. The app does not read project databases directly. Voice and media files remain local. Model inference uses local ASR, Qwen3 Instruct and TTS. The user explicitly excluded cloud inference and remote training.

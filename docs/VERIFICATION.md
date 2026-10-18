@@ -1,31 +1,25 @@
 # 验证记录
 
-运行机器：Apple M4、32GiB，macOS 27.0.1、Xcode 27.0。日期：2026-10-18。
+Apple M4、32 GiB、macOS 27.0.1、Xcode 27.0；2026-10-18。有效范围为全本地部署。
 
-## 已执行
-
-| 检查 | 结果与证据 |
+| 检查 | 已有证据 |
 |---|---|
-| 原生编译 | Debug 与 Release 编译成功；`outputs/build.log`、`outputs/release-build.log` |
-| Python | 217 项测试通过，包含 200 条共用切句用例、稳定前缀、HTTP 鉴权、WebSocket 事件 Schema、PCM 格式、多句合成回归、ZIP 路径穿越、SSH 注入拒绝、独立机器人鉴权；`outputs/python-tests.log` |
-| Swift | 两项 XCTest 通过，其中一项逐字符执行同一份 200 条切句用例；`outputs/swift-tests.log` |
-| 原生启动 | 实际打开 App，检查到七项侧栏、本地引擎在线、听写空状态和工作室页面；使用原生 UI 自动化读取窗口并截图；从最终包的音色库进入试听，实际完成两句合成及本机播放，WAV 导出按钮可用 |
-| 真实识别 | 0.6B 与 1.7B 均成功识别同一参考录音，加入 VoiceDock 热词后正确识别该名称；`outputs/qa/asr-standard.log` |
-| 真实克隆 | Qwen3-TTS Base 8bit 基于参考音频生成语音；回转写与目标句基本一致；`outputs/qa/qwen-clone.wav` |
-| SDK 回环 | stream_say 输出可解码的 PCM/WAV，确认第二句不丢失；listen 得到真实 ASR final；`outputs/qa/sdk-trial-*.wav`、`outputs/qa/benchmark.json` |
-| 工作室 | 三段系统参考语音通过 S1–S10 的干净素材路径，检出三条候选，完成 CAM++ 聚类、转写与词级对齐；创建 L1 音色，导出 2 条训练 + 1 条验证 JSONL |
-| 人声分离 | Mel-Band RoFormer 实际分离 5.22 秒合成测试混音，输出人声与伴奏；`outputs/qa/separated/`、`outputs/qa/separation.log`。这不代表已验证长篇影视分离质量与速度 |
-| 音色评估 | 两条中文测试句回转写 CER 为 0，CAM++ 平均相似度约 0.519。仅是两条测试句的结果，不能推算通用音色质量；`runtime/voices/*/evaluations/*/report.json` |
-| 包装 | 内置 Python 3.12、site-packages、ffmpeg/ffprobe 及 18 个相关 Mach-O 文件；ad-hoc 嵌套签名校验；开发 DMG |
+| Python 回归 | `outputs/python-tests-local.log`：220 项通过；覆盖协议、鉴权、切句、真实 Opus 编解码、波形窗口和保持音高的语速调整。模型替身仅用于协议边界。 |
+| Swift 回归 | `outputs/swift-tests-native-redesign.log`：2 项 XCTest 通过，含 200 条共享切句用例。 |
+| 原生编译 | `outputs/build-native-redesign.log`；最终包构建另见 `outputs/release-build.log`。 |
+| 全新 UI 实机交互 | 侧栏切换、搜索、独立设置窗口、项目选择、时间线/审听、检查器、方向键与回车编辑、采样级初值与保存、真实本地合成、停止播放、文字对话、回复播放与正常结束均已实际操作。修复首次编辑初值、检查器实时刷新和取消后旧连接报错。深浅色/最终包验收持续记录于 `docs/UI-ACCEPTANCE.md`。 |
+| 完全离线对话 | `outputs/qa/offline-acceptance-cached.log`：真实 Qwen3 4B 十轮，保留“小林”记忆，产生真实克隆音频，Python socket 审计禁止外网。预热文字到 PCM 首包约 0.68–0.8 秒，未包含完整 ASR 和扬声器。 |
+| 长语音与自动打断 | `outputs/qa/offline-speech-acceptance.log`：约 81 秒连续输入、多段提交；修复线程清理后的 `outputs/qa/offline-barge-in.log` 打断约 724 ms，无 MLX 跨线程销毁警告。 |
+| ASR 缓存 | `outputs/qa/streaming-backend-probe.log`：缓存后更新约 101–424 ms；声学窗口重编码与解码前缀复用，不宣称编码器全量增量。 |
+| 三个 TTS 档位 | `outputs/qa/model-profiles.json`：0.6B 8bit、0.6B 4bit、1.7B 8bit 全部真实推理；1.7B 当前不达实时，其他档位 RTF 仍高于 0.5 目标。 |
+| 十句音色评估 | `outputs/qa/voice-evaluation-ten.log`：十句中英混说测试 CER 0，平均 CAM++ 相似度约 0.610；仅系统参考录音测试，不能推算真实用户/影视音色质量。 |
+| 原生实际出声 | `outputs/qa/native-playback-metrics.json`、`native-playback-warm.json`：音频播放回调确认实际播放；冷启动约 9.78 秒，并行打包负载下预热约 2.63 秒，不能当作完整 1.8 秒通过。 |
+| 三小时时间线后端 | `outputs/qa/timeline-benchmark.json`：合成 3 小时、210 个窗口，中位 5 ms、P95 约 9.3 ms；不是原生 60fps 证据。 |
+| 重叠模型 | `outputs/qa/overlap-model.log`：公开 ONNX 权重 hash 核验、单人声音重叠比 0；多人准确率待验证。 |
+| 媒体打包 | 自行编译 FFmpeg 8.0.1，禁用 GPL/nonfree/网络/自动外部依赖；包含源码与构建配置，加入 libopus；内置 Python 已验证导入 mlx_lm 与 mlx_qwen3_asr。 |
 
-## 性能边界
+## 仍未通过的边界
 
-首包、实时系数受冷启动、内部生成块、GPU 负载影响。不同批次预热 TTS 首包约 0.22–1.19 秒，默认 0.48 秒内部生成块的较空闲批次约 0.39 秒、RTF 约 0.67–0.70；较高负载批次退化到约 0.51–1.19 秒、RTF 约 0.84–1.72（这些批次同时存在打包/构建负载，不能作为空闲性能）。冷启动首包约 7–31 秒。
+系统权限未授权，不能宣称已通过全局上屏、真实麦克风或回声消除验收。RTF≤0.5、ASR 首字≤700ms、热键 HUD≤80ms、尾部≤600ms、完整实际出声≤1.8 秒与长时间线 60fps 保持开放。机器人硬件、全新系统安装、本人录音基线、声纹标注集和 Developer ID 公证也尚未完成。
 
-同一段 5.22 秒英语参考音频，预热 0.6B 完整解码约 506ms，标准 1.7B 约 1402ms。这是整段解码耗时，不是实时首字延迟。
-
-目标 600ms 首包在部分空闲预热测量中达到；RTF ≤0.5、ASR 首字 ≤700ms、热键 HUD ≤80ms、尾部 ≤600ms、完整对话 ≤1.8s、长时间线 60fps 均不能宣称验收通过。基准原始数据保留，不用推算数据替代实测。
-
-## 未执行
-
-系统权限的最终授权、备忘录/微信/浏览器/终端等上屏矩阵；用户自测集；真实 Claude 请求；机器人硬件；CUDA 微调；全新系统安装；Developer ID 签名与公证。
+本地部署无需 Claude 凭据或远程 CUDA 主机，相关要求已删除。

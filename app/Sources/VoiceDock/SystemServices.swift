@@ -86,27 +86,69 @@ final class AudioConverterBox: @unchecked Sendable {
   }
 }
 
+final class AudioRing: @unchecked Sendable {
+  private let lock = NSLock()
+  private var frames: [(Data, Double)] = []
+  private var handler: (@Sendable (Data, Double) -> Void)?
+  func feed(_ frame: Data, level: Double) {
+    lock.lock()
+    defer { lock.unlock() }
+    frames.append((frame, level))
+    if frames.count > 15 { frames.removeFirst(frames.count - 15) }
+    handler?(frame, level)
+  }
+  func activate(_ callback: @escaping @Sendable (Data, Double) -> Void) {
+    lock.lock()
+    defer { lock.unlock() }
+    for (frame, level) in frames { callback(frame, level) }
+    handler = callback
+  }
+  func park() {
+    lock.lock()
+    handler = nil
+    lock.unlock()
+  }
+}
+
 @MainActor final class AudioCapture {
   let engine = AVAudioEngine()
   private var box: AudioConverterBox?
-  func start(voiceProcessing: Bool = false, onFrame: @escaping @Sendable (Data, Double) -> Void)
-    throws
-  {
+  private var ring = AudioRing()
+  private var processing = false
+  func prepare(voiceProcessing: Bool = false) throws {
+    if engine.isRunning && processing == voiceProcessing { return }
     stop()
+    ring = AudioRing()
     let input = engine.inputNode
-    if voiceProcessing { try input.setVoiceProcessingEnabled(true) }
+    try AudioDevices.select(input, preference: "inputDevice")
+    if input.isVoiceProcessingEnabled != voiceProcessing {
+      try input.setVoiceProcessingEnabled(voiceProcessing)
+    }
+    processing = voiceProcessing
+    try AudioDevices.select(engine.outputNode, preference: "outputDevice")
     let format = input.outputFormat(forBus: 0)
     guard format.sampleRate > 0 else {
       throw NSError(domain: "Audio", code: 2, userInfo: [NSLocalizedDescriptionKey: "没有可用的麦克风"])
     }
-    let box = try AudioConverterBox(input: format, onFrame: onFrame)
+    let router = ring
+    let box = try AudioConverterBox(input: format) { frame, level in
+      router.feed(frame, level: level)
+    }
     self.box = box
     input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in box.process(buffer)
     }
     engine.prepare()
     try engine.start()
   }
+  func start(voiceProcessing: Bool = false, onFrame: @escaping @Sendable (Data, Double) -> Void)
+    throws
+  {
+    try prepare(voiceProcessing: voiceProcessing)
+    ring.activate(onFrame)
+  }
+  func park() { ring.park() }
   func stop() {
+    ring.park()
     if box != nil { engine.inputNode.removeTap(onBus: 0) }
     engine.stop()
     box = nil
@@ -114,21 +156,49 @@ final class AudioConverterBox: @unchecked Sendable {
 }
 
 @MainActor final class AudioPlayback {
-  private let engine = AVAudioEngine()
+  private let engine: AVAudioEngine
+  private let shared: Bool
   private let player = AVAudioPlayerNode()
   private var ready = false
+  private var generation = 0
+  private var queued = 0
+  private var expectingMore = false
+  private var didStart = false
+  private var playedSegments = Set<Int>()
+  var segment = 0
+  var onStart: ((Double) -> Void)?
+  var onFinish: ((Double) -> Void)?
+  var onSegment: ((Int) -> Void)?
   var volume: Float = 1 { didSet { player.volume = volume } }
+  init(engine: AVAudioEngine? = nil) {
+    self.shared = engine != nil
+    self.engine = engine ?? AVAudioEngine()
+  }
+  func beginStream() {
+    stop()
+    expectingMore = true
+    didStart = false
+    playedSegments = []
+  }
+  func finishStream() {
+    expectingMore = false
+    if queued == 0 && didStart { onFinish?(ProcessInfo.processInfo.systemUptime * 1000) }
+  }
   func append(_ data: Data) throws {
     guard
       let format = AVAudioFormat(
         commonFormat: .pcmFormatFloat32, sampleRate: 24000, channels: 1, interleaved: false)
     else { return }
     if !ready {
+      if !shared { try AudioDevices.select(engine.outputNode, preference: "outputDevice") }
       engine.attach(player)
       engine.connect(player, to: engine.mainMixerNode, format: format)
-      try engine.start()
+      if !engine.isRunning { try engine.start() }
       player.play()
       ready = true
+    } else if !engine.isRunning {
+      try engine.start()
+      player.play()
     }
     let n = data.count / 2
     guard n > 0,
@@ -143,11 +213,30 @@ final class AudioConverterBox: @unchecked Sendable {
           / 32768
       }
     }
-    player.scheduleBuffer(buffer)
+    queued += 1
+    let version = generation
+    let index = segment
+    let lengthMs = Double(n) / 24
+    player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+      let actualEnd = ProcessInfo.processInfo.systemUptime * 1000
+      Task { @MainActor in
+        guard let self, self.generation == version else { return }
+        if !self.didStart {
+          self.didStart = true
+          self.onStart?(actualEnd - lengthMs)
+        }
+        if self.playedSegments.insert(index).inserted { self.onSegment?(index) }
+        self.queued = max(0, self.queued - 1)
+        if self.queued == 0 && !self.expectingMore { self.onFinish?(actualEnd) }
+      }
+    }
   }
   func stop() {
+    generation += 1
+    queued = 0
+    expectingMore = false
     player.stop()
-    engine.stop()
+    if !shared { engine.stop() }
     if ready {
       engine.disconnectNodeOutput(player)
       engine.detach(player)
@@ -160,11 +249,23 @@ final class AudioConverterBox: @unchecked Sendable {
   var target: AXUIElement?
   var targetPID: pid_t = 0
   var appName = ""
+  var windowTitle = ""
   var beforeText = ""
   var secure = false
+  var rule = AppRule(id: "", name: "")
+  var fallbackText = ""
+  var usedFallback = false
+  var insertedUTF16 = 0
+  var initialRange: CFRange?
   func lockTarget(readContext: Bool) {
     target = nil
     beforeText = ""
+    windowTitle = ""
+    fallbackText = ""
+    usedFallback = false
+    insertedUTF16 = 0
+    initialRange = nil
+    rule = AppRules.rule(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
     secure = IsSecureEventInputEnabled()
     let system = AXUIElementCreateSystemWide()
     var ref: CFTypeRef?
@@ -175,10 +276,35 @@ final class AudioConverterBox: @unchecked Sendable {
       let element = unsafeBitCast(ref, to: AXUIElement.self)
       target = element
       AXUIElementGetPid(element, &targetPID)
+      var selected: CFTypeRef?
+      AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &selected)
+      if let selected, CFGetTypeID(selected) == AXValueGetTypeID() {
+        var range = CFRange()
+        if AXValueGetValue(unsafeBitCast(selected, to: AXValue.self), .cfRange, &range) {
+          initialRange = range
+        }
+      }
+      var elementRole: CFTypeRef?
+      AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &elementRole)
+      if !["AXTextField", "AXTextArea", "AXComboBox"].contains(elementRole as? String ?? "")
+        && initialRange == nil
+      {
+        target = nil
+      }
       var role: CFTypeRef?
       AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &role)
       if (role as? String) == "AXSecureTextField" { secure = true }
-      if readContext && !secure {
+      if readContext && rule.readContext && !secure {
+        let app = AXUIElementCreateApplication(targetPID)
+        var window: CFTypeRef?
+        if AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &window)
+          == .success, let window
+        {
+          var title: CFTypeRef?
+          AXUIElementCopyAttributeValue(
+            unsafeBitCast(window, to: AXUIElement.self), kAXTitleAttribute as CFString, &title)
+          windowTitle = title as? String ?? ""
+        }
         var value: CFTypeRef?
         AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value)
         var rangeValue: CFTypeRef?
@@ -191,6 +317,7 @@ final class AudioConverterBox: @unchecked Sendable {
             AXValueGetValue(unsafeBitCast(rangeValue, to: AXValue.self), .cfRange, &range)
           {
             location = range.location
+            initialRange = range
           }
           beforeText = (text as NSString).substring(to: min(location, (text as NSString).length))
           beforeText = String(beforeText.suffix(200))
@@ -200,24 +327,40 @@ final class AudioConverterBox: @unchecked Sendable {
   }
   @discardableResult func insert(_ text: String) -> String? {
     guard !text.isEmpty else { return nil }
+    guard rule.enabled else { return "此应用已关闭听写" }
+    fallbackText += text
     guard !secure && !IsSecureEventInputEnabled() else { return "安全输入已开启，无法写入密码框" }
     guard let target else {
-      copy(text)
+      usedFallback = true
+      copy(fallbackText)
       return "没有可编辑焦点，结果已复制"
     }
     var settable: DarwinBoolean = false
-    if AXUIElementIsAttributeSettable(target, kAXSelectedTextAttribute as CFString, &settable)
-      == .success && settable.boolValue,
+    if ["auto", "ax"].contains(rule.method),
+      AXUIElementIsAttributeSettable(target, kAXSelectedTextAttribute as CFString, &settable)
+        == .success && settable.boolValue,
       AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString, text as CFTypeRef)
         == .success
     {
+      insertedUTF16 += text.utf16.count
       return nil
     }
     guard NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID else {
-      copy(text)
+      usedFallback = true
+      copy(fallbackText)
       return "目标窗口已切换，结果已复制"
     }
-    // Conservative terminal/Electron fallback. Restore all pasteboard flavors only if unchanged.
+    if ["auto", "unicode"].contains(rule.method), typeUnicode(text) {
+      insertedUTF16 += text.utf16.count
+      return nil
+    }
+    if rule.method == "ax" || rule.method == "unicode" {
+      usedFallback = true
+      copy(fallbackText)
+      return "所选写入方式不可用，结果已复制"
+    }
+    insertedUTF16 += text.utf16.count
+    // Restore all pasteboard flavors only if unchanged.
     let pb = NSPasteboard.general
     let snapshot =
       pb.pasteboardItems?.map { item in
@@ -250,6 +393,72 @@ final class AudioConverterBox: @unchecked Sendable {
     }
     return nil
   }
+  func caretRect() -> CGRect? {
+    guard let target, let initialRange, !secure else { return nil }
+    var range = initialRange
+    guard let value = AXValueCreate(.cfRange, &range) else { return nil }
+    var bounds: CFTypeRef?
+    guard
+      AXUIElementCopyParameterizedAttributeValue(
+        target, kAXBoundsForRangeParameterizedAttribute as CFString, value, &bounds) == .success,
+      let bounds, CFGetTypeID(bounds) == AXValueGetTypeID()
+    else { return nil }
+    var rect = CGRect.zero
+    guard AXValueGetValue(unsafeBitCast(bounds, to: AXValue.self), .cgRect, &rect) else {
+      return nil
+    }
+    rect.origin.y = (NSScreen.screens.first?.frame.maxY ?? 0) - rect.maxY
+    return rect
+  }
+  private func typeUnicode(_ text: String) -> Bool {
+    guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+    let previous = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+    let filter = [kTISPropertyInputSourceIsASCIICapable as String: true] as CFDictionary
+    if let list = TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource],
+      let ascii = list.first
+    {
+      guard TISSelectInputSource(ascii) == noErr else { return false }
+    } else {
+      return false
+    }
+    defer { TISSelectInputSource(previous) }
+    let units = Array(text.utf16)
+    var offset = 0
+    while offset < units.count {
+      var end = min(offset + 20, units.count)
+      if end < units.count && (0xD800...0xDBFF).contains(units[end - 1]) { end -= 1 }
+      let chunk = Array(units[offset..<end])
+      guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
+        let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false)
+      else { return false }
+      chunk.withUnsafeBufferPointer { buffer in
+        down.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: buffer.baseAddress!)
+        up.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: buffer.baseAddress!)
+      }
+      down.post(tap: .cghidEventTap)
+      up.post(tap: .cghidEventTap)
+      offset = end
+    }
+    return true
+  }
+  func replaceInserted(with final: String) -> Bool {
+    guard let target, let original = initialRange, insertedUTF16 > 0, !secure else {
+      copy(final)
+      return false
+    }
+    var range = CFRange(location: original.location, length: insertedUTF16)
+    guard let value = AXValueCreate(.cfRange, &range),
+      AXUIElementSetAttributeValue(target, kAXSelectedTextRangeAttribute as CFString, value)
+        == .success,
+      AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString, final as CFTypeRef)
+        == .success
+    else {
+      copy(final)
+      return false
+    }
+    insertedUTF16 = final.utf16.count
+    return true
+  }
   func copy(_ text: String) {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(text, forType: .string)
@@ -257,10 +466,14 @@ final class AudioConverterBox: @unchecked Sendable {
 }
 
 @MainActor final class HotkeyService {
+  var onPress: (() -> Void)?
   var onDown: (() -> Void)?
   var onUp: (() -> Void)?
   var onCancel: (() -> Void)?
   var keyCode: Int64 = 63
+  var custom = false
+  var customCode: Int64 = 49
+  var customFlags: UInt64 = CGEventFlags.maskControl.union(.maskAlternate).rawValue
   var toggle = false
   var holdMs = 250
   private var tap: CFMachPort?
@@ -270,7 +483,9 @@ final class AudioConverterBox: @unchecked Sendable {
   private var pressed = false
   func start() {
     guard tap == nil, CGPreflightListenEventAccess() else { return }
-    let mask = (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
+    let mask =
+      (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
+      | (1 << CGEventType.keyUp.rawValue)
     let ref = Unmanaged.passUnretained(self).toOpaque()
     tap = CGEvent.tapCreate(
       tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
@@ -290,8 +505,31 @@ final class AudioConverterBox: @unchecked Sendable {
     }
   }
   private func handle(type: CGEventType, code: Int64, flags: UInt64) {
-    if type == .tapDisabledByTimeout {
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
       if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+      return
+    }
+    if custom {
+      let modifiers = CGEventFlags(rawValue: flags).intersection([
+        .maskCommand, .maskControl, .maskAlternate, .maskShift,
+      ]).rawValue
+      if type == .keyDown && code == customCode && modifiers == customFlags && !pressed {
+        pressed = true
+        onPress?()
+        if toggle {
+          active.toggle()
+          if active { onDown?() } else { onUp?() }
+        } else {
+          active = true
+          onDown?()
+        }
+      } else if type == .keyUp && code == customCode {
+        pressed = false
+        if !toggle && active {
+          active = false
+          onUp?()
+        }
+      }
       return
     }
     if type == .keyDown && pressed {
@@ -309,6 +547,7 @@ final class AudioConverterBox: @unchecked Sendable {
     let down = CGEventFlags(rawValue: flags).contains(mask)
     if down && !pressed {
       pressed = true
+      onPress?()
       if toggle {
         active.toggle()
         if active { onDown?() } else { onUp?() }
@@ -326,6 +565,8 @@ final class AudioConverterBox: @unchecked Sendable {
       if !toggle && active {
         active = false
         onUp?()
+      } else if !toggle {
+        onCancel?()
       }
     }
   }
@@ -335,14 +576,17 @@ final class AudioConverterBox: @unchecked Sendable {
   @Published var text = "正在聆听"
   @Published var rms: Double = 0
   @Published var error = false
+  @Published var actionTitle: String?
+  var action: (() -> Void)?
 }
 struct WaveBars: View {
   var level: Double
   var color: Color = .accentColor
+  var count = 28
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
     HStack(spacing: 3) {
-      ForEach(0..<28, id: \.self) { i in
+      ForEach(0..<count, id: \.self) { i in
         Capsule().fill(color).frame(
           width: 3,
           height: reduceMotion
@@ -355,20 +599,35 @@ struct WaveBars: View {
 struct HUDView: View {
   @ObservedObject var state: HUDState
   var body: some View {
-    HStack(spacing: 16) {
-      WaveBars(level: state.rms, color: state.error ? .red : .primary)
-      Text(state.text).font(.system(size: 12, weight: .medium)).lineLimit(1).frame(
+    Group {
+      if #available(macOS 26, *) {
+        content.glassEffect(.regular, in: Capsule())
+      } else {
+        content.background(.regularMaterial, in: Capsule())
+      }
+    }.padding(4)
+  }
+  private var content: some View {
+    HStack(spacing: 12) {
+      WaveBars(level: state.rms, color: state.error ? .red : .primary, count: 20)
+      Text(state.text).font(.callout.weight(.medium)).lineLimit(1).frame(
         maxWidth: 230, alignment: .leading)
-    }.padding(.horizontal, 20).frame(height: 48).background(.ultraThinMaterial, in: Capsule())
-      .overlay(Capsule().stroke(.primary.opacity(0.12), lineWidth: 0.5)).padding(4)
+      if let title = state.actionTitle { Button(title) { state.action?() }.controlSize(.small) }
+    }.padding(.horizontal, 18).frame(height: 48)
   }
 }
 @MainActor final class HUDController {
   let state = HUDState()
   private var panel: NSPanel?
+  var anchor: CGRect?
+  private var dismissal: Task<Void, Never>?
   func show(_ text: String) {
+    dismissal?.cancel()
     state.text = text
     state.error = false
+    state.actionTitle = nil
+    state.action = nil
+    panel?.ignoresMouseEvents = true
     if panel == nil {
       let p = NSPanel(
         contentRect: NSRect(x: 0, y: 0, width: 390, height: 56),
@@ -383,18 +642,44 @@ struct HUDView: View {
       p.contentView = NSHostingView(rootView: HUDView(state: state))
       panel = p
     }
-    if let screen = NSScreen.main {
+    if UserDefaults.standard.string(forKey: "hudPosition") == "caret", let anchor {
+      let screen = NSScreen.screens.first(where: { $0.frame.intersects(anchor) }) ?? NSScreen.main
+      let f = screen?.visibleFrame ?? .zero
+      panel?.setFrameOrigin(
+        NSPoint(
+          x: min(max(anchor.minX, f.minX), f.maxX - 390),
+          y: min(max(anchor.minY - 64, f.minY), f.maxY - 56)))
+    } else if let screen = NSScreen.main {
       let f = screen.visibleFrame
       panel?.setFrameOrigin(NSPoint(x: f.midX - 195, y: f.minY + 28))
     }
     panel?.orderFrontRegardless()
   }
-  func hide() { panel?.orderOut(nil) }
+  func hide() {
+    dismissal?.cancel()
+    panel?.orderOut(nil)
+  }
+  func offer(_ text: String, button: String, action: @escaping () -> Void) {
+    show(text)
+    state.actionTitle = button
+    state.action = { [weak self] in
+      action()
+      self?.hide()
+    }
+    panel?.ignoresMouseEvents = false
+    dismissal = Task {
+      try? await Task.sleep(for: .seconds(12))
+      guard !Task.isCancelled else { return }
+      self.hide()
+    }
+  }
   func finish(_ text: String, error: Bool = false) {
     state.text = text
     state.error = error
-    Task {
-      try? await Task.sleep(for: .seconds(error ? 3 : 0.7))
+    dismissal?.cancel()
+    dismissal = Task {
+      try? await Task.sleep(for: .seconds(error ? 3 : 0.3))
+      guard !Task.isCancelled else { return }
       self.hide()
     }
   }

@@ -1,0 +1,208 @@
+"""Bounded streaming ASR with acoustic block and decoder-prefix cache reuse."""
+
+import asyncio
+import contextlib
+import json
+import threading
+import time
+import numpy as np
+from .models import models, compute, context_hint
+from . import store
+
+
+class StreamingVAD:
+    """Silero's actual recurrent ONNX model, accepting arbitrary 20 ms packets."""
+
+    def __init__(self, session=None):
+        if session is None:
+            models.load("vad")
+            session = models.loaded["vad"]
+        self.session = session
+        self.state = np.zeros((2, 1, 128), dtype=np.float32)
+        self.context = np.zeros((1, 64), dtype=np.float32)
+        self.pending = np.empty(0, dtype=np.float32)
+        self.speech_samples = 0
+        self.silence_samples = 0
+        self.seen_speech = False
+        self.probability = 0.0
+
+    def feed(self, audio):
+        self.pending = np.concatenate([self.pending, audio])
+        while len(self.pending) >= 512:
+            block, self.pending = self.pending[:512].reshape(1, -1), self.pending[512:]
+            output, self.state = self.session.run(None, dict(
+                input=np.concatenate([self.context, block], axis=1), state=self.state,
+                sr=np.array(16000, dtype=np.int64),
+            ))
+            self.context = block[:, -64:]
+            self.probability = float(output[0][0])
+            if self.probability >= 0.5:
+                self.speech_samples += 512
+                self.silence_samples = 0
+                self.seen_speech = True
+            else:
+                self.silence_samples += 512
+                self.speech_samples = 0
+        return self.probability
+
+    @property
+    def endpoint(self):
+        return self.seen_speech and self.silence_samples >= 9600
+
+    @property
+    def barge_in(self):
+        return self.speech_samples >= 4800
+
+
+class Decoder:
+    def __init__(self, context):
+        from mlx_qwen3_asr.streaming import init_streaming
+
+        models.load(models.active_asr)
+        self.model = models.loaded[models.active_asr]
+        self.state = init_streaming(
+            model=models.paths[models.active_asr], context=context_hint(context),
+            chunk_size_sec=0.4, max_context_sec=30,
+            endpoint_min_chunk_sec=0.2, unfixed_token_num=2,
+            unfixed_chunk_num=2, finalization_mode="latency",
+        )
+
+    def feed(self, audio):
+        from mlx_qwen3_asr.streaming import feed_audio
+
+        self.state = feed_audio(audio, self.state, model=self.model)
+        return self.state.text, self.state.stable_text
+
+    def finish(self):
+        from mlx_qwen3_asr.streaming import finish_streaming, streaming_metrics
+
+        self.state = finish_streaming(self.state, model=self.model)
+        return self.state.text, streaming_metrics(self.state)
+
+
+def join_text(prefix, suffix):
+    if prefix and suffix and prefix[-1:].isascii() and suffix[:1].isascii():
+        return prefix.rstrip() + " " + suffix.lstrip()
+    return prefix + suffix
+
+
+async def session(ws, events, start, config):
+    if start.get("sample_rate", 16000) != 16000 or start.get("format", "pcm_s16le") != "pcm_s16le":
+        raise ValueError("ASR 需要 16kHz 单声道 PCM16")
+    inbox = asyncio.Queue(maxsize=64)
+    cancelled = threading.Event()
+
+    async def receive():
+        try:
+            while True:
+                message = await ws.receive()
+                if message.get("type") == "websocket.disconnect":
+                    cancelled.set()
+                    await inbox.put(None)
+                    return
+                frame = message.get("bytes")
+                if frame is not None:
+                    if len(frame) % 2 or len(frame) > 32000:
+                        await inbox.put(ValueError("PCM16 数据包须为偶数字节，且不超过 1 秒"))
+                        return
+                    await inbox.put(frame)
+                elif message.get("text"):
+                    kind = json.loads(message["text"]).get("type")
+                    if kind in ["cancel", "stop"]:
+                        if kind == "cancel":
+                            cancelled.set()
+                        await inbox.put(None)
+                        return
+        except Exception as e:
+            await inbox.put(e)
+
+    receiver = asyncio.create_task(receive())
+    await events.send("ready", sample_rate=16000, backend="mlx-qwen3-asr-cached", window_seconds=30)
+    context = start.get("context", {})
+    if not isinstance(context, dict):
+        raise ValueError("context 必须是对象")
+    decoder = None
+    vad = None
+    audio_parts = []
+    sample_count = 0
+    last_text = ""
+    committed = ""
+    pending = np.empty(0, dtype=np.float32)
+    second_pass_ms = 0.0
+    metrics = []
+
+    async def finish_chunk():
+        nonlocal decoder, committed, audio_parts, sample_count, second_pass_ms, pending, last_text
+        if decoder is None:
+            audio_parts, sample_count = [], 0
+            return
+        if len(pending):
+            await compute(decoder.feed, pending)
+            pending = np.empty(0, dtype=np.float32)
+        text, cache_metrics = await compute(decoder.finish)
+        metrics.append(cache_metrics)
+        if start.get("two_pass", True) and audio_parts and not cancelled.is_set():
+            then = time.monotonic()
+            refined = await compute(models.transcribe, np.concatenate(audio_parts), context)
+            second_pass_ms += (time.monotonic() - then) * 1000
+            text = refined or text
+        committed = join_text(committed, text)
+        last_text = committed
+        decoder, audio_parts, sample_count = None, [], 0
+
+    try:
+        while not cancelled.is_set():
+            packet = await inbox.get()
+            if isinstance(packet, Exception):
+                raise packet
+            if packet is None:
+                break
+            audio = np.frombuffer(packet, dtype="<i2").astype(np.float32) / 32768
+            rms = float(np.sqrt(np.mean(audio * audio))) if len(audio) else 0
+            if vad is None and rms > 0.002:
+                vad = await asyncio.to_thread(StreamingVAD)
+            if vad:
+                vad.feed(audio)
+            if decoder is None and rms <= 0.002:
+                continue
+            if decoder is None:
+                decoder = await compute(Decoder, context)
+            audio_parts.append(audio)
+            sample_count += len(audio)
+            pending = np.concatenate([pending, audio])
+            if len(pending) >= 6400:
+                text, stable = await compute(decoder.feed, pending)
+                pending = np.empty(0, dtype=np.float32)
+                whole = join_text(committed, text)
+                if whole != last_text:
+                    await events.send("partial", text=whole, stable_len=len(join_text(committed, stable)))
+                    last_text = whole
+            # Commit at a real silence endpoint; hard bound also permits uninterrupted dictation.
+            endpoint = vad is not None and vad.endpoint and sample_count >= 8000
+            if endpoint or sample_count >= 448000:
+                await finish_chunk()
+                await events.send("partial", text=committed, stable_len=len(committed))
+                if endpoint and start.get("auto_endpoint", False):
+                    break
+                if vad:
+                    vad.seen_speech = False
+        if cancelled.is_set():
+            return
+        then = time.monotonic()
+        await finish_chunk()
+        raw_text = committed
+        if config.get("cleanup_enabled") and committed:
+            from .llm import tidy
+            committed = await tidy(committed, cancelled)
+        tail_ms = (time.monotonic() - then) * 1000
+        await events.send("final", text=committed, raw_text=raw_text, cache_metrics=metrics,
+                          latency_ms=dict(tail=tail_ms, second_pass=second_pass_ms))
+        if config["history_enabled"] and committed:
+            with store.connect() as db:
+                db.execute("INSERT INTO history(id,text,app,created_at,latency,raw_text) VALUES(?,?,?,?,?,?)", (
+                    store.uid("dictation"), committed, context.get("app", ""), store.now(), tail_ms, raw_text,
+                ))
+    finally:
+        cancelled.set()
+        receiver.cancel()
+        await asyncio.gather(receiver, return_exceptions=True)

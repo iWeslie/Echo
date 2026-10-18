@@ -14,6 +14,13 @@ from .store import ROOT
 os.environ.setdefault("HF_HOME", str(ROOT / "models" / "huggingface"))
 CATALOG = [
     dict(
+        id="llm-local",
+        name="Qwen3 · 4B Instruct · 4bit",
+        role="llm",
+        repo="mlx-community/Qwen3-4B-Instruct-2507-4bit",
+        size_gb=2.3,
+    ),
+    dict(
         id="asr-standard",
         name="Qwen3 ASR · 1.7B",
         role="asr",
@@ -69,8 +76,16 @@ CATALOG = [
         repo="FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
         size_gb=0.028,
     ),
+    dict(
+        id="overlap", name="Pyannote · 多人重叠检测", role="overlap",
+        repo="onnx-community/pyannote-segmentation-3.0", size_gb=0.006,
+    ),
 ]
 AUXILIARY = {
+    "overlap": (
+        "segmentation-3.0.onnx",
+        "https://huggingface.co/onnx-community/pyannote-segmentation-3.0/resolve/733a93b6473d019a773298e08cefa686894b1854/onnx/model.onnx",
+    ),
     "vad": (
         "silero_vad.onnx",
         "https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad.onnx",
@@ -83,11 +98,42 @@ AUXILIARY = {
 EXECUTOR = concurrent.futures.ThreadPoolExecutor(
     max_workers=1, thread_name_prefix="voicedock-metal"
 )
-INTERACTIVE = threading.Event()
+class InteractiveUsers:
+    """A second session cannot clear another session's foreground reservation."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.count = 0
+
+    def set(self):
+        with self.lock:
+            self.count += 1
+
+    def clear(self):
+        with self.lock:
+            self.count = max(0, self.count - 1)
+
+    def is_set(self):
+        with self.lock:
+            return self.count > 0
+
+
+INTERACTIVE = InteractiveUsers()
 
 
 async def compute(fn, *args):
-    return await asyncio.get_running_loop().run_in_executor(EXECUTOR, fn, *args)
+    future = asyncio.get_running_loop().run_in_executor(EXECUTOR, fn, *args)
+    try:
+        return await asyncio.shield(future)
+    except asyncio.CancelledError:
+        # A Metal generator must finish its current step on its owning thread.
+        # Cancelling the asyncio wrapper must not abandon live MLX stream contexts.
+        while not future.done():
+            try:
+                await asyncio.shield(future)
+            except asyncio.CancelledError:
+                continue
+        raise
 
 
 class Models:
@@ -95,8 +141,10 @@ class Models:
         self.loaded = {}
         self.paths = {}
         self.states = {}
+        self.progress = {}
         self.active_asr = "asr-standard"
         self.active_tts = "tts-standard"
+        self.active_llm = "llm-local"
         self.last_tts = time.monotonic()
 
     def entry(self, mid):
@@ -133,12 +181,35 @@ class Models:
                         if installed
                         else "missing",
                     ),
+                    **self.progress.get(item["id"], {}),
                 )
             )
         return out
 
-    def download(self, mid):
+    def download(self, mid, progress=None):
         from huggingface_hub import snapshot_download
+        from huggingface_hub.utils import tqdm
+
+        owner = self
+
+        class DownloadProgress(tqdm):
+            def update(self, n=1):
+                result = super().update(n)
+                self.report()
+                return result
+
+            def refresh(self, *args, **kwargs):
+                result = super().refresh(*args, **kwargs)
+                self.report()
+                return result
+
+            def report(self):
+                if getattr(self, "unit", "") != "B" or "Downloading bytes" not in getattr(self, "desc", ""):
+                    return
+                data = dict(downloaded_bytes=int(self.n), total_bytes=int(self.total or 0))
+                owner.progress[mid] = data
+                if progress:
+                    progress(data)
 
         self.states[mid] = "downloading"
         try:
@@ -149,11 +220,20 @@ class Models:
                 path = ROOT / "models" / "auxiliary" / name
                 path.parent.mkdir(exist_ok=True)
                 partial = path.with_suffix(".partial")
-                urllib.request.urlretrieve(url, partial)
+                def report(block, size, total):
+                    data = dict(downloaded_bytes=min(block*size, total) if total > 0 else block*size, total_bytes=max(0, total))
+                    self.progress[mid] = data
+                    if progress:
+                        progress(data)
+                urllib.request.urlretrieve(url, partial, reporthook=report)
+                if mid == "overlap":
+                    import hashlib
+                    if hashlib.sha256(partial.read_bytes()).hexdigest() != "057ee564753071c0b09b5b611648b50ac188d50846bff5f01e9f7bbf1591ea25":
+                        raise ValueError("重叠检测模型校验失败，请重新下载")
                 partial.replace(path)
                 self.paths[mid] = str(path)
             else:
-                self.paths[mid] = snapshot_download(self.entry(mid)["repo"])
+                self.paths[mid] = snapshot_download(self.entry(mid)["repo"], tqdm_class=DownloadProgress)
             self.states[mid] = "installed"
         except Exception:
             self.states[mid] = "error"
@@ -185,11 +265,18 @@ class Models:
             path = self.paths.get(mid) or snapshot_download(
                 entry["repo"], local_files_only=True
             )
-            if entry["role"] in ["asr", "aligner"]:
-                from mlx_audio.stt.utils import load_model
+            self.paths[mid] = str(path)
+            if entry["role"] == "asr":
+                from mlx_qwen3_asr.load_models import load_model as load_asr
 
-                if entry["role"] == "asr":
-                    self.active_asr = mid
+                self.active_asr = mid
+                load_model = lambda p: load_asr(p)[0]
+            elif entry["role"] == "aligner":
+                from mlx_audio.stt.utils import load_model
+            elif entry["role"] == "llm":
+                from mlx_lm import load as load_model
+
+                self.active_llm = mid
             else:
                 from mlx_audio.tts.utils import load_model
 
@@ -215,14 +302,13 @@ class Models:
             pass
 
     def transcribe(self, audio, context=None):
+        from mlx_qwen3_asr import transcribe
+
         self.load(self.active_asr)
         model = self.loaded[self.active_asr]
-        kwargs = dict(max_tokens=512)
         context = context or {}
-        if isinstance(context, dict):
-            kwargs["hotwords"] = context.get("hotwords", [])
-            kwargs["system_prompt"] = str(context.get("before_text", ""))[-300:] or None
-        result = model.generate(audio, **kwargs)
+        hint = context_hint(context)
+        result = transcribe(audio, model=model, context=hint, max_new_tokens=512)
         return result.text.strip()
 
     def align(self, audio, text):
@@ -252,14 +338,32 @@ class Models:
             args["streaming_interval"] = float(
                 os.environ.get("VOICEDOCK_TTS_CHUNK_S", "0.48")
             )
-        if "speed" in parameters:
-            args["speed"] = speed
-        for result in model.generate(**args):
-            if cancelled and cancelled.is_set():
-                break
-            audio = np.asarray(result.audio, dtype=np.float32).reshape(-1)
-            output(audio, int(getattr(result, "sample_rate", 24000)))
+        # Upstream Qwen Base accepts a speed parameter but does not apply it.
+        # Apply a stateful pitch-preserving time stretch to streamed output instead.
+        tempo = None
+        if speed != 1:
+            from .tempo import StreamingTempo
+            tempo = StreamingTempo(speed, output, cancelled or threading.Event())
+        try:
+            for result in model.generate(**args):
+                if cancelled and cancelled.is_set():
+                    break
+                audio = np.asarray(result.audio, dtype=np.float32).reshape(-1)
+                (tempo.feed if tempo else output)(audio, int(getattr(result, "sample_rate", 24000)))
+        finally:
+            if tempo:
+                tempo.close()
         self.last_tts = time.monotonic()
 
 
 models = Models()
+
+
+def context_hint(context):
+    if not isinstance(context, dict):
+        return str(context)[:300]
+    words = context.get("hotwords", [])
+    parts = [" ".join(str(w)[:80] for w in words[:100]), str(context.get("app", "")),
+             str(context.get("window_title", "")), str(context.get("before_text", ""))[-200:],
+             " ".join(str(x) for x in context.get("recent", [])[:3])]
+    return " ".join(p for p in parts if p).strip()[:300]

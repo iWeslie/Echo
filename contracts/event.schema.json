@@ -24,7 +24,8 @@
         "llm_delta",
         "metrics",
         "barge_in",
-        "turn_done"
+        "turn_done",
+        "user_partial"
       ]
     },
     "session_id": {

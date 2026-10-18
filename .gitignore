@@ -9,3 +9,5 @@ runtime/
 *.xcuserstate
 xcuserdata/
 .DS_Store
+
+*.ses

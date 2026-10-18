@@ -1,12 +1,11 @@
-# ADR-0004: L1 is the default; remote SFT remains experimental
-
-## Evidence
-[Official Qwen3-TTS fine-tuning instructions](https://github.com/QwenLM/Qwen3-TTS/tree/main/finetuning) specify audio/text/ref_audio JSONL, preparation with the 12Hz tokenizer, and the single-speaker SFT script. The current source revision is pinned in training.py. It is not a validated model release.
+# ADR-0004: Entirely local voice adaptation
 
 ## Decision
-Implement generic SSH preflight, explicit dataset upload acknowledgement, rsync, the official SFT commands, streamed logs, checkpoint download and the installed MLX conversion entry point. Use SFT rather than an unverified third-party LoRA implementation. Dataset paths are rewritten to their destination and commands are quoted/validated.
 
-Do not register or activate converted checkpoints automatically. A converted weight directory alone does not prove quality or inference compatibility. L1 remains the default while quality evaluation and the full remote round trip are unverified.
+The user's direct clarification on 2026-10-18 supersedes the attached reference's cloud and remote SFT sections. ASR, open-source language model replies and TTS all execute on the Mac. No Claude account, API key, SSH configuration, upload or remote CUDA host is required.
+
+The application creates zero-shot voices from local reference recordings, supports multiple reference expressions, evaluates locally and exports reusable datasets. Remote training code and UI have been removed; legacy remote training routes return a clear discontinued response.
 
 ## Consequences
-The remote workflow cannot be accepted without an authorized CUDA host. Automatic selection of the best checkpoint and L1/L2 quality rollback remain open work rather than simulated successes.
+
+A local dataset export is not a completed fine-tuning run. No trained checkpoint or remote training acceptance is claimed. Voice files, recordings and model inference remain local; the optional user-enabled robot bridge has its own authenticated local-network listener.

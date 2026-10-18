@@ -2,204 +2,325 @@ import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
-  @EnvironmentObject var store: AppState
-  @EnvironmentObject var engine: EngineClient
-  @EnvironmentObject var permissions: PermissionsCenter
-  @State private var key = ""
-  @State private var model = "claude-haiku-5-5"
-  @State private var prompt = "你的回答将被直接转成语音。用口语化的短句；先用一句不超过12个字的话直接回应；不要使用Markdown、列表、表情符号或代码块。"
-  @State private var saved = false
+  @EnvironmentObject private var store: AppState
+  @EnvironmentObject private var engine: EngineClient
+  @EnvironmentObject private var permissions: PermissionsCenter
+  @AppStorage("settingsTab") private var tab = "general"
+  @AppStorage("inputDevice") private var inputDevice = ""
+  @AppStorage("outputDevice") private var outputDevice = ""
+  @AppStorage("appearance") private var appearance = "system"
+  @AppStorage("hudPosition") private var hudPosition = "bottom"
   @AppStorage("shortcut") private var shortcut = "fn"
   @AppStorage("hotkeyToggle") private var toggle = false
+  @AppStorage("customKeyCode") private var customKeyCode = 0
+  @AppStorage("customKeyFlags") private var customKeyFlags = 0
   @AppStorage("holdThreshold") private var hold = 250.0
-  @AppStorage("sshHost") private var host = ""
-  @AppStorage("sshUser") private var username = ""
-  @State private var gpuResult = ""
-  @State private var checking = false
+  @State private var prompt = "你的回答将被直接转成语音。用口语化的短句；先用一句不超过12个字的话直接回应；不要使用Markdown、列表、表情符号或代码块。"
+  @State private var rules = AppRules.all
+  @State private var saved = false
+  @State private var cleanup = false
+  @State private var historyDays = 30
+  @State private var memoryProfile = "standard"
+  @State private var devices = AudioDevices.all()
   @State private var launchAtLogin = false
   @State private var robotEnabled = false
   @State private var robotPort = 8765
   @State private var robotToken = ""
+  @State private var clearHistory = false
+  @State private var ready = false
+
   var body: some View {
-    VStack(spacing: 22) {
-      Panel {
-        VStack(alignment: .leading, spacing: 20) {
-          SectionLabel(title: "系统权限", detail: "授权后自动刷新")
-          permissionRow("麦克风", detail: "采集语音，在本机识别", icon: "mic", granted: permissions.microphone) {
-            Task { await permissions.requestMic() }
-          }
-          Divider()
-          permissionRow(
-            "输入监控", detail: "监听 Fn 等全局热键", icon: "keyboard", granted: permissions.monitoring
-          ) { permissions.requestMonitoring() }
-          Divider()
-          permissionRow(
-            "辅助功能", detail: "读取可编辑焦点，并将文字写入输入区", icon: "cursorarrow.click",
-            granted: permissions.accessibility
-          ) { permissions.requestAX() }
-          Divider()
-          HStack {
-            Text("地球键行为").font(.system(size: 12))
-            Spacer()
-            Text("请设置为“不执行任何操作”").font(.system(size: 10)).foregroundStyle(.secondary)
-            Button("键盘设置") {
-              NSWorkspace.shared.open(
-                URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!)
-            }.controlSize(.small)
+    TabView(selection: $tab) {
+      general.tabItem { Label("通用", systemImage: "gearshape") }.tag("general")
+      dictation.tabItem { Label("听写", systemImage: "waveform") }.tag("dictation")
+      models.tabItem { Label("模型", systemImage: "square.stack.3d.up") }.tag("models")
+      conversation.tabItem { Label("对话", systemImage: "bubble.left.and.bubble.right") }.tag(
+        "conversation")
+      privacy.tabItem { Label("权限", systemImage: "hand.raised") }.tag("privacy")
+      advanced.tabItem { Label("高级", systemImage: "slider.horizontal.3") }.tag("advanced")
+    }
+    .frame(width: 720, height: 610)
+    .task { await load() }
+    .onChange(of: rules) { _, value in AppRules.all = value }
+    .onChange(of: shortcut) { _, _ in applyHotkey() }
+    .onChange(of: toggle) { _, _ in applyHotkey() }
+    .onChange(of: hold) { _, _ in applyHotkey() }
+    .onChange(of: customKeyCode) { _, _ in applyHotkey() }
+    .onChange(of: customKeyFlags) { _, _ in applyHotkey() }
+    .onChange(of: store.saveHistory) { _, _ in saveHistorySettings() }
+    .onChange(of: historyDays) { _, _ in saveHistorySettings() }
+    .onChange(of: store.prebuffer) { _, _ in store.prepareMicrophone() }
+    .alert("清空听写历史？", isPresented: $clearHistory) {
+      Button("取消", role: .cancel) {}
+      Button("清空历史", role: .destructive) {
+        Task {
+          await store.perform {
+            _ = try await engine.raw("/v1/history", method: "DELETE")
+            await store.refresh()
           }
         }
       }
-      Panel {
-        VStack(alignment: .leading, spacing: 18) {
-          SectionLabel(
-            title: "本地模型", detail: String(format: "%.0f MB 引擎内存", engine.health?.memory_mb ?? 0))
-          Text("模型下载后可离线使用。模型加载与真实推理通过 Apple Silicon 的 MLX 执行。").font(.system(size: 11))
+    } message: {
+      Text("此操作会删除保存在这台 Mac 上的听写记录。")
+    }
+    .alert(
+      "VoiceDock",
+      isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })
+    ) {
+      Button("好", role: .cancel) { store.error = nil }
+    } message: {
+      Text(store.error ?? "")
+    }
+  }
+
+  private var general: some View {
+    Form {
+      Section {
+        Picker("外观", selection: $appearance) {
+          Text("跟随系统").tag("system")
+          Text("浅色").tag("light")
+          Text("深色").tag("dark")
+        }
+        Toggle("登录时打开 VoiceDock", isOn: $launchAtLogin).onChange(of: launchAtLogin) { _, value in
+          guard ready else { return }
+          do {
+            if value {
+              try SMAppService.mainApp.register()
+            } else {
+              try SMAppService.mainApp.unregister()
+            }
+          } catch {
+            store.error = error.localizedDescription
+            launchAtLogin = SMAppService.mainApp.status == .enabled
+          }
+        }
+      }
+      Section("音频设备") {
+        Picker("麦克风", selection: $inputDevice) {
+          Text("系统默认").tag("")
+          ForEach(devices.filter(\.input)) { Text($0.name).tag($0.id) }
+        }
+        Picker("扬声器", selection: $outputDevice) {
+          Text("系统默认").tag("")
+          ForEach(devices.filter(\.output)) { Text($0.name).tag($0.id) }
+        }
+        if devices.first(where: { $0.id == inputDevice })?.bluetooth == true {
+          Label("蓝牙麦克风可能进入通话模式，降低音质。可改用 Mac 内建麦克风。", systemImage: "info.circle").font(.callout)
             .foregroundStyle(.secondary)
-          ForEach(engine.health?.models ?? []) { m in
-            HStack(spacing: 12) {
-              Image(systemName: m.role == "asr" ? "waveform" : "speaker.wave.2").foregroundStyle(
-                Color.dockAccent
-              ).frame(width: 23)
-              VStack(alignment: .leading, spacing: 5) {
-                Text(m.name).font(.system(size: 12, weight: .medium))
-                Text("约 \(m.size_gb,specifier:"%.1f") GB · \(modelState(m.state))").font(
-                  .system(size: 10)
-                ).foregroundStyle(.secondary)
-              }
-              Spacer()
-              if m.state == "loaded" {
-                Button("卸载") { Task { await store.runModel(m, action: "unload") } }.controlSize(
-                  .small)
-              } else if m.state == "installed" {
-                Button("加载") { Task { await store.runModel(m, action: "load") } }.controlSize(
-                  .small)
-              } else if ["downloading", "loading"].contains(m.state) {
-                ProgressView().controlSize(.small)
-              } else {
-                Button(m.state == "error" ? "重试下载" : "下载") {
-                  Task { await store.runModel(m, action: "download") }
-                }.controlSize(.small)
-              }
-            }.padding(.vertical, 8)
+        }
+        HStack {
+          Button("刷新设备") { devices = AudioDevices.all() }
+          Spacer()
+          Button("应用设备") {
+            store.capture.stop()
+            store.playback.stop()
+            store.prepareMicrophone()
+          }
+        }
+      }.disabled(store.recording || store.conversing || store.synthesizing)
+      Section {
+        LabeledContent(
+          "版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        )
+        LabeledContent("处理方式", value: "这台 Mac · Apple Silicon")
+      }
+    }.formStyle(.grouped)
+  }
+
+  private var dictation: some View {
+    Form {
+      Section("快捷键") {
+        Picker("听写快捷键", selection: $shortcut) {
+          Text("Fn / 地球键").tag("fn")
+          Text("右 Option").tag("option")
+          Text("右 Command").tag("command")
+          Text("自定义组合键").tag("custom")
+        }
+        if shortcut == "custom" {
+          LabeledContent("组合键") { ShortcutRecorder().frame(width: 200, height: 28) }
+        }
+        Toggle("按一下开始，再按一下结束", isOn: $toggle)
+        LabeledContent("长按阈值") {
+          Slider(value: $hold, in: 100...600, step: 50).frame(width: 200).accessibilityLabel("长按阈值")
+          Text("\(Int(hold)) ms").monospacedDigit().frame(width: 60, alignment: .trailing)
+        }.disabled(toggle)
+        Picker("浮动听写条", selection: $hudPosition) {
+          Text("屏幕底部").tag("bottom")
+          Text("跟随光标").tag("caret")
+        }
+      }
+      Section("识别与上屏") {
+        Picker("上屏方式", selection: $store.insertionMode) {
+          Text("边说边上屏").tag("stream")
+          Text("完成后一次上屏").tag("final")
+          Text("按句上屏").tag("sentence")
+        }
+        Toggle("读取光标前的上下文", isOn: $store.readContext)
+        Toggle("结束时进行第二遍识别", isOn: $store.twoPass)
+        Toggle("保留 300 ms 麦克风预缓冲", isOn: $store.prebuffer)
+        Text("预缓冲保存在内存中，用于保留开头的语音；开启时会持续显示系统麦克风指示。")
+          .font(.caption).foregroundStyle(.secondary)
+        TextField("热词", text: $store.hotwords, prompt: Text("用逗号分隔"))
+      }
+      Section("历史") {
+        Toggle("保留本地听写历史", isOn: $store.saveHistory)
+        Picker("自动删除", selection: $historyDays) {
+          Text("7 天后").tag(7)
+          Text("30 天后").tag(30)
+          Text("90 天后").tag(90)
+          Text("永不").tag(0)
+        }.disabled(!store.saveHistory)
+        Button("清空听写历史…", role: .destructive) { clearHistory = true }.disabled(
+          store.history.isEmpty)
+      }
+      Section("应用规则") {
+        ForEach($rules) { $rule in
+          DisclosureGroup {
+            Toggle("在此应用中启用听写", isOn: $rule.enabled)
+            Picker("写入方式", selection: $rule.method) {
+              Text("自动").tag("auto")
+              Text("辅助功能").tag("ax")
+              Text("模拟键入").tag("unicode")
+              Text("粘贴").tag("paste")
+            }
+            Toggle("读取上下文", isOn: $rule.readContext)
+            Button("移除此规则", role: .destructive) { rules.removeAll { $0.id == rule.id } }
+          } label: {
+            Label(rule.name, systemImage: "app")
+          }
+        }
+        Button("添加正在运行的应用…") {
+          for application in NSWorkspace.shared.runningApplications
+          where application.activationPolicy == .regular {
+            guard let id = application.bundleIdentifier, !rules.contains(where: { $0.id == id })
+            else { continue }
+            var rule = AppRules.rule(id)
+            rule.name = application.localizedName ?? id
+            rules.append(rule)
           }
         }
       }
-      Panel {
-        VStack(alignment: .leading, spacing: 18) {
-          SectionLabel(title: "听写偏好")
-          HStack {
-            Picker("热键", selection: $shortcut) {
-              Text("Fn / 🌐").tag("fn")
-              Text("右 Option").tag("option")
-              Text("右 Command").tag("command")
-            }
-            Toggle("单击切换", isOn: $toggle)
-          }
-          HStack {
-            Text("长按阈值").font(.system(size: 12))
-            Slider(value: $hold, in: 100...600, step: 50)
-            Text("\(Int(hold)) ms").font(.system(size: 10, design: .monospaced)).frame(width: 55)
-          }
-          Picker("上屏方式", selection: $store.insertionMode) {
-            Text("边说边上屏").tag("stream")
-            Text("松开后一次上屏").tag("final")
-          }
-          Toggle("读取输入区光标前的上下文", isOn: $store.readContext)
-          Toggle("结束时进行第二遍识别", isOn: $store.twoPass)
-          Toggle("保留本地听写历史", isOn: $store.saveHistory)
-          TextField("热词，用逗号分隔", text: $store.hotwords).textFieldStyle(.roundedBorder)
-          HStack {
-            Button("清空听写历史", role: .destructive) {
-              Task {
-                await store.perform {
-                  let _ = try await store.engine.raw("/v1/history", method: "DELETE")
-                  await store.refresh()
-                }
-              }
-            }
-            Spacer()
-            Button("应用偏好") {
-              store.hotkey.keyCode = shortcut == "fn" ? 63 : shortcut == "option" ? 61 : 54
-              store.hotkey.toggle = toggle
-              store.hotkey.holdMs = Int(hold)
-              store.hotkey.start()
-              Task {
-                _ = try? await engine.raw(
-                  "/v1/config", body: ["history_enabled": store.saveHistory])
-              }
-            }
-          }
+    }.formStyle(.grouped)
+  }
+
+  private var models: some View {
+    Form {
+      Section {
+        Picker("模型档位", selection: $memoryProfile) {
+          Text("低内存 · ASR 0.6B / TTS 4bit").tag("low")
+          Text("标准 · ASR 1.7B / TTS 0.6B").tag("standard")
+          Text("高质量 · ASR 1.7B / TTS 1.7B").tag("quality")
         }
-      }
-      Panel {
-        VStack(alignment: .leading, spacing: 18) {
-          SectionLabel(title: "Claude", detail: "只有对话内容会发送到云端")
-          SecureField("API Key · 保存在 macOS 钥匙串", text: $key).textFieldStyle(.roundedBorder)
-          TextField("模型名称", text: $model).textFieldStyle(.roundedBorder)
-          Text("面向语音的系统提示词").font(.system(size: 11)).foregroundStyle(.secondary)
-          TextEditor(text: $prompt).font(.system(size: 12)).frame(height: 90)
-            .scrollContentBackground(.hidden)
-          HStack {
-            if saved {
-              Label("已保存到钥匙串", systemImage: "checkmark").font(.system(size: 10)).foregroundStyle(
-                Color.dockAccent)
-            }
-            Spacer()
-            Button("保存 Claude 设置") {
-              Task {
-                await store.perform {
-                  try Keychain.save(key)
-                  _ = try await engine.raw(
-                    "/v1/config",
-                    body: ["claude_key": key, "claude_model": model, "system_prompt": prompt])
-                  saved = true
-                }
-              }
-            }.buttonStyle(.borderedProminent)
-          }
-        }
-      }
-      Panel {
-        VStack(alignment: .leading, spacing: 18) {
-          SectionLabel(title: "远程 CUDA 主机", detail: "L2 深度微调")
-          HStack {
-            TextField("SSH 主机", text: $host)
-            TextField("用户名", text: $username)
-          }.textFieldStyle(.roundedBorder)
-          Text("使用系统 ssh-agent 中的密钥。首次连接请先在终端确认主机指纹。").font(.system(size: 11)).foregroundStyle(
+        HStack {
+          Text("引擎内存：\(engine.health?.memory_mb ?? 0, specifier: "%.0f") MB").foregroundStyle(
             .secondary)
-          HStack {
-            if checking { ProgressView().controlSize(.small) }
-            Text(gpuResult).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(
-              .enabled)
-            Spacer()
-            Button("检查 GPU") {
-              checking = true
-              Task {
-                await store.perform {
-                  let obj = try await engine.raw(
-                    "/v1/training/preflight", body: ["host": host, "user": username])
-                  gpuResult = obj["gpu"] as? String ?? ""
-                  if gpuResult.isEmpty { gpuResult = obj["error"] as? String ?? "未检测到 GPU" }
+          Spacer()
+          Button("应用档位") {
+            Task {
+              await store.perform {
+                let result = try await engine.raw("/v1/profile", body: ["profile": memoryProfile])
+                if let missing = result["missing"] as? [String], !missing.isEmpty {
+                  store.error = "请先下载对应模型：" + missing.joined(separator: ", ")
                 }
-                checking = false
+                await store.refresh()
               }
-            }.disabled(host.isEmpty || username.isEmpty || checking)
+            }
+          }
+        }
+      }.disabled(store.recording || store.synthesizing || store.conversing)
+      ForEach(
+        [
+          ("asr", "语音识别"), ("llm", "本地对话"), ("tts", "语音合成"), ("aligner", "时间对齐"), ("vad", "语音活动检测"),
+          ("speaker", "说话人匹配"), ("overlap", "重叠说话检测"),
+        ], id: \.0
+      ) {
+        role, title in
+        Section(title) {
+          ForEach((engine.health?.models ?? []).filter { $0.role == role }) { model in
+            modelRow(model)
           }
         }
       }
-      Panel {
-        VStack(alignment: .leading, spacing: 18) {
-          SectionLabel(title: "机器人与诊断")
-          Text("Python SDK 使用当前引擎的本地接口。局域网桥接默认关闭；独立端口与 token 可由启动参数开启。").font(.system(size: 11))
-            .foregroundStyle(.secondary)
-          Toggle("开启局域网机器人桥接", isOn: $robotEnabled)
-          if robotEnabled {
-            HStack {
-              TextField("端口", value: $robotPort, format: .number).frame(width: 100)
-              SecureField("独立 token（至少 24 字符）", text: $robotToken)
-            }.textFieldStyle(.roundedBorder)
+      Section { Text("首次下载需要网络。下载完成后，识别、对话和合成均可离线运行。").font(.caption).foregroundStyle(.secondary) }
+    }.formStyle(.grouped)
+  }
+
+  private var conversation: some View {
+    Form {
+      Section("本地对话") {
+        VoicePicker()
+        Toggle("听写结束后用本地模型整理标点和重复", isOn: $cleanup)
+        Text("Qwen 开源模型在这台 Mac 上运行，无需账号或 API Key。").font(.caption).foregroundStyle(.secondary)
+      }
+      Section {
+        TextEditor(text: $prompt).font(.body).frame(height: 180).accessibilityLabel("对话系统提示词")
+      } header: {
+        Text("系统提示词")
+      } footer: {
+        Text("回复会直接转成语音，建议使用简短的口语句子。")
+      }
+      Section {
+        HStack {
+          if saved { Label("已保存在本机", systemImage: "checkmark").foregroundStyle(.secondary) }
+          Spacer()
+          Button("保存对话设置") {
+            Task {
+              await store.perform {
+                _ = try await engine.raw(
+                  "/v1/config", body: ["system_prompt": prompt, "cleanup_enabled": cleanup])
+                saved = true
+              }
+            }
           }
+        }
+      }
+    }.formStyle(.grouped).onChange(of: prompt) { _, _ in saved = false }.onChange(of: cleanup) {
+      _, _ in saved = false
+    }
+  }
+
+  private var privacy: some View {
+    Form {
+      Section("系统权限") {
+        permissionRow("麦克风", detail: "采集语音并在本机识别。", icon: "mic", granted: permissions.microphone) {
+          Task { await permissions.requestMic() }
+        }
+        permissionRow(
+          "输入监控", detail: "响应 Fn 等全局听写快捷键。", icon: "keyboard", granted: permissions.monitoring
+        ) { permissions.requestMonitoring() }
+        permissionRow(
+          "辅助功能", detail: "读取输入焦点，并将文字写入光标位置。", icon: "cursorarrow.click",
+          granted: permissions.accessibility
+        ) { permissions.requestAX() }
+      }
+      Section("键盘") {
+        LabeledContent("Fn / 地球键") {
+          Button("打开键盘设置…") {
+            NSWorkspace.shared.open(
+              URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!)
+          }
+        }
+        Text("使用 Fn 听写时，将系统的“按下地球键时”设为“不执行任何操作”。").font(.caption).foregroundStyle(.secondary)
+      }
+      Section("本地数据") {
+        Text("语音、转写、对话和参考音色在本机处理。诊断文件不包含录音、听写正文或密钥。")
+        Button("打开数据文件夹…") { openData() }
+      }
+    }.formStyle(.grouped)
+  }
+
+  private var advanced: some View {
+    Form {
+      Section("机器人桥接") {
+        Toggle("允许局域网机器人连接", isOn: $robotEnabled)
+        if robotEnabled {
+          TextField("端口", value: $robotPort, format: .number)
+          SecureField("独立访问令牌", text: $robotToken)
+          Text("令牌至少 24 个字符，保存在系统钥匙串中。").font(.caption).foregroundStyle(.secondary)
+        }
+        HStack {
+          Text("默认仅允许本机连接。").font(.caption).foregroundStyle(.secondary)
+          Spacer()
           Button("应用桥接设置") {
             Task {
               await store.perform {
@@ -209,71 +330,128 @@ struct SettingsView: View {
                   body: ["enabled": robotEnabled, "port": robotPort, "token": robotToken])
               }
             }
-          }
-          HStack {
-            Label(engine.state, systemImage: "server.rack").font(.system(size: 11))
-            Spacer()
-            Button("刷新健康状态") { Task { await store.refresh() } }
-            Button("打开数据目录") {
-              if let path = engine.health?.data_root {
-                NSWorkspace.shared.open(URL(fileURLWithPath: path))
+          }.disabled(robotEnabled && (robotToken.count < 24 || !(1024...65535).contains(robotPort)))
+        }
+      }
+      Section("诊断") {
+        LabeledContent("引擎状态", value: engine.state)
+        HStack {
+          Button("刷新状态") { Task { await store.refresh() } }
+          Button("导出诊断…") {
+            Task {
+              await store.perform {
+                let result = try await engine.raw("/v1/diagnostics/export")
+                if let path = result["path"] as? String {
+                  NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                }
               }
             }
           }
-          Toggle("登录时启动 VoiceDock", isOn: $launchAtLogin).onChange(of: launchAtLogin) { _, value in
-            do {
-              if value {
-                try SMAppService.mainApp.register()
-              } else {
-                try SMAppService.mainApp.unregister()
-              }
-            } catch { store.error = error.localizedDescription }
-          }
+          Spacer()
+          Button("打开数据文件夹…") { openData() }
         }
       }
-    }.task {
-      key = Keychain.read()
-      robotToken = Keychain.read(account: "robot")
-      if robotToken.isEmpty { robotToken = UUID().uuidString + UUID().uuidString }
-      if let config = try? await engine.raw("/v1/robot/config", method: "GET") {
-        robotEnabled = config["enabled"] as? Bool ?? false
-        robotPort = config["port"] as? Int ?? 8765
-        if robotPort == 0 { robotPort = 8765 }
-      }
-      launchAtLogin = SMAppService.mainApp.status == .enabled
-      do {
-        let obj = try await engine.raw("/v1/config", method: "GET")
-        model = obj["claude_model"] as? String ?? model
-        prompt = obj["system_prompt"] as? String ?? prompt
-      } catch {}
-    }
+    }.formStyle(.grouped)
   }
-  func permissionRow(
-    _ title: String, detail: String, icon: String, granted: Bool, action: @escaping () -> Void
-  ) -> some View {
-    HStack(spacing: 13) {
-      Image(systemName: icon).foregroundStyle(Color.dockAccent).frame(width: 25)
-      VStack(alignment: .leading, spacing: 6) {
-        Text(title).font(.system(size: 12, weight: .medium))
-        Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
+
+  private func modelRow(_ model: EngineModel) -> some View {
+    HStack(spacing: 12) {
+      VStack(alignment: .leading, spacing: 5) {
+        Text(model.name)
+        Text("约 \(model.size_gb, specifier: "%.1f") GB · \(modelState(model.state))").font(.caption)
+          .foregroundStyle(.secondary)
       }
       Spacer()
-      if granted {
-        Label("已授权", systemImage: "checkmark.circle.fill").font(.system(size: 11)).foregroundStyle(
-          Color.dockAccent)
+      if ["downloading", "loading"].contains(model.state) {
+        if let total = model.total_bytes, total > 0 {
+          VStack(alignment: .trailing, spacing: 5) {
+            ProgressView(value: Double(model.downloaded_bytes ?? 0), total: Double(total)).frame(
+              width: 110)
+            Text(
+              "\(Double(model.downloaded_bytes ?? 0) / 1e6, specifier: "%.0f") / \(Double(total) / 1e6, specifier: "%.0f") MB"
+            ).font(.caption2).foregroundStyle(.secondary)
+          }
+        } else {
+          ProgressView().controlSize(.small)
+        }
       } else {
-        Button("去授权", action: action).controlSize(.small)
+        Button(
+          model.state == "loaded"
+            ? "卸载" : model.state == "installed" ? "加载" : model.state == "error" ? "重试" : "下载"
+        ) {
+          Task {
+            await store.runModel(
+              model,
+              action: model.state == "loaded"
+                ? "unload" : model.state == "installed" ? "load" : "download")
+          }
+        }.disabled(store.recording || store.synthesizing || store.conversing)
+      }
+    }.padding(.vertical, 4)
+  }
+  private func permissionRow(
+    _ title: String, detail: String, icon: String, granted: Bool, action: @escaping () -> Void
+  ) -> some View {
+    LabeledContent {
+      if granted {
+        Label("已授权", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+      } else {
+        Button("授权…", action: action).accessibilityLabel("授权\(title)")
+      }
+    } label: {
+      Label {
+        VStack(alignment: .leading, spacing: 5) {
+          Text(title)
+          Text(detail).font(.caption).foregroundStyle(.secondary)
+        }
+      } icon: {
+        Image(systemName: icon).frame(width: 22)
+      }
+    }.padding(.vertical, 3)
+  }
+  private func openData() {
+    if let path = engine.health?.data_root { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+  }
+  private func modelState(_ value: String) -> String {
+    [
+      "missing": "未下载", "installed": "已安装", "loaded": "已加载", "downloading": "下载中", "loading": "加载中",
+      "error": "需要重试",
+    ][value] ?? value
+  }
+  private func applyHotkey() {
+    guard ready else { return }
+    store.hotkey.custom = shortcut == "custom"
+    store.hotkey.customCode = Int64(UserDefaults.standard.integer(forKey: "customKeyCode"))
+    store.hotkey.customFlags = UInt64(UserDefaults.standard.integer(forKey: "customKeyFlags"))
+    store.hotkey.keyCode = shortcut == "fn" ? 63 : shortcut == "option" ? 61 : 54
+    store.hotkey.toggle = toggle
+    store.hotkey.holdMs = Int(hold)
+    store.hotkey.start()
+  }
+  private func saveHistorySettings() {
+    guard ready else { return }
+    Task {
+      await store.perform {
+        _ = try await engine.raw(
+          "/v1/config", body: ["history_enabled": store.saveHistory, "history_days": historyDays])
       }
     }
   }
-  func modelState(_ state: String) -> String {
-    switch state {
-    case "missing": "未下载"
-    case "installed": "已安装"
-    case "loaded": "已加载"
-    case "downloading": "下载中"
-    case "loading": "加载中"
-    default: "需要重试"
+  private func load() async {
+    robotToken = Keychain.read(account: "robot")
+    if robotToken.isEmpty { robotToken = UUID().uuidString + UUID().uuidString }
+    launchAtLogin = SMAppService.mainApp.status == .enabled
+    if let config = try? await engine.raw("/v1/robot/config", method: "GET") {
+      robotEnabled = config["enabled"] as? Bool ?? false
+      robotPort = config["port"] as? Int ?? 8765
+      if robotPort == 0 { robotPort = 8765 }
     }
+    if let config = try? await engine.raw("/v1/config", method: "GET") {
+      cleanup = config["cleanup_enabled"] as? Bool ?? false
+      historyDays = config["history_days"] as? Int ?? 30
+      memoryProfile = config["memory_profile"] as? String ?? "standard"
+      prompt = config["system_prompt"] as? String ?? prompt
+    }
+    ready = true
   }
 }

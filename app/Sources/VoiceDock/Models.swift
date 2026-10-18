@@ -12,6 +12,8 @@ struct EngineModel: Codable, Identifiable, Sendable {
   let repo: String
   let size_gb: Double
   let state: String
+  let downloaded_bytes: Int?
+  let total_bytes: Int?
 }
 struct Health: Codable, Sendable {
   let status: String
@@ -59,6 +61,11 @@ struct Clip: Codable, Identifiable, Sendable {
   let seed: Int
   let lufs: Double
   let clip_ratio: Double
+  let snr_db: Double?
+  let accomp_ratio: Double?
+  let overlap: Int?
+  let start_sample: Int?
+  let end_sample: Int?
 }
 struct Media: Codable, Identifiable, Sendable {
   struct Data: Codable, Sendable {
@@ -90,11 +97,16 @@ struct HistoryEntry: Codable, Identifiable, Sendable {
   let app: String
   let created_at: String
   let latency: Double
+  let raw_text: String?
 }
 struct Metric: Codable, Identifiable, Sendable {
   let id: String
   let response_ms: Double?
   let user_end: Double
+  let asr_final: Double?
+  let playback_started: Double?
+  let playback_finished: Double?
+  let audible_response_ms: Double?
   let llm_first_token: Double?
   let first_sentence: Double?
   let tts_first_audio: Double?
@@ -136,7 +148,7 @@ enum Page: String, CaseIterable, Identifiable {
 struct StableText {
   var committed = ""
   mutating func append(_ text: String, stableLength: Int) -> String {
-    let stable = String(text.prefix(max(0, stableLength)))
+    let stable = String(text.unicodeScalars.prefix(max(0, stableLength)))
     guard stable.hasPrefix(committed) else { return "" }
     let delta = String(stable.dropFirst(committed.count))
     committed = stable

@@ -10,7 +10,6 @@ import threading
 import time
 import zipfile
 from pathlib import Path
-import httpx
 import numpy as np
 import soundfile as sf
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -18,16 +17,29 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from . import store, studio
 from .models import models, compute, EXECUTOR, INTERACTIVE
-from .text import SentenceSplitter, StablePrefix, clean_text
+from .text import SentenceSplitter, clean_text
 
 TOKEN = os.environ.get("VOICEDOCK_TOKEN") or secrets.token_urlsafe(32)
 CONFIG = dict(
-    claude_model="claude-haiku-5-5",
+    llm_model="llm-local",
+    asr_model="asr-standard",
+    tts_model="tts-standard",
+    cleanup_enabled=False,
+    history_days=30,
+    memory_profile="standard",
     system_prompt="你的回答将被直接转成语音。用口语化的短句；先用一句不超过12个字的话直接回应；不要使用Markdown、列表、表情符号或代码块。",
     history_enabled=True,
     context_chars=300,
 )
-ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+CONFIG_PATH = store.ROOT / "settings.json"
+if CONFIG_PATH.exists():
+    saved = json.loads(CONFIG_PATH.read_text())
+    CONFIG.update({k: v for k, v in saved.items() if k in CONFIG})
+
+for role in ["asr", "tts", "llm"]:
+    mid = CONFIG.get(role + "_model")
+    if mid in [x["id"] for x in models.catalog() if x["role"] == role]:
+        setattr(models, "active_" + role, mid)
 
 
 @contextlib.asynccontextmanager
@@ -73,21 +85,22 @@ async def invalid(request, exc):
 @app.get("/v1/health")
 def health():
     import resource
+    from .diagnostics import resident_mb
 
     return dict(
         status="ok",
         version="0.1.0",
         contract_version="1.0.0",
         models=models.catalog(),
-        memory_mb=round(
-            resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1048576, 1
-        ),
+        memory_mb=resident_mb(round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1048576,1)),
         data_root=str(store.ROOT),
         capabilities=dict(
-            asr="rolling-window",
+            asr="cached-streaming",
             tts="mlx-qwen3",
             studio="optional-backends",
-            training="requires-remote-cuda",
+            llm="local-mlx",
+            deployment="offline",
+            training="local-reference-adaptation",
         ),
     )
 
@@ -106,12 +119,22 @@ async def model_action(mid: str, action: str):
     ]:
         raise HTTPException(404)
     jid, work = studio.start_job("model", lambda jid: model_work(mid, action, jid))
-    asyncio.get_running_loop().run_in_executor(EXECUTOR, work)
+    if action == "download":
+        asyncio.create_task(asyncio.to_thread(work))
+    else:
+        asyncio.get_running_loop().run_in_executor(EXECUTOR, work)
     return studio.JOBS[jid]
 
 
 def model_work(mid, action, jid):
-    getattr(models, action)(mid)
+    if action == "download":
+        def progress(data):
+            total = data["total_bytes"]
+            studio.JOBS[jid].update(progress=data["downloaded_bytes"]/total if total else 0,
+                message=f"已下载 {data['downloaded_bytes']/1e6:.1f} / {total/1e6:.1f} MB")
+        models.download(mid, progress)
+    else:
+        getattr(models, action)(mid)
     if action == "load" and models.entry(mid)["role"] == "asr":
         models.transcribe(np.zeros(16000, dtype=np.float32))
     studio.JOBS[jid].update(state="done", progress=1, message="已完成")
@@ -119,26 +142,60 @@ def model_work(mid, action, jid):
 
 @app.get("/v1/config")
 def configuration():
-    return dict(CONFIG, claude_key_present=bool(ANTHROPIC_KEY))
+    return dict(CONFIG, deployment="local", llm_model=models.active_llm)
 
 
 @app.post("/v1/config")
 async def configure(payload: dict):
-    global ANTHROPIC_KEY
-    if "claude_key" in payload:
-        ANTHROPIC_KEY = payload.pop("claude_key")
+    if any(k in payload for k in ["claude_key", "claude_model", "api_key", "llm_endpoint"]):
+        raise ValueError("VoiceDock 使用本地开源模型，不接受云端凭据或远程推理地址")
     for key in CONFIG:
         if key in payload:
             CONFIG[key] = payload[key]
-    if payload.get("asr_model") in [
-        x["id"] for x in models.catalog() if x["role"] == "asr"
-    ]:
-        models.active_asr = payload["asr_model"]
-    if payload.get("tts_model") in [
-        x["id"] for x in models.catalog() if x["role"] == "tts"
-    ]:
-        models.active_tts = payload["tts_model"]
+    CONFIG["history_days"] = max(0, min(365, int(CONFIG["history_days"])))
+    for role in ["asr", "tts", "llm"]:
+        mid = payload.get(role + "_model")
+        if mid in [x["id"] for x in models.catalog() if x["role"] == role]:
+            setattr(models, "active_" + role, mid)
+    temp = CONFIG_PATH.with_suffix(".tmp")
+    temp.write_text(json.dumps(CONFIG, ensure_ascii=False))
+    temp.replace(CONFIG_PATH)
     return configuration()
+
+
+@app.get("/v1/diagnostics")
+def diagnostics():
+    from .diagnostics import report
+    return report(models)
+
+
+@app.post("/v1/diagnostics/export")
+def diagnostics_export():
+    from .diagnostics import export
+    return dict(path=str(export(models)))
+
+
+@app.post("/v1/system/memory-pressure")
+async def memory_pressure():
+    for job in studio.JOBS.values():
+        if job.get("kind") == "pipeline" and job.get("state") == "running": job["cancel"] = True
+    released = []
+    for mid in list(models.loaded):
+        role = models.entry(mid)["role"]
+        if role in ["aligner","overlap"] or (not INTERACTIVE.is_set() and role in ["tts","llm"]):
+            await compute(models.unload,mid)
+            released.append(mid)
+    return dict(released=released,background_paused=True)
+
+
+@app.post("/v1/profile")
+async def memory_profile(payload: dict):
+    profiles = {"low":("asr-light","tts-light"),"standard":("asr-standard","tts-standard"),"quality":("asr-standard","tts-quality")}
+    name = payload.get("profile","standard")
+    if name not in profiles: raise ValueError("无效内存档位")
+    asr,tts = profiles[name]
+    await configure(dict(asr_model=asr,tts_model=tts,memory_profile=name))
+    return dict(profile=name,models=[asr,tts,"llm-local"],missing=[x["id"] for x in models.catalog() if x["id"] in [asr,tts,"llm-local"] and x["state"]=="missing"])
 
 
 class ProjectInput(BaseModel):
@@ -166,6 +223,28 @@ def media_list(pid: str):
 @app.post("/v1/media/probe")
 async def media_probe(payload: dict):
     return await asyncio.to_thread(studio.probe, payload["path"])
+
+
+@app.post("/v1/recordings/analyze")
+async def recording_analyze(payload: dict):
+    from scipy.signal import resample_poly
+    from .evaluation import edit_distance
+    import math
+    import re
+    path = Path(payload["path"]).expanduser().resolve(strict=True)
+    info = sf.info(path)
+    if not 0.5 <= info.duration <= 60:
+        raise ValueError("录音分析支持 0.5–60 秒")
+    audio, rate = sf.read(path, dtype="float32", always_2d=True)
+    audio = audio.mean(axis=1)
+    divisor = math.gcd(rate, 16000)
+    audio = resample_poly(audio, 16000//divisor, rate//divisor).astype(np.float32)
+    text = await compute(models.transcribe, audio)
+    normalize = lambda s: re.sub(r"\W", "", s.lower())
+    a, b = normalize(str(payload.get("expected", ""))), normalize(text)
+    difference = edit_distance(a, b)/max(1, len(a)) if a else 0
+    return dict(text=text, difference=difference, retry=difference > 0.2, duration_s=info.duration,
+                clipping=float(np.mean(np.abs(audio)>0.99)), rms=float(np.sqrt(np.mean(audio*audio))))
 
 
 @app.post("/v1/projects/{pid}/media")
@@ -212,7 +291,7 @@ def candidates(pid: str, status: str = "", limit: int = 200, offset: int = 0):
 @app.patch("/v1/clips/{cid}")
 def update_clip(cid: str, payload: dict):
     pid = payload["project_id"]
-    allowed = {"status", "text", "start_ms", "end_ms", "tags", "seed"}
+    allowed = {"status", "text", "start_ms", "end_ms", "tags", "seed", "start_sample", "end_sample"}
     values = {k: v for k, v in payload.items() if k in allowed}
     if values.get("status", "pending") not in ["pending", "accepted", "rejected"]:
         raise ValueError("无效状态")
@@ -222,11 +301,11 @@ def update_clip(cid: str, payload: dict):
         row = db.execute("SELECT * FROM candidates WHERE id=?", (cid,)).fetchone()
         if not row:
             raise HTTPException(404)
-        start = values.get("start_ms", row["start_ms"])
-        end = values.get("end_ms", row["end_ms"])
-        if start < 0 or end <= start:
+        start_sample = int(values["start_sample"] if "start_sample" in values else values["start_ms"]*16 if "start_ms" in values else row["start_sample"] if row["start_sample"] is not None else row["start_ms"]*16)
+        end_sample = int(values["end_sample"] if "end_sample" in values else values["end_ms"]*16 if "end_ms" in values else row["end_sample"] if row["end_sample"] is not None else row["end_ms"]*16)
+        if start_sample < 0 or end_sample <= start_sample:
             raise ValueError("裁剪结束时间必须晚于开始时间")
-        values["dur_s"] = (end - start) / 1000
+        values.update(start_sample=start_sample,end_sample=end_sample,start_ms=round(start_sample/16),end_ms=round(end_sample/16),dur_s=(end_sample-start_sample)/16000)
         db.execute(
             "UPDATE candidates SET "
             + ",".join(k + "=?" for k in values)
@@ -253,6 +332,39 @@ def media_peaks(pid: str, mid: str):
     return json.loads(path.read_text()) if path.exists() else {}
 
 
+@app.get("/v1/projects/{pid}/media/{mid}/waveform")
+def waveform_window(pid: str, mid: str, start: float = 0, end: float | None = None, width: int = 1200):
+    from .waveform import window
+    with store.project_db(pid) as db:
+        if not db.execute("SELECT id FROM media WHERE id=?", (mid,)).fetchone():
+            raise HTTPException(404)
+    return window(store.ROOT / "projects" / pid / "media" / mid, start, end, width)
+
+
+@app.post("/v1/projects/{pid}/media/{mid}/clips")
+async def create_selected_clip(pid: str, mid: str, payload: dict):
+    import math
+    with store.project_db(pid) as db:
+        if not db.execute("SELECT id FROM media WHERE id=?", (mid,)).fetchone():
+            raise HTTPException(404)
+    folder = store.ROOT / "projects" / pid / "media" / mid
+    start, end = float(payload["start"]), float(payload["end"])
+    duration = sf.info(folder / "analysis.flac").duration
+    if not math.isfinite(start+end) or start < 0 or end > duration or not 0.1 <= end-start <= 30:
+        raise ValueError("请选择 0.1–30 秒的有效素材区间")
+    with sf.SoundFile(folder / "analysis.flac") as f:
+        f.seek(round(start*16000)); audio = f.read(round((end-start)*16000), dtype="float32")
+    text = str(payload.get("text", "")) or await compute(models.transcribe, audio)
+    cid = store.uid("clip")
+    from .analysis import embedding
+    vector = await asyncio.to_thread(embedding, audio) if len(audio) >= 4000 else np.zeros(192)
+    with store.project_db(pid) as db:
+        db.execute("INSERT INTO candidates(id,media_id,start_ms,end_ms,text,dur_s,embedding,seed) VALUES(?,?,?,?,?,?,?,?)",
+                   (cid, mid, round(start*1000), round(end*1000), text, end-start, json.dumps(vector.tolist()), int(payload.get("seed", True))))
+        db.execute("UPDATE candidates SET start_sample=?,end_sample=? WHERE id=?", (round(start*16000),round(end*16000),cid))
+        return dict(db.execute("SELECT * FROM candidates WHERE id=?", (cid,)).fetchone())
+
+
 @app.post("/v1/projects/{pid}/match")
 def match(pid: str, payload: dict):
     with store.project_db(pid) as db:
@@ -273,7 +385,11 @@ def match(pid: str, payload: dict):
                 or not payload.get("min_duration", 3)
                 <= r["dur_s"]
                 <= payload.get("max_duration", 15)
-                or r["overlap"]
+                or (payload.get("exclude_overlap", True) and r["overlap"])
+                or r["snr_db"] < float(payload.get("min_snr", 0))
+                or r["accomp_ratio"] > float(payload.get("max_accomp", 1))
+                or r["clip_ratio"] > float(payload.get("max_clip", 1))
+                or (payload.get("media_id") and r["media_id"] != payload["media_id"])
             ):
                 continue
             score = studio.match_score(
@@ -306,6 +422,11 @@ async def voice_create(payload: dict):
     return await asyncio.to_thread(studio.create_voice, payload)
 
 
+@app.post("/v1/voices/{vid}/references")
+async def reference_add(vid: str, payload: dict):
+    return await asyncio.to_thread(studio.add_reference, vid, payload)
+
+
 @app.post("/v1/voices/{vid}/export")
 def voice_export(vid: str, payload: dict):
     v = store.voice(vid)
@@ -321,7 +442,11 @@ def voice_export(vid: str, payload: dict):
 
 @app.get("/v1/history")
 def history(q: str = ""):
+    from datetime import datetime, timedelta, timezone
     with store.connect() as db:
+        if CONFIG["history_days"]:
+            cutoff = (datetime.now(timezone.utc)-timedelta(days=CONFIG["history_days"])).isoformat()
+            db.execute("DELETE FROM history WHERE created_at<?", (cutoff,))
         return store.rows(
             db,
             "SELECT * FROM history WHERE text LIKE ? ORDER BY created_at DESC LIMIT 200",
@@ -359,18 +484,13 @@ def metrics_export():
 class Events:
     def __init__(self, ws):
         self.ws, self.sid, self.seq = ws, store.uid("session"), 0
+        self.lock = asyncio.Lock()
 
     async def send(self, kind, **values):
-        self.seq += 1
-        await self.ws.send_json(
-            dict(
-                type=kind,
-                session_id=self.sid,
-                seq=self.seq,
-                t_mono_ms=round(time.monotonic() * 1000, 3),
-                **values,
-            )
-        )
+        async with self.lock:
+            self.seq += 1
+            await self.ws.send_json(dict(type=kind, session_id=self.sid, seq=self.seq,
+                t_mono_ms=round(time.monotonic()*1000,3), **values))
 
     async def error(self, e):
         await self.send("error", code=type(e).__name__, message=str(e), retryable=False)
@@ -403,97 +523,15 @@ async def asr(ws: WebSocket):
 
 
 async def asr_session(ws, events, start=None):
-    start = start or await ws.receive_json()
-    if (
-        start.get("sample_rate", 16000) != 16000
-        or start.get("format", "pcm_s16le") != "pcm_s16le"
-    ):
-        raise ValueError("ASR 需要 16kHz 单声道 PCM16")
-    frames = bytearray()
-    stable = StablePrefix()
-    last_decode = 0
-    previous = ""
-    context = start.get("context", {})
-    await events.send("ready", sample_rate=16000)
-    while True:
-        try:
-            message = await asyncio.wait_for(ws.receive(), timeout=0.4)
-        except asyncio.TimeoutError:
-            message = {}
-        if message.get("type") == "websocket.disconnect":
-            return
-        if message.get("bytes") is not None:
-            frame = message["bytes"]
-            if len(frame) % 2:
-                raise ValueError("PCM16 数据必须为偶数字节")
-            frames.extend(frame)
-            if len(frames) > 16000 * 2 * 60:
-                raise ValueError("单次听写请控制在 60 秒内")
-        stop = False
-        if message.get("text"):
-            control = json.loads(message["text"])
-            if control.get("type") == "cancel":
-                return
-            stop = control.get("type") == "stop"
-        if stop or (len(frames) >= 16000 and time.monotonic() - last_decode >= 0.5):
-            if stop and not start.get("two_pass", True) and previous:
-                await events.send(
-                    "final", text=previous, latency_ms=dict(tail=0, second_pass=0)
-                )
-                return
-            if frames and (
-                stop and start.get("two_pass", True) or len(frames) >= 16000
-            ):
-                t = time.monotonic()
-                audio = (
-                    np.frombuffer(bytes(frames), dtype="<i2").astype(np.float32) / 32768
-                )
-                # Silence does not trigger hallucinated transcripts.
-                text = (
-                    await compute(models.transcribe, audio, context)
-                    if np.sqrt(np.mean(audio * audio)) > 0.002
-                    else ""
-                )
-                last_decode = time.monotonic()
-                latency = (last_decode - t) * 1000
-                if stop:
-                    await events.send(
-                        "final",
-                        text=text,
-                        latency_ms=dict(
-                            tail=latency,
-                            second_pass=latency if start.get("two_pass", True) else 0,
-                        ),
-                    )
-                    if CONFIG["history_enabled"] and text:
-                        with store.connect() as db:
-                            db.execute(
-                                "INSERT INTO history VALUES(?,?,?,?,?)",
-                                (
-                                    store.uid("dictation"),
-                                    text,
-                                    context.get("app", ""),
-                                    store.now(),
-                                    latency,
-                                ),
-                            )
-                    return
-                stable.update(text)
-                if text != previous:
-                    await events.send(
-                        "partial", text=text, stable_len=len(stable.committed)
-                    )
-                previous = text
-            elif stop:
-                await events.send(
-                    "final", text=previous, latency_ms=dict(tail=0, second_pass=0)
-                )
-                return
+    from .asr import session
+
+    await session(ws, events, start or await ws.receive_json(), CONFIG)
 
 
-async def synthesize_segment(events, text, vid, index, cancelled, speed=1.0):
+async def synthesize_segment(events, text, vid, index, cancelled, speed=1.0, reference_index=0):
     voice = store.voice(vid)
-    ref = voice["references"][0]
+    reference_index = max(0, min(int(reference_index), len(voice["references"])-1))
+    ref = voice["references"][reference_index]
     path = store.ROOT / "voices" / vid / ref["audio"]
     loop = asyncio.get_running_loop()
     queue = asyncio.Queue(maxsize=16)
@@ -521,9 +559,18 @@ async def synthesize_segment(events, text, vid, index, cancelled, speed=1.0):
                 clean_text(text), path, ref["text"], output, cancelled, speed
             )
         except Exception as e:
-            asyncio.run_coroutine_threadsafe(queue.put(e), loop).result()
+            if not cancelled.is_set() and not loop.is_closed():
+                asyncio.run_coroutine_threadsafe(queue.put(e), loop).result()
         finally:
-            asyncio.run_coroutine_threadsafe(queue.put(None), loop).result()
+            def finish():
+                if queue.full() and cancelled.is_set():
+                    queue.get_nowait()
+                if not queue.full():
+                    queue.put_nowait(None)
+                else:
+                    asyncio.create_task(queue.put(None))
+            if not loop.is_closed():
+                loop.call_soon_threadsafe(finish)
 
     task = loop.run_in_executor(EXECUTOR, work)
     completed = False
@@ -542,6 +589,7 @@ async def synthesize_segment(events, text, vid, index, cancelled, speed=1.0):
                 first = (time.monotonic() - started) * 1000
             all_audio.append(pcm)
             for offset in range(0, len(pcm), 4800):
+                if cancelled.is_set(): break
                 await events.ws.send_bytes(pcm[offset : offset + 4800])
         await task
     finally:
@@ -603,15 +651,14 @@ async def tts_session(ws, events, start=None):
                     await incoming.put({"type": "end"})
                     return
                 await incoming.put(data)
-                if data.get("type") == "end":
-                    return
         except (WebSocketDisconnect, RuntimeError):
             cancelled.set()
             await incoming.put({"type": "end"})
 
     receiver = asyncio.create_task(receive())
     splitter = SentenceSplitter()
-    audio = []
+    path = store.ROOT / "exports" / f"{events.sid}.wav"
+    output_file = sf.SoundFile(path, mode="w", samplerate=24000, channels=1, subtype="PCM_16")
     index = 0
     try:
         await events.send("ready", sample_rate=24000, format="pcm_s16le")
@@ -623,28 +670,25 @@ async def tts_session(ws, events, start=None):
             ended = data.get("type") == "end"
             for text in splitter.feed(data.get("delta", ""), final=ended):
                 pcm, _ = await synthesize_segment(
-                    events, text, vid, index, cancelled, float(start.get("speed", 1))
+                    events, text, vid, index, cancelled, float(start.get("speed", 1)), start.get("reference_index", 0)
                 )
-                audio.append(pcm)
+                output_file.write(np.frombuffer(pcm, dtype="<i2"))
                 index += 1
                 if cancelled.is_set():
                     break
             if ended:
                 break
-        if audio and not cancelled.is_set():
-            path = store.ROOT / "exports" / f"{events.sid}.wav"
-            sf.write(
-                path,
-                np.frombuffer(b"".join(audio), dtype="<i2"),
-                24000,
-                subtype="PCM_16",
-            )
+        output_file.close()
+        if index and not cancelled.is_set():
             await events.send("done", audio_path=str(path), segments=index)
         else:
+            path.unlink(missing_ok=True)
             await events.send("cancelled" if cancelled.is_set() else "done")
     finally:
+        output_file.close()
         cancelled.set()
         receiver.cancel()
+        await asyncio.gather(receiver, return_exceptions=True)
 
 
 @app.websocket("/v1/converse")
@@ -664,176 +708,173 @@ async def converse(ws: WebSocket):
 
 
 async def converse_session(ws, events, start=None):
+    from .llm import stream_reply, ReplyCache
+
     start = start or await ws.receive_json()
-    if not ANTHROPIC_KEY:
-        raise ValueError("请在设置中添加 Claude API Key；密钥仅保存在 macOS 钥匙串")
     vid = start.get("voice_id")
     store.voice(vid)
+    # Fail before opening a conversation when the offline model is absent.
+    if next(x for x in models.catalog() if x["id"] == models.active_llm)["state"] == "missing":
+        raise ValueError("请在设置的本地模型中下载 Qwen 对话模型；无需 API Key")
     messages = []
+    reply_cache = ReplyCache()
+    inbox = asyncio.Queue(maxsize=16)
     cancelled = threading.Event()
-    await events.send("ready", sample_rate=24000)
-    while True:
-        user = await ws.receive_json()
-        if user.get("type") in ["end", "cancel"]:
-            return
-        text = user.get("text", "").strip()
-        if not text:
-            continue
-        cancelled.clear()
-        timings = {"user_end": time.monotonic() * 1000}
-        sentences = asyncio.Queue(maxsize=8)
-        await events.send("user_final", text=text)
-        messages.append(dict(role="user", content=text))
+    active = False
+    ended = False
 
-        async def generate():
-            splitter = SentenceSplitter()
+    async def spoken_text(text, timings):
+        await inbox.put(dict(type="user_text", text=text, _timings=timings))
+
+    async def spoken_interrupt():
+        if active and not cancelled.is_set():
+            cancelled.set()
+            await events.send("barge_in")
+
+    from .conversation_audio import AudioInput
+    audio_input = AudioInput(events, spoken_text, spoken_interrupt, CONFIG, start.get("context", {}))
+
+    async def receive():
+        nonlocal ended
+        try:
+            while True:
+                message = await ws.receive()
+                if message.get("type") == "websocket.disconnect":
+                    raise WebSocketDisconnect()
+                if message.get("bytes") is not None:
+                    await audio_input.feed(message["bytes"])
+                    continue
+                event = json.loads(message.get("text", "{}"))
+                kind = event.get("type")
+                if kind in ["playback_started", "playback_finished"]:
+                    turn_id = str(event.get("turn_id", ""))
+                    receipt = time.monotonic()*1000
+                    actual = float(event.get("client_mono_ms", receipt))
+                    same_clock = event.get("clock") == "mac_uptime" and abs(actual-receipt) < 60000
+                    with store.connect() as db:
+                        row = db.execute("SELECT data FROM metrics WHERE id=?",(turn_id,)).fetchone()
+                        if row:
+                            record = json.loads(row[0])
+                            record[kind] = actual if same_clock else receipt
+                            record["playback_clock"] = "mac_uptime" if same_clock else "server_receipt"
+                            if kind == "playback_started": record["audible_response_ms"] = record[kind]-record["user_end"]
+                            db.execute("UPDATE metrics SET data=? WHERE id=?",(json.dumps(record),turn_id))
+                    continue
+                if kind in ["end", "cancel"]:
+                    ended = True
+                    cancelled.set()
+                    await inbox.put(None)
+                    return
+                if kind == "barge_in" or (kind == "user_text" and active):
+                    cancelled.set()
+                    await events.send("barge_in")
+                if kind == "user_text" and str(event.get("text", "")).strip():
+                    await inbox.put(event)
+        except Exception as e:
+            ended = True
+            cancelled.set()
+            if not isinstance(e, (WebSocketDisconnect, RuntimeError)):
+                await events.error(e)
+            await inbox.put(None)
+
+    receiver = asyncio.create_task(receive())
+    await events.send("ready", sample_rate=24000, llm="local-mlx")
+    INTERACTIVE.set()
+    try:
+        while not ended:
+            user = await inbox.get()
+            if user is None:
+                return
+            text = str(user["text"]).strip()[:8000]
+            cancelled = threading.Event()
+            active = True
+            timings = {"user_end": time.monotonic()*1000, "asr_final": time.monotonic()*1000, **user.get("_timings",{})}
+            turn_id = store.uid("turn")
+            with store.connect() as db:
+                db.execute("INSERT INTO metrics VALUES(?,?,?)", (turn_id,json.dumps(dict(id=turn_id,backend="local-mlx",**timings)),store.now()))
+            sentences = asyncio.Queue(maxsize=4)
+            await events.send("user_final", text=text, turn_id=turn_id)
+            messages.append(dict(role="user", content=text))
             answer = ""
-            async with httpx.AsyncClient(timeout=45) as client:
-                async with client.stream(
-                    "POST",
-                    "https://api.anthropic.com/v1/messages",
-                    headers={
-                        "x-api-key": ANTHROPIC_KEY,
-                        "anthropic-version": "2023-06-01",
-                    },
-                    json=dict(
-                        model=CONFIG["claude_model"],
-                        max_tokens=1024,
-                        system=CONFIG["system_prompt"],
-                        messages=messages[-20:],
-                        stream=True,
-                    ),
-                ) as response:
-                    if response.status_code != 200:
-                        raise RuntimeError(f"Claude API 返回 {response.status_code}")
-                    async for line in response.aiter_lines():
-                        if cancelled.is_set():
-                            break
-                        if not line.startswith("data: "):
-                            continue
-                        event = json.loads(line[6:])
-                        delta = event.get("delta", {}).get("text", "")
-                        if not delta:
-                            continue
+
+            async def generate():
+                nonlocal answer
+                splitter = SentenceSplitter()
+                try:
+                    async for delta in stream_reply(messages, CONFIG["system_prompt"], cancelled, cache=reply_cache):
                         timings.setdefault("llm_first_token", time.monotonic() * 1000)
                         answer += delta
                         await events.send("llm_delta", delta=delta)
                         for phrase in splitter.feed(delta):
-                            timings.setdefault(
-                                "first_sentence", time.monotonic() * 1000
-                            )
+                            timings.setdefault("first_sentence", time.monotonic() * 1000)
                             await sentences.put(phrase)
-            for phrase in splitter.feed(final=True):
-                await sentences.put(phrase)
-            await sentences.put(None)
-            messages.append(dict(role="assistant", content=answer))
+                    for phrase in splitter.feed(final=True):
+                        timings.setdefault("first_sentence",time.monotonic()*1000)
+                        await sentences.put(phrase)
+                finally:
+                    if not cancelled.is_set():
+                        await sentences.put(None)
 
-        async def speak():
-            index = 0
-            while True:
-                phrase = await sentences.get()
-                if phrase is None:
-                    break
+            async def speak():
+                index = 0
+                while not cancelled.is_set():
+                    phrase = await sentences.get()
+                    if phrase is None:
+                        break
+                    _, metric = await synthesize_segment(events, phrase, vid, index, cancelled, reference_index=start.get("reference_index", 0))
+                    if index == 0:
+                        timings["tts_first_audio"] = metric["first_audio_mono_ms"]
+                    index += 1
 
-                def first_audio():
-                    pass
+            async def cancellation():
+                while not cancelled.is_set():
+                    await asyncio.sleep(0.02)
 
-                pcm, metric = await synthesize_segment(
-                    events, phrase, vid, index, cancelled
-                )
-                if index == 0:
-                    timings["tts_first_audio"] = metric["first_audio_mono_ms"]
-                index += 1
-
-        async def interrupt():
-            while True:
-                event = await ws.receive_json()
-                if event.get("type") in ["barge_in", "cancel"]:
-                    cancelled.set()
-                    await events.send("barge_in")
-                    return
-
-        tasks = [asyncio.create_task(generate()), asyncio.create_task(speak())]
-        control = asyncio.create_task(interrupt())
-        try:
+            tasks = [asyncio.create_task(generate()), asyncio.create_task(speak())]
+            control = asyncio.create_task(cancellation())
             both = asyncio.gather(*tasks)
-            done, _ = await asyncio.wait(
-                [both, control], return_when=asyncio.FIRST_COMPLETED
-            )
-            if control in done:
-                both.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
+            try:
+                done, _ = await asyncio.wait([both, control], return_when=asyncio.FIRST_COMPLETED)
+                if control in done:
+                    both.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await both
+                else:
                     await both
-            else:
-                await both
-                record = dict(id=store.uid("turn"), **timings)
-                if "tts_first_audio" in timings:
-                    record["response_ms"] = (
-                        timings["tts_first_audio"] - timings["user_end"]
-                    )
-                with store.connect() as db:
-                    db.execute(
-                        "INSERT INTO metrics VALUES(?,?,?)",
-                        (record["id"], json.dumps(record), store.now()),
-                    )
-                await events.send("metrics", **record)
-                await events.send("turn_done")
-        finally:
-            cancelled.set()
-            control.cancel()
-            for task in tasks:
-                task.cancel()
+                    if answer:
+                        messages.append(dict(role="assistant", content=answer))
+                    messages[:] = messages[-20:]
+                    record = dict(id=turn_id, backend="local-mlx", **timings)
+                    if "tts_first_audio" in timings:
+                        record["response_ms"] = timings["tts_first_audio"] - timings["user_end"]
+                    with store.connect() as db:
+                        previous = db.execute("SELECT data FROM metrics WHERE id=?",(turn_id,)).fetchone()
+                        record = {**(json.loads(previous[0]) if previous else {}),**record}
+                        db.execute("INSERT OR REPLACE INTO metrics VALUES(?,?,?)", (record["id"], json.dumps(record), store.now()))
+                    await events.send("metrics", **record)
+                    await events.send("turn_done")
+            finally:
+                cancelled.set()
+                control.cancel()
+                if not both.done():
+                    both.cancel()
+                await asyncio.gather(both, control, return_exceptions=True)
+                await asyncio.gather(*tasks, return_exceptions=True)
+                active = False
+                if messages and messages[-1]["role"] == "user":
+                    messages.pop()
+    finally:
+        cancelled.set()
+        receiver.cancel()
+        await asyncio.gather(receiver, return_exceptions=True)
+        await audio_input.close()
+        INTERACTIVE.clear()
 
 
 @app.post("/v1/training/preflight")
-async def training_preflight(payload: dict):
-    import re
-    import subprocess
-
-    host = payload.get("host", "")
-    user = payload.get("user", "")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.\-]*", host) or not re.fullmatch(
-        r"[A-Za-z_][A-Za-z0-9_\-]*", user
-    ):
-        raise ValueError("请输入有效的 SSH 主机与用户名")
-    p = await asyncio.to_thread(
-        subprocess.run,
-        [
-            "ssh",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ConnectTimeout=8",
-            f"{user}@{host}",
-            "nvidia-smi --query-gpu=name,memory.total --format=csv,noheader",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=12,
-    )
-    return dict(
-        ready=p.returncode == 0,
-        gpu=p.stdout.strip(),
-        error=p.stderr[-500:] if p.returncode else "",
-    )
-
-
 @app.post("/v1/training/jobs")
-async def training_job(payload: dict):
-    from .training import train, validate_host, remote_script
-
-    validate_host(payload)
-    remote_script(payload.get("remote_dir", "/tmp/voicedock"))
-    if not payload.get("upload_ack"):
-        raise ValueError("请确认数据集会上传到指定的 SSH 主机")
-    jid, work = studio.start_job("training", train, payload)
-    asyncio.create_task(asyncio.to_thread(work))
-    return studio.JOBS[jid]
-
-
-@app.get("/v1/training/jobs/{jid}")
-def training_status(jid: str):
-    return job(jid)
+def remote_training_removed():
+    raise HTTPException(410, "远程训练已移除；所有模型和音色在本机运行")
 
 
 @app.post("/v1/eval/voice")

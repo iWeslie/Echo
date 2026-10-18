@@ -6,8 +6,8 @@
 ## Decision
 Pin mlx-audio 0.5.7. Lock all dependencies with the exclusion date 2026-10-04T00:00:00Z. Hub 2.1.1 was initially selected but the older compatible Tokenizers release requires Hub <2; use Hub 1.33.0 and the resulting uv.lock. Optional audio-separator requires onnx-weekly, locked to its 2026-09-28 build; the app does not select the newest weekly build.
 
-The verified Qwen3 ASR adapter uses `hotwords` and `system_prompt`, not a `context` keyword. The transport keeps a context object and converts it at the adapter boundary. The current incoming-audio implementation repeatedly decodes a buffered window; it is not a KV-cache streaming decoder. That limitation is visible in STATUS.md.
+Use mlx-qwen3-asr 0.4.4 for cached streaming ASR, mlx-lm 0.32.0 for local Qwen3 Instruct replies, and MLX Audio for TTS/forced alignment. Streaming ASR bounds acoustic re-encoding blocks and reuses decoder-prefix state; it is not described as a fully incremental acoustic encoder. Context is capped and adapted through the library's supported `context` hint.
 
-Use Silero ONNX for offline VAD and the official CosyVoice3 CAM++ ONNX for learned speaker embeddings, with native Kaldi filterbanks. This avoids pyannote's gated token path in the default studio workflow. Online centroid clustering does not detect overlapping speakers. Keep the pyannote path optional.
+Use Silero ONNX for streaming VAD and official CosyVoice3 CAM++ ONNX for speaker embeddings with native Kaldi filterbanks. A public SHA-256-verified Pyannote segmentation ONNX provides overlap detection without a gated account. Centroid clustering itself is not an overlap detector.
 
-MiMo is not enabled before its exact model, license and streaming behavior have been verified. No unverified vendor benchmark is used as an acceptance result. Both 0.6B and 1.7B Qwen ASR, 0.6B TTS, ForcedAligner, Silero and CAM++ were exercised locally.
+MiMo is not enabled before its exact model, license and streaming behavior have been verified. No unverified vendor benchmark is used as an acceptance result. Both ASR sizes, all three TTS profiles, the local LLM, ForcedAligner, Silero, CAM++ and the overlap model were exercised locally. Evidence and remaining quality limits are in ACCEPTANCE.md.

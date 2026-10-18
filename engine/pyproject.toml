@@ -18,6 +18,7 @@ dependencies = [
   "onnxruntime==1.30.0",
   "kaldi-native-fbank==1.22.3",
   "mlx-qwen3-asr==0.4.4",
+  "mlx-lm==0.32.0",
 ]
 
 [project.optional-dependencies]

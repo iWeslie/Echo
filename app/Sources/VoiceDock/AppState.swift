@@ -6,17 +6,25 @@ import SwiftUI
   let engine = EngineClient()
   let permissions = PermissionsCenter()
   let capture = AudioCapture()
-  let playback = AudioPlayback()
+  lazy var playback = AudioPlayback(engine: capture.engine)
   let insertion = TextInsertion()
   let hotkey = HotkeyService()
   let hud = HUDController()
   @Published var page: Page = .dictation
+  @Published var newProjectRequested = false
+  @Published var newVoiceRequested = false
   @Published var error: String?
   @Published var projects: [Project] = []
   @Published var voices: [Voice] = []
   @Published var history: [HistoryEntry] = []
   @Published var metrics: [Metric] = []
-  @Published var selectedVoice = ""
+  @Published var selectedVoice = UserDefaults.standard.string(forKey: "defaultVoice") ?? "" {
+    didSet {
+      UserDefaults.standard.set(selectedVoice, forKey: "defaultVoice")
+      if oldValue != selectedVoice { selectedReference = 0 }
+    }
+  }
+  @Published var selectedReference = 0
   @Published var recording = false
   @Published var transcript = ""
   @Published var rms: Double = 0
@@ -28,9 +36,13 @@ import SwiftUI
   @Published var duration: Double = 0
   @Published var audioPath = ""
   @Published var conversation: [ChatLine] = []
+  @Published var conversationMic = false
   @Published var conversing = false
   @Published var conversationStage = "准备就绪"
   @Published var activeJob: Job?
+  private var speechGeneration = UUID()
+  private var conversationGeneration = UUID()
+  private var dictationGeneration = UUID()
   var asrSocket: URLSessionWebSocketTask?
   var ttsSocket: URLSessionWebSocketTask?
   var conversationSocket: URLSessionWebSocketTask?
@@ -39,20 +51,41 @@ import SwiftUI
   var stable = StableText()
   var dictationMode = "stream"
   var dictationTarget = true
-  @AppStorage("hotwords") var hotwords = "Claude, MLX, SwiftUI, VoiceDock"
+  var conversationAcceptAudio = false
+  var conversationTurnID = ""
+  private var memoryPressure: DispatchSourceMemoryPressure?
+  @AppStorage("hotwords") var hotwords = "Qwen, MLX, SwiftUI, VoiceDock"
   @AppStorage("readContext") var readContext = true
   @AppStorage("twoPass") var twoPass = true
   @AppStorage("insertionMode") var insertionMode = "stream"
   @AppStorage("saveHistory") var saveHistory = true
+  @AppStorage("prebuffer") var prebuffer = true
   struct ChatLine: Identifiable {
     let id = UUID()
     let user: Bool
     var text: String
   }
   init() {
+    let pressure = DispatchSource.makeMemoryPressureSource(
+      eventMask: [.warning, .critical], queue: .main)
+    pressure.setEventHandler { [weak self] in
+      Task { @MainActor in
+        guard let self, self.engine.port > 0 else { return }
+        _ = try? await self.engine.raw("/v1/system/memory-pressure")
+        self.error = "系统内存紧张，已暂停后台处理并释放空闲模型。"
+      }
+    }
+    pressure.resume()
+    memoryPressure = pressure
+    hotkey.onPress = { [weak self] in
+      guard let self else { return }
+      self.insertion.lockTarget(readContext: self.readContext)
+      self.hud.anchor = self.insertion.caretRect()
+      self.hud.show("按住开始听写")
+    }
     hotkey.onDown = { [weak self] in
       guard let self else { return }
-      Task { await self.beginDictation() }
+      Task { await self.beginDictation(preserveTarget: true) }
     }
     hotkey.onUp = { [weak self] in self?.endDictation() }
     hotkey.onCancel = { [weak self] in self?.cancelDictation() }
@@ -60,6 +93,9 @@ import SwiftUI
   func boot() async {
     let defaults = UserDefaults.standard
     let shortcut = defaults.string(forKey: "shortcut") ?? "fn"
+    hotkey.custom = shortcut == "custom"
+    hotkey.customCode = Int64(defaults.integer(forKey: "customKeyCode"))
+    hotkey.customFlags = UInt64(defaults.integer(forKey: "customKeyFlags"))
     hotkey.keyCode = shortcut == "fn" ? 63 : shortcut == "option" ? 61 : 54
     hotkey.toggle = defaults.bool(forKey: "hotkeyToggle")
     hotkey.holdMs =
@@ -68,9 +104,8 @@ import SwiftUI
     await engine.start()
     guard engine.port > 0 else { return }
     do {
-      let key = Keychain.read()
       _ = try await engine.raw(
-        "/v1/config", body: ["claude_key": key, "history_enabled": saveHistory])
+        "/v1/config", body: ["history_enabled": saveHistory])
       let available = engine.health?.models ?? []
       if available.first(where: { $0.id == "asr-standard" })?.state == "missing",
         available.first(where: { $0.id == "asr-light" })?.state == "installed"
@@ -79,6 +114,7 @@ import SwiftUI
       }
       await refresh()
       hotkey.start()
+      prepareMicrophone()
       if let model = (engine.health?.models ?? []).first(where: {
         $0.id == "asr-standard" && $0.state == "installed"
       })
@@ -104,15 +140,37 @@ import SwiftUI
   func perform(_ work: @MainActor () async throws -> Void) async {
     do { try await work() } catch { self.error = error.localizedDescription }
   }
-  func beginDictation(insert: Bool = true, forConversation: Bool = false) async {
+  func prepareMicrophone() {
+    permissions.refresh()
+    if prebuffer && permissions.microphone && !recording && !conversationMic {
+      try? capture.prepare()
+      capture.park()
+    } else if !prebuffer && !recording && !conversationMic {
+      capture.stop()
+    }
+  }
+  func parkMicrophone() {
+    if prebuffer { capture.park() } else { capture.stop() }
+  }
+  func beginDictation(
+    insert: Bool = true, forConversation: Bool = false, preserveTarget: Bool = false
+  ) async {
     guard !recording else { return }
+    let generation = UUID()
+    dictationGeneration = generation
     permissions.refresh()
     guard permissions.microphone else {
+      UserDefaults.standard.set("privacy", forKey: "settingsTab")
       page = .settings
       error = "请先在设置中授权麦克风"
       return
     }
-    insertion.lockTarget(readContext: readContext)
+    if conversationMic { setConversationMicrophone(false) }
+    if !preserveTarget { insertion.lockTarget(readContext: readContext) }
+    guard insertion.rule.enabled else {
+      hud.finish("此应用已关闭听写")
+      return
+    }
     guard !insertion.secure else {
       hud.show("安全输入已开启")
       hud.finish("密码框不允许听写", error: true)
@@ -131,20 +189,29 @@ import SwiftUI
         ws,
         [
           "type": "start", "sample_rate": 16000, "format": "pcm_s16le", "language": "auto",
-          "two_pass": twoPass,
+          "two_pass": twoPass, "auto_endpoint": forConversation || hotkey.toggle,
           "context": [
             "hotwords": hotwords.components(separatedBy: ",").map {
               $0.trimmingCharacters(in: .whitespaces)
-            }, "app": insertion.appName, "before_text": insertion.beforeText,
+            }, "app": insertion.appName, "window_title": insertion.windowTitle,
+            "before_text": insertion.beforeText,
+            "recent": readContext && insertion.rule.readContext
+              ? Array(history.prefix(3)).map(\.text) : [],
           ],
         ])
-      let stream = AsyncStream<Data>(bufferingPolicy: .bufferingNewest(500)) {
+      let stream = AsyncStream<Data>(bufferingPolicy: .bufferingOldest(500)) {
         audioContinuation = $0
       }
       let continuation = audioContinuation
       audioSender = Task { for await frame in stream { try await ws.send(.data(frame)) } }
       try capture.start(voiceProcessing: forConversation) { [weak self] frame, level in
-        continuation?.yield(frame)
+        if case .dropped = continuation?.yield(frame) {
+          continuation?.finish()
+          Task { @MainActor in
+            self?.error = "音频发送阻塞，已停止录音以保留完整结果"
+            self?.endDictation()
+          }
+        }
         Task { @MainActor in
           self?.rms = level
           self?.hud.state.rms = level
@@ -156,6 +223,7 @@ import SwiftUI
         do {
           while true {
             let message = try await ws.receive()
+            guard dictationGeneration == generation else { return }
             guard case .string(let text) = message, let data = text.data(using: .utf8),
               let event = try JSONSerialization.jsonObject(with: data) as? [String: Any]
             else { continue }
@@ -168,22 +236,37 @@ import SwiftUI
               if kind == "partial", let hypothesis = event["text"] as? String {
                 transcript = hypothesis
                 hud.state.text = String(hypothesis.suffix(26))
-                if insert && dictationMode == "stream" {
-                  let delta = stable.append(
-                    hypothesis, stableLength: event["stable_len"] as? Int ?? 0)
+                if insert && dictationMode != "final" {
+                  var length = event["stable_len"] as? Int ?? 0
+                  if dictationMode == "sentence" {
+                    let prefix = Array(hypothesis.unicodeScalars.prefix(length))
+                    length =
+                      prefix.lastIndex(where: { "。！？；.!?;\n".unicodeScalars.contains($0) }).map {
+                        $0 + 1
+                      } ?? 0
+                  }
+                  let delta = stable.append(hypothesis, stableLength: length)
                   if let message = insertion.insert(delta) { hud.state.text = message }
                 }
               }
               if kind == "final", let final = event["text"] as? String {
                 transcript = final
+                parkMicrophone()
+                audioContinuation?.finish()
                 if insert {
                   let (delta, corrected) =
-                    dictationMode == "stream" ? stable.finalize(final) : (final, false)
+                    dictationMode != "final" ? stable.finalize(final) : (final, false)
                   if corrected {
                     insertion.copy(final)
-                    hud.finish("原文有修正，完整结果已复制")
+                    hud.offer("识别结果已修正", button: "替换") { [weak self] in
+                      guard let self else { return }
+                      if !self.insertion.replaceInserted(with: final) { self.insertion.copy(final) }
+                    }
                   } else if let issue = insertion.insert(delta) {
                     hud.finish(issue, error: true)
+                  } else if insertion.usedFallback {
+                    insertion.copy(final)
+                    hud.finish("完整结果已复制")
                   } else {
                     hud.finish(final.isEmpty ? "没有检测到语音" : "已完成")
                   }
@@ -198,6 +281,7 @@ import SwiftUI
             }
           }
         } catch {
+          guard dictationGeneration == generation else { return }
           recording = false
           capture.stop()
           audioContinuation?.finish()
@@ -208,6 +292,7 @@ import SwiftUI
         asrSocket = nil
       }
     } catch {
+      guard dictationGeneration == generation else { return }
       recording = false
       capture.stop()
       hud.finish(error.localizedDescription, error: true)
@@ -215,7 +300,7 @@ import SwiftUI
     }
   }
   func endDictation() {
-    capture.stop()
+    parkMicrophone()
     audioContinuation?.finish()
     hud.state.text = "正在收尾"
     guard let ws = asrSocket else {
@@ -227,11 +312,12 @@ import SwiftUI
       do {
         try await audioSender?.value
         try await engine.send(ws, ["type": "stop"])
-      } catch { self.error = error.localizedDescription }
+      } catch { if asrSocket === ws { self.error = error.localizedDescription } }
     }
   }
   func cancelDictation() {
-    capture.stop()
+    dictationGeneration = UUID()
+    parkMicrophone()
     audioContinuation?.finish()
     audioSender?.cancel()
     asrSocket?.cancel(with: .goingAway, reason: nil)
@@ -246,13 +332,21 @@ import SwiftUI
       page = .voices
       return
     }
+    let generation = UUID()
+    speechGeneration = generation
     synthesizing = true
     segments = []
     firstAudio = 0
     rtf = 0
     duration = 0
     audioPath = ""
-    playback.stop()
+    playback.beginStream()
+    playback.onStart = nil
+    playback.onFinish = { [weak self] _ in
+      guard let self, self.speechGeneration == generation else { return }
+      self.synthesizing = false
+    }
+    playback.onSegment = { [weak self] index in self?.playingIndex = index }
     playback.volume = Float(volume)
     do {
       let ws = try engine.socket("/v1/tts/stream")
@@ -261,13 +355,16 @@ import SwiftUI
       try await engine.send(
         ws,
         [
-          "type": "start", "voice_id": selectedVoice, "reference": "calm", "sample_rate": 24000,
+          "type": "start", "voice_id": selectedVoice, "reference_index": selectedReference,
+          "sample_rate": 24000,
           "split": "sentence", "speed": speed,
         ])
       try await engine.send(ws, ["type": "text", "delta": text])
       try await engine.send(ws, ["type": "end"])
       while true {
-        switch try await ws.receive() {
+        let message = try await ws.receive()
+        guard speechGeneration == generation else { return }
+        switch message {
         case .data(let data):
           if firstAudio == 0 { firstAudio = (ProcessInfo.processInfo.systemUptime - began) * 1000 }
           try playback.append(data)
@@ -283,7 +380,7 @@ import SwiftUI
           }
           if kind == "segment" {
             segments.append(event["text"] as? String ?? "")
-            playingIndex = event["index"] as? Int ?? 0
+            playback.segment = event["index"] as? Int ?? 0
           }
           if kind == "segment_done" {
             if firstAudio == 0 { firstAudio = event["first_audio_ms"] as? Double ?? 0 }
@@ -292,7 +389,8 @@ import SwiftUI
           }
           if kind == "done" || kind == "cancelled" {
             audioPath = event["audio_path"] as? String ?? ""
-            synthesizing = false
+            playback.finishStream()
+            if segments.isEmpty { synthesizing = false }
             ws.cancel(with: .normalClosure, reason: nil)
             return
           }
@@ -300,17 +398,23 @@ import SwiftUI
         }
       }
     } catch {
+      guard speechGeneration == generation else { return }
       self.error = error.localizedDescription
       synthesizing = false
     }
   }
   func cancelSpeech() {
+    speechGeneration = UUID()
     playback.stop()
     if let ws = ttsSocket { Task { try? await engine.send(ws, ["type": "cancel"]) } }
     ttsSocket?.cancel(with: .goingAway, reason: nil)
     synthesizing = false
+    ttsSocket = nil
   }
   func startConversation() async {
+    guard !conversing, !synthesizing else { return }
+    let generation = UUID()
+    conversationGeneration = generation
     guard !selectedVoice.isEmpty else {
       error = "请先创建并选择音色"
       return
@@ -319,31 +423,61 @@ import SwiftUI
       let ws = try engine.socket("/v1/converse")
       conversationSocket = ws
       conversing = true
-      try await engine.send(ws, ["type": "start", "voice_id": selectedVoice])
+      conversationStage = "正在加载本地对话"
+      conversationAcceptAudio = false
+      try await engine.send(
+        ws, ["type": "start", "voice_id": selectedVoice, "reference_index": selectedReference])
       while conversing {
-        switch try await ws.receive() {
+        let message = try await ws.receive()
+        guard conversationGeneration == generation else { return }
+        switch message {
         case .data(let data):
-          conversationStage = "正在回应"
-          try playback.append(data)
+          if conversationAcceptAudio {
+            conversationStage = "正在回应"
+            try playback.append(data)
+          }
         case .string(let text):
           guard let data = text.data(using: .utf8),
             let event = try JSONSerialization.jsonObject(with: data) as? [String: Any]
           else { continue }
           switch event["type"] as? String {
-          case "ready": conversationStage = "正在聆听"
+          case "ready":
+            conversationStage = "正在聆听"
+            if permissions.microphone { setConversationMicrophone(true) }
+          case "user_final":
+            conversationTurnID = event["turn_id"] as? String ?? ""
+            conversationAcceptAudio = false
+            playback.beginStream()
+            let turn = conversationTurnID
+            playback.onStart = { [weak self] time in
+              self?.reportPlayback("playback_started", turn: turn, time: time)
+            }
+            playback.onFinish = { [weak self] time in
+              self?.reportPlayback("playback_finished", turn: turn, time: time)
+            }
+            playback.onSegment = nil
+            let heard = event["text"] as? String ?? ""
+            if conversation.last?.text != heard {
+              conversation.append(ChatLine(user: true, text: heard))
+            }
+            conversationStage = "正在思考"
+          case "user_partial": conversationStage = event["text"] as? String ?? "正在聆听"
           case "error":
             throw NSError(
               domain: "Conversation", code: 1,
               userInfo: [NSLocalizedDescriptionKey: event["message"] as? String ?? "对话失败"])
+          case "segment": conversationAcceptAudio = true
           case "llm_delta":
             if conversation.last?.user != false {
               conversation.append(ChatLine(user: false, text: ""))
             }
             conversation[conversation.count - 1].text += event["delta"] as? String ?? ""
           case "turn_done":
+            playback.finishStream()
             conversationStage = "正在聆听"
             await refresh()
           case "barge_in":
+            conversationAcceptAudio = false
             playback.stop()
             conversationStage = "已打断"
           default: break
@@ -352,9 +486,19 @@ import SwiftUI
         }
       }
     } catch {
+      guard conversationGeneration == generation else { return }
+      setConversationMicrophone(false)
+      playback.stop()
       self.error = error.localizedDescription
       conversing = false
       conversationStage = "连接已结束"
+    }
+  }
+  func reportPlayback(_ type: String, turn: String, time: Double) {
+    guard let ws = conversationSocket else { return }
+    Task {
+      try? await engine.send(
+        ws, ["type": type, "turn_id": turn, "client_mono_ms": time, "clock": "mac_uptime"])
     }
   }
   func sendConversation(_ text: String) async {
@@ -369,7 +513,44 @@ import SwiftUI
     playback.stop()
     if let ws = conversationSocket { Task { try? await engine.send(ws, ["type": "barge_in"]) } }
   }
+  func setConversationMicrophone(_ enabled: Bool) {
+    if !enabled {
+      conversationMic = false
+      audioContinuation?.finish()
+      audioSender?.cancel()
+      capture.stop()
+      prepareMicrophone()
+      return
+    }
+    permissions.refresh()
+    guard permissions.microphone else {
+      UserDefaults.standard.set("privacy", forKey: "settingsTab")
+      page = .settings
+      error = "请在设置中授权麦克风，即可使用语音对话。"
+      return
+    }
+    guard let ws = conversationSocket, conversing else { return }
+    do {
+      let stream = AsyncStream<Data>(bufferingPolicy: .bufferingOldest(250)) {
+        audioContinuation = $0
+      }
+      let continuation = audioContinuation
+      audioSender = Task { for await frame in stream { try await ws.send(.data(frame)) } }
+      try capture.start(voiceProcessing: true) { [weak self] frame, level in
+        if case .dropped = continuation?.yield(frame) {
+          Task { @MainActor in
+            self?.setConversationMicrophone(false)
+            self?.error = "音频发送阻塞，请重新开启麦克风"
+          }
+        }
+        Task { @MainActor in self?.rms = level }
+      }
+      conversationMic = true
+    } catch { self.error = error.localizedDescription }
+  }
   func stopConversation() {
+    conversationGeneration = UUID()
+    setConversationMicrophone(false)
     interruptConversation()
     conversationSocket?.cancel(with: .normalClosure, reason: nil)
     conversationSocket = nil
@@ -380,7 +561,10 @@ import SwiftUI
     await perform {
       let job: Job = try await engine.call(
         "/v1/models/\(model.id)/\(action)", method: "POST", body: [:])
-      try await engine.awaitJob(job) { activeJob = $0 }
+      try await engine.awaitJob(job) {
+        activeJob = $0
+        Task { engine.health = try? await engine.get("/v1/health") }
+      }
       await refresh()
     }
   }

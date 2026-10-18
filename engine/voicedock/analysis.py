@@ -75,6 +75,21 @@ def embedding(audio, sr=16000):
     return vector / max(np.linalg.norm(vector), 1e-9)
 
 
+def overlap_ratio(audio):
+    """Pyannote powerset classes 4/5/6 represent two simultaneous speakers."""
+    models.load("overlap")
+    session = models.loaded["overlap"]
+    overlap = []
+    for offset in range(0, len(audio), 160000):
+        x = audio[offset:offset+160000]
+        valid = len(x)/160000
+        x = np.pad(x, (0, 160000-len(x))).reshape(1, 1, -1).astype(np.float32)
+        scores = session.run(None, {session.get_inputs()[0].name: x})[0][0]
+        classes = scores[:max(1, round(len(scores)*valid))].argmax(axis=-1)
+        overlap.extend((classes >= 4).tolist())
+    return float(np.mean(overlap)) if overlap else 0.0
+
+
 def cluster(path, segments, threshold=0.65):
     centers = []
     counts = []

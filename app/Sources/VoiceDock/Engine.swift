@@ -34,14 +34,13 @@ import Security
     var env = ProcessInfo.processInfo.environment
     env["PYTHONUNBUFFERED"] = "1"
     env["VOICEDOCK_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
-    let key = Keychain.read()
-    if !key.isEmpty { env["ANTHROPIC_API_KEY"] = key }
     env["PATH"] = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     if let resources = Bundle.main.resourceURL, bundled != nil {
       env["PYTHONPATH"] =
         resources.appendingPathComponent("PythonPackages").path + ":"
         + resources.appendingPathComponent("Engine").path
       env["PATH"] = resources.appendingPathComponent("Bin").path + ":" + (env["PATH"] ?? "")
+      env["VOICEDOCK_OPUS"] = resources.appendingPathComponent("Libraries/libopus.0.dylib").path
     }
     if FileManager.default.fileExists(atPath: root.appendingPathComponent("engine").path) {
       env["VOICEDOCK_DATA"] = root.appendingPathComponent("runtime").path
@@ -176,7 +175,7 @@ import Security
 
 enum Keychain {
   static let service = "com.weslie.voicedock"
-  static func read(account: String = "anthropic") -> String {
+  static func read(account: String) -> String {
     let query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
       kSecAttrAccount as String: account, kSecReturnData as String: true,
@@ -188,7 +187,7 @@ enum Keychain {
     else { return "" }
     return String(data: data, encoding: .utf8) ?? ""
   }
-  static func save(_ value: String, account: String = "anthropic") throws {
+  static func save(_ value: String, account: String) throws {
     let query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
       kSecAttrAccount as String: account,

@@ -16,6 +16,7 @@ from . import store
 from .models import models, EXECUTOR, INTERACTIVE
 
 JOBS = {}
+_LOCAL = threading.local()
 FFMPEG = (
     os.getenv("VOICEDOCK_FFMPEG")
     or shutil.which("ffmpeg")
@@ -29,10 +30,23 @@ FFPROBE = (
 
 
 def run(args):
-    p = subprocess.run(args, capture_output=True, text=True)
+    p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    while True:
+        try:
+            stdout, stderr = p.communicate(timeout=0.15)
+            break
+        except subprocess.TimeoutExpired:
+            job = getattr(_LOCAL, "job", None)
+            if job and job.get("cancel"):
+                p.terminate()
+                try:
+                    p.communicate(timeout=3)
+                except subprocess.TimeoutExpired:
+                    p.kill(); p.communicate()
+                raise InterruptedError("任务已暂停，已完成的阶段可继续复用")
     if p.returncode:
-        raise RuntimeError(p.stderr[-1600:])
-    return p.stdout
+        raise RuntimeError(stderr[-1600:])
+    return stdout
 
 
 def probe(path):
@@ -110,6 +124,7 @@ def pipeline(pid, mid, options, jid):
     signature = hashlib.sha256(
         json.dumps(
             {
+                "pipeline_version": 2,
                 "source": info.get("fingerprint"),
                 "options": options,
                 "asr": models.active_asr,
@@ -117,6 +132,10 @@ def pipeline(pid, mid, options, jid):
             sort_keys=True,
         ).encode()
     ).hexdigest()
+
+    def check():
+        if job.get("cancel"):
+            raise InterruptedError("任务已暂停，可继续")
 
     def stage(index, label, fn):
         if job.get("cancel"):
@@ -191,47 +210,72 @@ def pipeline(pid, mid, options, jid):
     stage(3, "生成代理视频", proxy)
 
     def peaks():
-        # Stream blocks to a bounded multi-resolution waveform cache.
-        levels = {}
-        for step in [256, 2048, 16384]:
-            points = []
-            with sf.SoundFile(folder / "analysis.flac") as f:
-                for block in f.blocks(blocksize=step):
-                    points.append([float(block.min()), float(block.max())])
-            levels[str(step)] = points
-        (folder / "peaks.json").write_text(json.dumps(levels))
+        from .waveform import build
+        build(folder, check)
 
     stage(4, "计算多级波形", peaks)
 
     def separate():
         if options.get("clean_recording", False):
+            for name in ["vocals.wav", "accomp.wav", "vocals16.flac"]:
+                (folder/name).unlink(missing_ok=True)
             job["log"].append("用户选择干净录音：跳过人声分离")
             return
         from audio_separator.separator import Separator
-
-        separator = Separator(
-            output_dir=str(folder),
-            output_format="WAV",
-            model_file_dir=str(store.ROOT / "models" / "separation"),
-            chunk_duration=60,
-            use_soundfile=True,
-        )
-        separator.load_model(
-            model_filename=options.get(
-                "separator_model", "model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt"
-            )
-        )
-        files = separator.separate(str(folder / "master.wav"))
-        vocal = next((f for f in files if "vocal" in f.lower()), None)
-        if not vocal:
-            raise RuntimeError("分离模型未输出人声轨")
-        shutil.copyfile(folder / vocal, folder / "vocals.wav")
-        accompaniment = next(
-            (f for f in files if "instrumental" in f.lower() or "accomp" in f.lower()),
-            None,
-        )
-        if accompaniment:
-            shutil.copyfile(folder / accompaniment, folder / "accomp.wav")
+        cache = folder / ("separation-" + signature[:12])
+        cache.mkdir(exist_ok=True)
+        separator = None
+        total = sf.info(folder / "master.wav").duration
+        records = []
+        for index, offset in enumerate(np.arange(0, total, 60)):
+            check()
+            while INTERACTIVE.is_set():
+                check(); time.sleep(0.15)
+            part = cache / f"{index:06d}"
+            part.mkdir(exist_ok=True)
+            metadata = part / "complete.json"
+            if metadata.exists():
+                record = json.loads(metadata.read_text())
+                if all((part/name).exists() for name in record.values()):
+                    records.append((part, record)); continue
+            before = max(0, offset-1)
+            length = min(total, offset+61)-before
+            source = part / "source.wav"
+            run([FFMPEG, "-y", "-v", "error", "-ss", str(before), "-i", str(folder/"master.wav"), "-t", str(length), str(source)])
+            if separator is None:
+                separator = Separator(output_dir=str(part), output_format="WAV",
+                    model_file_dir=str(store.ROOT / "models" / "separation"), chunk_duration=60, use_soundfile=True)
+                separator.load_model(model_filename=options.get("separator_model", "model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt"))
+            separator.output_dir = str(part)
+            separator.model_instance.output_dir = str(part)
+            files = separator.separate(str(source))
+            vocal = next((f for f in files if "vocal" in f.lower()), None)
+            accompaniment = next((f for f in files if "instrumental" in f.lower() or "accomp" in f.lower()), None)
+            if not vocal or not accompaniment:
+                raise RuntimeError("分离模型未输出完整的人声与伴奏轨")
+            record = {}
+            for key, name in [("vocals",vocal),("accomp",accompaniment)]:
+                original = part/name
+                data, rate = sf.read(original, start=round((offset-before)*44100), frames=round(min(60,total-offset)*44100), dtype="float32", always_2d=True)
+                # Separator output rate is read explicitly rather than assumed.
+                info_part = sf.info(original)
+                if rate != 44100:
+                    data, rate = sf.read(original, start=round((offset-before)*info_part.samplerate), frames=round(min(60,total-offset)*info_part.samplerate), dtype="float32", always_2d=True)
+                target = part/(key+".wav")
+                sf.write(target, data, rate, subtype="FLOAT")
+                record[key] = target.name
+            metadata.write_text(json.dumps(record))
+            records.append((part, record))
+            job["message"] = f"人声分离 {index+1}/{math.ceil(total/60)}，已完成分块可恢复"
+            source.unlink(missing_ok=True)
+        for key in ["vocals", "accomp"]:
+            first = sf.info(records[0][0]/records[0][1][key])
+            with sf.SoundFile(folder/(key+".wav"), "w", samplerate=first.samplerate, channels=first.channels, subtype="FLOAT") as output:
+                for part, record in records:
+                    check()
+                    with sf.SoundFile(part/record[key]) as stream:
+                        for block in stream.blocks(blocksize=65536, dtype="float32", always_2d=True): output.write(block)
+        models.unload("overlap")
 
     stage(5, "分离人声 / 干净录音", separate)
 
@@ -329,7 +373,7 @@ def pipeline(pid, mid, options, jid):
                         dict(
                             start=float(offset),
                             end=stop,
-                            speaker=part["speaker"],
+                            speaker=mid + ":" + part["speaker"],
                             text=text,
                             words=words,
                         )
@@ -382,18 +426,41 @@ def pipeline(pid, mid, options, jid):
                 noise = float(np.percentile(energy, 10))
                 signal = float(np.mean(energy))
                 snr = 10 * math.log10(max(signal, 1e-12) / max(noise, 1e-12))
+                from .analysis import overlap_ratio
+                check()
+                overlap = overlap_ratio(x)
+                residual = 0.0
+                accomp = folder / "accomp.wav"
+                if accomp.exists():
+                    from scipy.signal import resample_poly
+                    with sf.SoundFile(accomp) as track:
+                        rate = track.samplerate
+                        track.seek(round(row["start_ms"]/1000*rate))
+                        music = track.read(round(row["dur_s"]*rate), dtype="float32", always_2d=True).mean(axis=1)
+                    divisor = math.gcd(rate,16000)
+                    music = resample_poly(music,16000//divisor,rate//divisor)
+                    vocal_path = folder / "vocals16.flac"
+                    if vocal_path.exists():
+                        with sf.SoundFile(vocal_path) as voice_track:
+                            voice_track.seek(round(row["start_ms"]*16))
+                            vocal = voice_track.read(len(x), dtype="float32")
+                        size = min(len(vocal),len(music))
+                        denominator = np.linalg.norm(vocal[:size])*np.linalg.norm(music[:size])
+                        residual = float((np.dot(vocal[:size],music[:size])/max(denominator,1e-12))**2)
                 db.execute(
-                    "UPDATE candidates SET clip_ratio=?,lufs=?,embedding=?,snr_db=? WHERE id=?",
+                    "UPDATE candidates SET clip_ratio=?,lufs=?,embedding=?,snr_db=?,overlap=?,accomp_ratio=? WHERE id=?",
                     (
                         float(np.mean(np.abs(x) > 0.99)),
                         loudness,
                         json.dumps(vector.tolist()),
                         snr,
+                        int(overlap > 0.05),
+                        residual,
                         row["id"],
                     ),
                 )
         job["log"].append(
-            "已计算 CAM++ 声纹、LUFS、削波与估计 SNR；重叠检测与 UTMOS 未启用"
+            "已计算 CAM++ 声纹、LUFS、削波、估计 SNR、Pyannote 重叠检测与伴奏相关残留估计"
         )
 
     stage(10, "分析基础音频质量", quality)
@@ -419,12 +486,15 @@ def start_job(kind, target, *args):
     )
 
     def work():
+        _LOCAL.job = JOBS[jid]
         try:
             target(*args, jid)
         except InterruptedError as e:
             JOBS[jid].update(state="paused", message=str(e))
         except Exception as e:
             JOBS[jid].update(state="error", message=str(e), error=type(e).__name__)
+        finally:
+            _LOCAL.job = None
 
     # MLX work is submitted to the sole executor by the server.
     return jid, work
@@ -435,7 +505,9 @@ def export_clip(pid, cid, path=None):
         row = db.execute("SELECT * FROM candidates WHERE id=?", (cid,)).fetchone()
     if not row:
         raise ValueError("片段不存在")
-    if row["end_ms"] <= row["start_ms"]:
+    start = (row["start_sample"] if row["start_sample"] is not None else row["start_ms"]*16)/16000
+    end = (row["end_sample"] if row["end_sample"] is not None else row["end_ms"]*16)/16000
+    if end <= start:
         raise ValueError("无效裁剪区间")
     folder = store.ROOT / "projects" / pid / "media" / row["media_id"]
     source = (
@@ -452,11 +524,11 @@ def export_clip(pid, cid, path=None):
             "-v",
             "error",
             "-ss",
-            str(row["start_ms"] / 1000),
+            str(start),
             "-i",
             str(source),
             "-t",
-            str((row["end_ms"] - row["start_ms"]) / 1000),
+            str(end-start),
             "-ar",
             "24000",
             "-ac",
@@ -571,6 +643,27 @@ def create_voice(payload):
     )
     (root / "voice.json").write_text(json.dumps(data, ensure_ascii=False, indent=2))
     return store.save_voice(data)
+
+
+def add_reference(vid, payload):
+    import re
+    voice = store.voice(vid)
+    if len(voice["references"]) >= 12:
+        raise ValueError("每个音色最多保存 12 条参考录音")
+    source = Path(payload["audio_path"]).expanduser().resolve(strict=True)
+    text = str(payload.get("text", "")).strip()
+    emotion = str(payload.get("emotion", "calm"))
+    if not text or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", emotion):
+        raise ValueError("请填写参考文字并选择语气")
+    duration = float(probe(source)["format"]["duration"])
+    if not 3 <= duration <= 12.1:
+        raise ValueError("参考录音需要 3–12 秒，请先裁剪到完整句子")
+    relative = "ref/" + store.uid("reference") + ".wav"
+    root = store.ROOT / "voices" / vid
+    run([FFMPEG, "-y", "-v", "error", "-i", str(source), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(root/relative)])
+    voice["references"].append(dict(audio=relative, text=text, emotion=emotion, duration_s=duration))
+    (root / "voice.json").write_text(json.dumps(voice, ensure_ascii=False, indent=2))
+    return store.save_voice(voice)
 
 
 def import_voice(path):

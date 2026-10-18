@@ -1,0 +1,239 @@
+import SwiftUI
+
+struct PlaygroundView: View {
+  @EnvironmentObject private var store: AppState
+  @SceneStorage("playgroundText") private var text = "你好，欢迎来到 VoiceDock。把想说的话写在这里，让每一个句子，自然地发声。"
+  @State private var comparing = false
+  @State private var inspecting = true
+  @SceneStorage("playgroundSpeed") private var speed = 1.0
+  @SceneStorage("playgroundVolume") private var volume = 0.8
+  var body: some View {
+    VSplitView {
+      VStack(alignment: .leading, spacing: 0) {
+        HStack {
+          Text("合成文本").font(.headline)
+          Spacer()
+          Text("\(text.count) 字").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+        }.padding(.horizontal, 20).padding(.top, 16)
+        TextEditor(text: $text).font(.system(.body, design: .default)).lineSpacing(7)
+          .scrollContentBackground(.hidden).padding(15).accessibilityLabel("合成文本")
+      }.frame(minHeight: 180, idealHeight: 310, maxHeight: .infinity)
+      VStack(spacing: 0) {
+        HStack {
+          Text("合成片段").font(.headline)
+          Spacer()
+          if store.synthesizing {
+            ProgressView().controlSize(.small)
+            Text("正在生成与播放").font(.caption).foregroundStyle(.secondary)
+          }
+        }.padding(.horizontal, 20).padding(.vertical, 12)
+        List {
+          ForEach(Array(store.segments.enumerated()), id: \.offset) { index, segment in
+            HStack(alignment: .top, spacing: 12) {
+              Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 24)
+              Text(segment).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+              Image(
+                systemName: index == store.playingIndex && store.synthesizing
+                  ? "speaker.wave.2.fill" : "checkmark"
+              )
+              .foregroundStyle(
+                index == store.playingIndex && store.synthesizing ? Color.accentColor : .secondary
+              )
+              .accessibilityLabel(index == store.playingIndex && store.synthesizing ? "播放中" : "已生成")
+            }.padding(.vertical, 5)
+          }
+        }.listStyle(.inset(alternatesRowBackgrounds: false))
+          .overlay {
+            if store.segments.isEmpty {
+              ContentUnavailableView(
+                "尚未合成", systemImage: "text.line.first.and.arrowtriangle.forward",
+                description: Text("输入文本并点击播放。合成时会逐句显示。"))
+            }
+          }
+      }.frame(minHeight: 180, maxHeight: .infinity)
+    }
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      BottomBar {
+        Image(systemName: store.synthesizing ? "speaker.wave.2" : "speaker")
+        Text(store.synthesizing ? "正在播放" : "准备就绪")
+        Spacer()
+        if store.duration > 0 { Text("\(store.duration, specifier: "%.1f") 秒").monospacedDigit() }
+        Text("24 kHz · 单声道").foregroundStyle(.secondary)
+      }
+    }
+    .inspector(isPresented: $inspecting) {
+      PlaygroundInspector(speed: $speed, volume: $volume, comparing: $comparing)
+        .inspectorColumnWidth(min: 240, ideal: 280, max: 340)
+    }
+    .toolbar {
+      ToolbarItemGroup {
+        Button(
+          store.synthesizing ? "停止" : "播放",
+          systemImage: store.synthesizing ? "stop.fill" : "play.fill"
+        ) {
+          if store.synthesizing {
+            store.cancelSpeech()
+          } else {
+            Task { await store.synthesize(text, speed: speed, volume: volume) }
+          }
+        }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.conversing)
+          .help("合成并播放")
+        Button("导出 WAV", systemImage: "square.and.arrow.up") { store.exportAudio() }.disabled(
+          store.audioPath.isEmpty || store.synthesizing)
+        Button("检查器", systemImage: "sidebar.right") { inspecting.toggle() }.help("显示声音设置")
+      }
+    }
+    .sheet(isPresented: $comparing) { ABComparisonView(text: text) }
+    .onChange(of: store.selectedVoice) { _, _ in store.selectedReference = 0 }
+  }
+}
+
+private struct PlaygroundInspector: View {
+  @EnvironmentObject private var store: AppState
+  @Binding var speed: Double
+  @Binding var volume: Double
+  @Binding var comparing: Bool
+  var body: some View {
+    Form {
+      Section("声音") {
+        VoicePicker()
+        if let voice = store.voices.first(where: { $0.id == store.selectedVoice }) {
+          Picker("参考语气", selection: $store.selectedReference) {
+            ForEach(Array(voice.references.enumerated()), id: \.offset) { index, reference in
+              Text(
+                "\(emotionName(reference.emotion)) · \(reference.duration_s, specifier: "%.1f") 秒"
+              ).tag(index)
+            }
+          }.disabled(store.synthesizing)
+        }
+        LabeledContent("语速", value: String(format: "%.1f×", speed))
+        Slider(value: $speed, in: 0.7...1.3, step: 0.1).accessibilityLabel("语速").disabled(
+          store.synthesizing)
+        LabeledContent("音量", value: String(format: "%.0f%%", volume * 100))
+        Slider(value: $volume, in: 0...1).accessibilityLabel("音量")
+          .onChange(of: volume) { _, value in store.playback.volume = Float(value) }
+      }
+      Section("本次合成") {
+        LabeledContent(
+          "首包延迟", value: store.firstAudio > 0 ? String(format: "%.0f ms", store.firstAudio) : "—")
+        LabeledContent("实时系数", value: store.rtf > 0 ? String(format: "%.2f", store.rtf) : "—")
+        LabeledContent(
+          "生成时长", value: store.duration > 0 ? String(format: "%.1f 秒", store.duration) : "—")
+      }
+      Section {
+        Button("A/B 盲听对比…") { comparing = true }.disabled(
+          store.voices.count < 2 || store.synthesizing || store.conversing)
+        Button("管理音色…") { store.page = .voices }
+      }
+    }.formStyle(.grouped)
+  }
+}
+
+struct ConversationView: View {
+  @EnvironmentObject private var store: AppState
+  @SceneStorage("conversationDraft") private var text = ""
+  var body: some View {
+    VStack(spacing: 0) {
+      ScrollViewReader { proxy in
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 28) {
+            ForEach(store.conversation) { line in
+              VStack(alignment: .leading, spacing: 8) {
+                Label(
+                  line.user ? "你" : "VoiceDock",
+                  systemImage: line.user ? "person.crop.circle" : "waveform.circle"
+                )
+                .font(.callout.weight(.semibold)).foregroundStyle(
+                  line.user ? Color.secondary : .accentColor)
+                Text(line.text.isEmpty ? "正在思考…" : line.text).font(.body).lineSpacing(5)
+                  .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+              }.id(line.id)
+            }
+            Color.clear.frame(height: 1).id("latest")
+          }.padding(28).frame(maxWidth: 800).frame(maxWidth: .infinity)
+        }
+        .overlay {
+          if store.conversation.isEmpty {
+            ContentUnavailableView {
+              Label("本地语音对话", systemImage: "bubble.left.and.bubble.right")
+            } description: {
+              Text("选择音色并开始对话。\n可以输入文字，也可以开启麦克风直接说话。")
+            } actions: {
+              if !store.conversing {
+                Button("开始对话", systemImage: "play.fill") { startOrStop() }.disabled(
+                  store.selectedVoice.isEmpty || store.synthesizing)
+              }
+              if store.voices.isEmpty {
+                Button("创建音色…") {
+                  store.page = .voices
+                  store.newVoiceRequested = true
+                }
+              }
+            }
+          }
+        }
+        .onChange(of: store.conversation.last?.text) { _, _ in
+          proxy.scrollTo("latest", anchor: .bottom)
+        }
+      }
+      Divider()
+      VStack(spacing: 10) {
+        HStack(spacing: 10) {
+          TextField(store.conversing ? "输入消息" : "开始对话后输入消息", text: $text, axis: .vertical)
+            .textFieldStyle(.roundedBorder).lineLimit(1...5).onSubmit { send() }.disabled(
+              !store.conversing)
+          Button("发送", systemImage: "arrow.up") { send() }.labelStyle(.iconOnly).keyboardShortcut(
+            .return, modifiers: .command
+          )
+          .disabled(
+            !store.conversing || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        HStack(spacing: 10) {
+          Button(
+            store.conversationMic ? "关闭麦克风" : "开启麦克风",
+            systemImage: store.conversationMic ? "mic.fill" : "mic.slash"
+          ) {
+            store.setConversationMicrophone(!store.conversationMic)
+          }.disabled(!store.conversing)
+          if store.conversationMic { WaveBars(level: store.rms) }
+          Text(store.conversing ? store.conversationStage : "对话在这台 Mac 上处理").font(.caption)
+            .foregroundStyle(.secondary).lineLimit(1)
+          Spacer()
+          Button("打断", systemImage: "stop.circle") { store.interruptConversation() }.disabled(
+            !store.conversing)
+        }.controlSize(.small)
+      }.padding(16).frame(maxWidth: 850).frame(maxWidth: .infinity).background(.bar)
+    }
+    .toolbar {
+      ToolbarItem { VoicePicker().frame(maxWidth: 220) }
+      ToolbarItem {
+        Button(
+          store.conversing ? "结束对话" : "开始对话",
+          systemImage: store.conversing ? "stop.fill" : "play.fill"
+        ) { startOrStop() }.disabled(store.synthesizing || store.selectedVoice.isEmpty)
+      }
+      ToolbarItem {
+        Menu {
+          Button("清空对话", systemImage: "trash") { store.conversation = [] }.disabled(
+            store.conversing || store.conversation.isEmpty)
+          SettingsButton("对话设置…", pane: "conversation")
+        } label: {
+          Label("对话操作", systemImage: "ellipsis.circle")
+        }
+      }
+    }
+  }
+  private func startOrStop() {
+    if store.conversing {
+      store.stopConversation()
+    } else {
+      Task { await store.startConversation() }
+    }
+  }
+  private func send() {
+    let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard store.conversing, !value.isEmpty else { return }
+    text = ""
+    Task { await store.sendConversation(value) }
+  }
+}
