@@ -37,12 +37,32 @@ def test_model_proxy_shares_encoder_and_masks_both_decoding_entrypoints(monkeypa
     base=SimpleNamespace(prefill=lambda **kw:np.array([[1.,99.,2.]]),step=lambda **kw:np.array([[3.,98.,4.]]),audio_tower=object())
     model=p.BilingualASRModel.__new__(p.BilingualASRModel)
     model._base=base;model._allowed=[True,False,True];model._score_masks={}
+    model._decode_deadline=None;model._decode_cancelled=None
     monkeypatch.setitem(sys.modules,'mlx.core',SimpleNamespace(array=np.array,where=np.where))
     assert model.audio_tower is base.audio_tower
     assert np.argmax(model.prefill())==2
     assert np.argmax(model.step())==2
     assert np.isneginf(model.step()[0,1])
     assert len(model._score_masks)==1
+
+
+def test_optional_decode_budget_restores_model_for_the_next_live_session(monkeypatch):
+    import sys
+    import threading
+    model=p.BilingualASRModel.__new__(p.BilingualASRModel)
+    calls=[]
+    model._base=SimpleNamespace(step=lambda: calls.append(True) or np.array([[1.,2.]]))
+    model._allowed=[True,True];model._score_masks={}
+    model._decode_deadline=None;model._decode_cancelled=None
+    monkeypatch.setitem(sys.modules,'mlx.core',SimpleNamespace(array=np.array,where=np.where))
+    with pytest.raises(p.DecodeBudgetExceeded):
+        with model.decode_budget(deadline=0): model.step()
+    assert not calls and model._decode_deadline is None
+    cancelled=threading.Event();cancelled.set()
+    with pytest.raises(p.DecodeBudgetExceeded):
+        with model.decode_budget(cancelled=cancelled): model.step()
+    assert model._decode_cancelled is None
+    assert np.argmax(model.step())==1 and calls==[True]
 
 
 def test_offline_recognition_forces_language_and_rejects_foreign_result(monkeypatch):

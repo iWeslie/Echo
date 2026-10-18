@@ -9,11 +9,12 @@ import tempfile
 import numpy as np
 from .models import models, compute, context_hint
 from . import store
-from .asr_language import FORCED_LANGUAGE, SnapshotGuard, supported
+from .asr_language import FORCED_LANGUAGE, SnapshotGuard, supported, DecodeBudgetExceeded
 
 # The decoder itself keeps a 30 s rolling window with silence-aware boundaries.
 # Bound saved refinement audio separately, without restarting live ASR every 28 s.
 MAX_STREAM_CHUNK_SAMPLES = 120 * 16000
+MAX_REFINEMENT_SECONDS = 2.5
 
 
 class StreamingVAD:
@@ -134,6 +135,9 @@ def join_text(prefix, suffix):
 
 
 async def session(ws, events, start, config):
+    context = start.get("context", {})
+    if not isinstance(context, dict):
+        raise ValueError("context 必须是对象")
     if start.get("sample_rate", 16000) != 16000 or start.get("format", "pcm_s16le") != "pcm_s16le":
         raise ValueError("ASR 需要 16kHz 单声道 PCM16")
     inbox = asyncio.Queue(maxsize=64)
@@ -163,13 +167,9 @@ async def session(ws, events, start, config):
         except Exception as e:
             await inbox.put(e)
 
-    receiver = asyncio.create_task(receive())
     contextual = bool(start.get("contextual_revision", False)) and not start.get("auto_endpoint", False)
     await events.send("ready", sample_rate=16000, backend="mlx-qwen3-asr-cached", window_seconds=30,
                       contextual_revision=contextual, languages=["zh", "en"], language_policy="zh-en")
-    context = start.get("context", {})
-    if not isinstance(context, dict):
-        raise ValueError("context 必须是对象")
     decoder = None
     vad = None
     audio_parts = []
@@ -178,14 +178,17 @@ async def session(ws, events, start, config):
     committed = ""
     pending = np.empty(0, dtype=np.float32)
     second_pass_ms = 0.0
+    refinement_failures = 0
+    cleanup_failed = False
+    refinement_budget_exhausted = False
+    max_decode_ms = 0.0
+    max_inbox_packets = 0
     metrics = []
     committed_parts = []
     total_samples = 0
     language_guard = SnapshotGuard()
     from .context_correction import ContextCorrector
     corrector = ContextCorrector(events, cancelled) if contextual else None
-    if corrector:
-        await corrector.begin()
 
     async def publish(text, stable_len, review=False):
         text = language_guard.accept(text)
@@ -218,8 +221,12 @@ async def session(ws, events, start, config):
         last_text = committed
         decoder, audio_parts, sample_count = None, [], 0
 
+    receiver = asyncio.create_task(receive())
     try:
+        if corrector:
+            await corrector.begin()
         while not cancelled.is_set():
+            max_inbox_packets = max(max_inbox_packets, inbox.qsize())
             packet = await inbox.get()
             if isinstance(packet, Exception):
                 raise packet
@@ -240,7 +247,9 @@ async def session(ws, events, start, config):
             sample_count += len(audio)
             pending = np.concatenate([pending, audio])
             if len(pending) >= 5120:
+                decode_began = time.monotonic()
                 text, stable = await compute(decoder.feed, pending)
+                max_decode_ms = max(max_decode_ms, (time.monotonic() - decode_began) * 1000)
                 pending = np.empty(0, dtype=np.float32)
                 whole = join_text(committed, text)
                 if whole != last_text:
@@ -266,14 +275,29 @@ async def session(ws, events, start, config):
         if committed != last_text or refinement_chunks:
             await publish(committed, len(committed))
             last_text = committed
+        refinement_deadline = time.monotonic() + MAX_REFINEMENT_SECONDS
         for index, offset in refinement_chunks:
             if cancelled.is_set():
                 return
             began = time.monotonic()
             refinement_audio.seek(offset)
             audio = await asyncio.to_thread(np.load, refinement_audio, allow_pickle=False)
-            refined = await compute(models.transcribe, audio, context)
-            second_pass_ms += (time.monotonic() - began) * 1000
+            try:
+                refined = await compute(models.transcribe, audio, context, refinement_deadline, cancelled)
+            except DecodeBudgetExceeded:
+                refinement_budget_exhausted = True
+                break
+            except Exception:
+                # An optional accuracy pass must not discard a completed live
+                # transcript or prevent the native session from finishing.
+                refinement_failures += 1
+                continue
+            finally:
+                second_pass_ms += (time.monotonic() - began) * 1000
+            if not supported(refined):
+                language_guard.accept(refined)
+                refinement_failures += 1
+                continue
             committed_parts[index] = refined or committed_parts[index]
             updated = ""
             for part in committed_parts:
@@ -287,10 +311,16 @@ async def session(ws, events, start, config):
         committed = language_guard.accept(committed)
         if config.get("cleanup_enabled") and committed:
             from .llm import tidy
-            committed = language_guard.accept(await tidy(committed, cancelled))
+            try:
+                committed = language_guard.accept(await tidy(committed, cancelled))
+            except Exception:
+                cleanup_failed = True
         tail_ms = (time.monotonic() - then) * 1000
         await events.send("final", text=committed, raw_text=raw_text, cache_metrics=metrics,
                           latency_ms=dict(tail=tail_ms, second_pass=second_pass_ms),
+                          refinement_failures=refinement_failures, cleanup_failed=cleanup_failed,
+                          refinement_budget_exhausted=refinement_budget_exhausted,
+                          performance=dict(max_decode_ms=max_decode_ms,max_inbox_packets=max_inbox_packets),
                           language_policy=dict(allowed=["zh","en"],rejected_updates=language_guard.rejected+sum(m.get("language_rejected_updates",0) for m in metrics)),
                           context_corrections=corrector.accepted if corrector else 0,
                           context_review=corrector.metrics() if corrector else None)

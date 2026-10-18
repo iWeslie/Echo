@@ -172,6 +172,30 @@ def test_profile_includes_endpoint_detector_and_blocks_active_switch():
         assert client.post('/v1/models/asr-standard/unload').status_code==409
     finally: INTERACTIVE.clear()
 
+
+@pytest.mark.parametrize('active', [False, True])
+def test_memory_pressure_keeps_asr_and_vad_available(active, monkeypatch):
+    from voicedock import server
+    from voicedock.models import INTERACTIVE, models
+    loaded={mid:object() for mid in ['asr-standard','vad','llm-local','aligner','tts-standard']}
+    monkeypatch.setattr(models,'loaded',loaded)
+    monkeypatch.setattr(models,'unload',lambda mid:loaded.pop(mid))
+    monkeypatch.setattr(server.studio,'JOBS',{})
+    monkeypatch.setattr(server.correction_worker,'cooldown_until',0)
+    closed=[]
+    async def close(): closed.append(True)
+    monkeypatch.setattr(server.correction_worker,'close',close)
+    if active: INTERACTIVE.set()
+    try:
+        result=client.post('/v1/system/memory-pressure').json()
+        assert result['background_paused'] and closed==[True]
+        assert 'asr-standard' in loaded and 'vad' in loaded
+        assert 'aligner' not in loaded
+        assert ('llm-local' in loaded)==active
+        assert ('tts-standard' in loaded)==active
+    finally:
+        if active: INTERACTIVE.clear()
+
 def test_out_of_bounds_trim_preserves_saved_range():
     import soundfile as sf
     project=store.create_project('range validation')

@@ -24,6 +24,23 @@ import Foundation
     frames += 1
     peak = max(peak, level)
   }
+  func bufferedAudio(frames: Int, peak: Double) {
+    self.frames = frames
+    self.peak = peak
+  }
+  func processingSummary(_ event: [String: Any]) {
+    for key in ["refinement_failures", "cleanup_failed", "refinement_budget_exhausted"] {
+      if let value = event[key] as? NSNumber { state[key] = value }
+    }
+    for (group, keys) in ["performance": ["max_decode_ms", "max_inbox_packets"],
+                          "latency_ms": ["tail", "second_pass"]] {
+      guard let values = event[group] as? [String: Any] else { continue }
+      for key in keys {
+        if let value = values[key] as? NSNumber { state[group + "_" + key] = value }
+      }
+    }
+  }
+  func queuedFor(milliseconds: Double) { state["capture_queue_wait_ms"] = milliseconds }
   func receivedPartial(text: String, contextualReview: Bool = false) {
     let characters = text.count
     revisionMetrics.observe(text)

@@ -344,7 +344,7 @@ class Models:
         except ImportError:
             pass
 
-    def transcribe(self, audio, context=None):
+    def transcribe(self, audio, context=None, deadline=None, cancelled=None):
         from mlx_qwen3_asr import transcribe
 
         self.load(self.active_asr)
@@ -352,7 +352,12 @@ class Models:
         context = context or {}
         hint = context_hint(context)
         from .asr_language import FORCED_LANGUAGE, supported
-        result = transcribe(audio, model=model, context=hint, language=FORCED_LANGUAGE, max_new_tokens=512)
+        from contextlib import nullcontext
+        budget = getattr(model, 'decode_budget', None)
+        with budget(deadline, cancelled) if budget else nullcontext():
+            result = transcribe(audio, model=model, context=hint, language=FORCED_LANGUAGE, max_new_tokens=512)
+        if getattr(result, 'truncated', False):
+            raise ValueError('本段识别未完整结束，保留实时识别结果')
         return result.text.strip() if supported(result.text) else ""
 
     def align(self, audio, text):

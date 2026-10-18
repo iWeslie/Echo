@@ -183,6 +183,8 @@ struct SettingsView: View {
         Text("结合本次听写的后文，尝试修正前面的近音错字与英文拼写。需要已下载的本地语言模型；仅在边说边上屏时使用。")
           .font(.caption).foregroundStyle(.secondary)
         Toggle("结束时进行第二遍识别", isOn: $store.twoPass)
+        Text("收尾复核最多约 3 秒；超时保留完整实时结果。")
+          .font(.caption).foregroundStyle(.secondary)
         Text("听写不保留按下前的音频，空闲时不启动麦克风。")
           .font(.caption).foregroundStyle(.secondary)
         TextField("热词", text: $store.hotwords, prompt: Text("用逗号分隔"))

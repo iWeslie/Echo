@@ -43,7 +43,7 @@ def install_fakes(monkeypatch, fail=False):
     original = asr.tempfile.TemporaryFile
     def open_temporary(*args, **kwargs):
         f = original(*args, **kwargs); temporary.append(f); return f
-    def transcribe(audio, context):
+    def transcribe(audio, context, *args):
         calls.append(len(audio))
         if fail: raise RuntimeError('test refinement failure')
         return '修正。'
@@ -95,16 +95,103 @@ def test_cancel_discards_deferred_accuracy_work_and_closes_audio(monkeypatch):
     asyncio.run(run())
 
 
-def test_refinement_error_closes_private_temporary_audio(monkeypatch):
+def test_refinement_error_keeps_completed_stream_and_closes_private_audio(monkeypatch):
     calls, temporary = install_fakes(monkeypatch, fail=True)
     async def run():
         ws, events = Socket(), Events()
         await utterance(ws)
         await ws.queue.put({'text': '{"type":"stop"}'})
-        with pytest.raises(RuntimeError, match='refinement failure'):
-            await asr.session(ws, events, {'two_pass': True}, {'history_enabled': False})
+        await asr.session(ws, events, {'two_pass': True}, {'history_enabled': False})
+        final = next(v for k, v in events.items if k == 'final')
+        assert final['text'] == '语音。'
+        assert final['refinement_failures'] == 1
         assert calls
         assert all(f.closed for f in temporary)
+    asyncio.run(run())
+
+
+def test_optional_cleanup_failure_preserves_all_completed_segments(monkeypatch):
+    from voicedock import llm
+    install_fakes(monkeypatch)
+    async def unavailable(*args): raise RuntimeError('optional cleanup unavailable')
+    monkeypatch.setattr(llm, 'tidy', unavailable)
+    async def run():
+        ws, events = Socket(), Events()
+        await utterance(ws); await utterance(ws)
+        await ws.queue.put({'text': '{"type":"stop"}'})
+        await asr.session(ws, events, {'two_pass': False},
+                          {'history_enabled': False, 'cleanup_enabled': True})
+        final = next(v for k, v in events.items if k == 'final')
+        assert final['text'] == '语音。语音。'
+        assert final['cleanup_failed'] is True
+    asyncio.run(run())
+
+
+def test_one_failed_accuracy_segment_does_not_skip_later_segments(monkeypatch):
+    calls, temporary = install_fakes(monkeypatch)
+    def transcribe(*args):
+        calls.append(True)
+        if len(calls) == 1: raise RuntimeError('first chunk failed')
+        return '后句修正。'
+    monkeypatch.setattr(asr.models, 'transcribe', transcribe)
+    async def run():
+        ws, events = Socket(), Events()
+        await utterance(ws); await utterance(ws)
+        await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws, events, {'two_pass':True}, {'history_enabled':False})
+        final=next(v for k,v in events.items if k=='final')
+        assert final['text']=='语音。后句修正。'
+        assert final['refinement_failures']==1 and len(calls)==2
+        assert all(f.closed for f in temporary)
+    asyncio.run(run())
+
+
+def test_token_limited_second_pass_cannot_replace_the_complete_live_transcript(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from voicedock.models import Models
+    model = Models()
+    monkeypatch.setattr(model, 'load', lambda *args: None)
+    model.loaded[model.active_asr] = object()
+    monkeypatch.setitem(sys.modules, 'mlx_qwen3_asr', SimpleNamespace(
+        transcribe=lambda *args, **kwargs: SimpleNamespace(text='只有开头',truncated=True)))
+    with pytest.raises(ValueError, match='未完整结束'):
+        model.transcribe(np.zeros(16000, dtype='float32'))
+
+
+def test_refinement_time_budget_preserves_the_complete_paragraph(monkeypatch):
+    from voicedock.asr_language import DecodeBudgetExceeded
+    calls, temporary=install_fakes(monkeypatch)
+    def limited(*args):
+        calls.append(True)
+        raise DecodeBudgetExceeded()
+    monkeypatch.setattr(asr.models,'transcribe',limited)
+    async def run():
+        ws,events=Socket(),Events()
+        await utterance(ws);await utterance(ws)
+        await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws,events,{'two_pass':True},{'history_enabled':False})
+        final=next(v for k,v in events.items if k=='final')
+        assert final['text']=='语音。语音。'
+        assert final['refinement_budget_exhausted'] and final['refinement_failures']==0
+        assert len(calls)==1 and all(f.closed for f in temporary)
+    asyncio.run(run())
+
+
+def test_invalid_context_does_not_leave_a_websocket_receiver_waiting(monkeypatch):
+    install_fakes(monkeypatch)
+    async def run():
+        ws, events = Socket(), Events()
+        before = asyncio.all_tasks()
+        with pytest.raises(ValueError, match='context'):
+            await asr.session(ws, events, {'context': []}, {'history_enabled': False})
+        await asyncio.sleep(0)
+        leaked = asyncio.all_tasks() - before
+        try:
+            assert not leaked
+        finally:
+            for task in leaked: task.cancel()
+            await asyncio.gather(*leaked, return_exceptions=True)
     asyncio.run(run())
 
 

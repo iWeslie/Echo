@@ -71,13 +71,13 @@ import SwiftUI
       ).preferredColorScheme(colorScheme)
     }
     MenuBarExtra(
-      "VoiceDock", systemImage: store.recording ? "waveform.circle.fill" : "waveform.circle"
+      "VoiceDock", systemImage: store.capturingDictation ? "waveform.circle.fill" : "waveform.circle"
     ) {
       Text(store.engine.state)
       Text("听写快捷键：" + shortcutName)
-      Button(store.recording ? "结束听写" : "开始听写") {
+      Button(store.capturingDictation ? "结束听写" : store.recording ? "正在完成识别…" : "开始听写") {
         if store.recording { store.endDictation() } else { Task { await store.beginDictation() } }
-      }
+      }.disabled(store.recording && !store.capturingDictation)
       if !store.transcript.isEmpty { Button("复制最近听写") { store.insertion.copy(store.transcript) } }
       Divider()
       Button(store.conversing ? "结束对话" : "打开对话") {

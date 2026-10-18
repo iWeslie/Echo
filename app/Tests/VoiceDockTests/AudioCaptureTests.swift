@@ -5,6 +5,43 @@ import XCTest
 @testable import VoiceDock
 
 final class AudioCaptureTests: XCTestCase {
+  func testNextHoldRetainsAllCapturedFramesWhilePreviousRecognitionFinishes() async {
+    let next = BufferedDictationAudio()
+    let data = (0..<120).map { Data([UInt8($0), 0]) }
+    for frame in data { XCTAssertTrue(next.append(frame, level: 0.25)) }
+    next.finish()
+    XCTAssertFalse(next.append(Data([255]), level: 1))
+    var received: [Data] = []
+    for await frame in next.stream { received.append(frame) }
+    XCTAssertEqual(received, data)
+    XCTAssertEqual(next.statistics.frames, 120)
+    XCTAssertEqual(next.statistics.peak, 0.25)
+  }
+  func testReleasedHoldsStaySeparatedAndAreConsumedInOrder() async {
+    let holds = (0..<3).map { _ in BufferedDictationAudio() }
+    for (index, hold) in holds.enumerated() {
+      for _ in 0..<5 { hold.append(Data([UInt8(index)]), level: 0.1) }
+      hold.finish()
+    }
+    var received: [[Data]] = []
+    for hold in holds {
+      var frames: [Data] = []
+      for await frame in hold.stream { frames.append(frame) }
+      received.append(frames)
+    }
+    XCTAssertEqual(received, (0..<3).map { Array(repeating: Data([UInt8($0)]), count: 5) })
+  }
+  func testStalledRecognitionHasBoundedAudioAndExplicitOverflow() async {
+    let audio = BufferedDictationAudio(capacity: 2)
+    XCTAssertTrue(audio.append(Data([1]), level: 0.1))
+    XCTAssertTrue(audio.append(Data([2]), level: 0.2))
+    XCTAssertFalse(audio.append(Data([3]), level: 0.3))
+    XCTAssertTrue(audio.overflowed)
+    var received: [Data] = []
+    for await frame in audio.stream { received.append(frame) }
+    XCTAssertEqual(received, [Data([1]), Data([2])])
+    XCTAssertEqual(audio.statistics.frames, 2)
+  }
   @MainActor func testAudioCallbackRunsOffMainActorAndProducesPCMFrames() async throws {
     let received = RecordingBuffer()
     let format = AVAudioFormat(

@@ -671,6 +671,11 @@ enum VoiceDockInputEvent {
       copy(fallbackText)
       return "没有可编辑焦点，结果已复制"
     }
+    guard stillFocused(target) else {
+      usedFallback = true
+      copy(fallbackText)
+      return "目标输入区已切换，结果已复制"
+    }
     var settable: DarwinBoolean = false
     if !axWriteUnavailable, ["auto", "ax"].contains(rule.method),
       AXUIElementIsAttributeSettable(target, kAXSelectedTextAttribute as CFString, &settable)

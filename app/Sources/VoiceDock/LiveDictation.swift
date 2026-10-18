@@ -2,6 +2,49 @@ import Foundation
 import AppKit
 import SwiftUI
 
+/// Captures the next physical hold while the previous utterance is finishing.
+/// Each hold owns its stream, so release never closes another utterance's audio.
+final class BufferedDictationAudio: @unchecked Sendable {
+  let stream: AsyncStream<Data>
+  let continuation: AsyncStream<Data>.Continuation
+  private let lock = NSLock()
+  private var ended = false
+  private var didOverflow = false
+  private var frames = 0
+  private var peak = 0.0
+  init(capacity: Int = 3000) {
+    let pair = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingOldest(capacity))
+    stream = pair.stream
+    continuation = pair.continuation
+  }
+  @discardableResult func append(_ data: Data, level: Double) -> Bool {
+    lock.lock(); defer { lock.unlock() }
+    guard !ended else { return false }
+    if case .dropped = continuation.yield(data) {
+      didOverflow = true
+      ended = true
+      continuation.finish()
+      return false
+    }
+    frames += 1
+    peak = max(peak, level)
+    return true
+  }
+  func finish() {
+    lock.lock(); defer { lock.unlock() }
+    ended = true
+    continuation.finish()
+  }
+  var statistics: (frames: Int, peak: Double) {
+    lock.lock(); defer { lock.unlock() }
+    return (frames, peak)
+  }
+  var overflowed: Bool {
+    lock.lock(); defer { lock.unlock() }
+    return didOverflow
+  }
+}
+
 /// Count revisions without persisting recognized or editor text.
 struct DictationRevisionMetrics {
   private var previous = ""

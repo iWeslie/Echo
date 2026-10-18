@@ -1,5 +1,11 @@
 """Chinese/English ASR policy, with shared weights and a cached vocabulary mask."""
 import regex
+import contextlib
+import time
+
+
+class DecodeBudgetExceeded(TimeoutError):
+    """Stop optional decoding on its owner thread between token steps."""
 
 # Keep Latin names/accents, all Han extensions, digits, punctuation, math and emoji.
 # Kana, Thai, Hangul, Cyrillic, Arabic, etc. must never reach a dictation field.
@@ -52,6 +58,22 @@ class BilingualASRModel:
         tokenizer = Tokenizer(str(model_path))
         self._allowed = vocabulary_mask(tokenizer._tokenizer.get_vocab(),tokenizer.decode,tokenizer.EOS_TOKEN_IDS)
         self._score_masks = {}
+        self._decode_deadline = None
+        self._decode_cancelled = None
+
+    @contextlib.contextmanager
+    def decode_budget(self, deadline=None, cancelled=None):
+        previous = self._decode_deadline, self._decode_cancelled
+        self._decode_deadline, self._decode_cancelled = deadline, cancelled
+        try:
+            yield
+        finally:
+            self._decode_deadline, self._decode_cancelled = previous
+
+    def _check_budget(self):
+        if ((self._decode_deadline is not None and time.monotonic() >= self._decode_deadline)
+            or (self._decode_cancelled is not None and self._decode_cancelled.is_set())):
+            raise DecodeBudgetExceeded('Optional recognition review reached its time budget')
 
     def __getattr__(self, name):
         return getattr(self._base,name)
@@ -65,7 +87,9 @@ class BilingualASRModel:
         return mx.where(self._score_masks[width],logits,float('-inf'))
 
     def prefill(self, *args, **kwargs):
+        self._check_budget()
         return self._filter(self._base.prefill(*args,**kwargs))
 
     def step(self, *args, **kwargs):
+        self._check_budget()
         return self._filter(self._base.step(*args,**kwargs))

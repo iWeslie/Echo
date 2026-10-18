@@ -45,10 +45,10 @@ struct DictationView: View {
       VStack(spacing: 0) {
         if store.recording {
           HStack {
-            WaveBars(level: store.rms)
-            Text("正在聆听…").font(.callout)
+            WaveBars(level: store.capturingDictation ? store.rms : 0)
+            Text(store.capturingDictation ? "正在聆听…" : "正在完成识别…").font(.callout)
             Spacer()
-            Button("结束听写") { store.endDictation() }
+            Button("结束听写") { store.endDictation() }.disabled(!store.capturingDictation)
           }.padding(16)
           Divider()
           ScrollView {
@@ -162,10 +162,10 @@ struct DictationTestSheet: View {
         ).padding(20)
       }
       BottomBar {
-        if store.recording {
+        if store.capturingDictation {
           WaveBars(level: store.rms)
         } else {
-          Text("音频在本机识别").foregroundStyle(.secondary)
+          Text(store.recording ? "正在完成识别…" : "音频在本机识别").foregroundStyle(.secondary)
         }
         Spacer()
         Button(
@@ -176,7 +176,7 @@ struct DictationTestSheet: View {
           } else {
             Task { await store.beginDictation(insert: false) }
           }
-        }
+        }.disabled(store.recording && !store.capturingDictation)
         Button("完成") {
           if store.recording { store.endDictation() }
           dismiss()
