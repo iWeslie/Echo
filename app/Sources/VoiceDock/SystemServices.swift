@@ -741,7 +741,12 @@ struct ListeningLight: View {
           context.stroke(wave, with: ink, style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
         }
       }
-    }.frame(width: 86, height: 28).accessibilityHidden(true)
+    }.frame(width: 86, height: 28)
+      .mask(LinearGradient(
+        stops: [.init(color: .clear, location: 0), .init(color: .white, location: 0.16),
+                .init(color: .white, location: 0.84), .init(color: .clear, location: 1)],
+        startPoint: .leading, endPoint: .trailing))
+      .accessibilityHidden(true)
   }
 }
 struct HUDView: View {
