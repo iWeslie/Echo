@@ -69,6 +69,7 @@ import SwiftUI
   private var speechGeneration = UUID()
   private var conversationGeneration = UUID()
   private var dictationGeneration = UUID()
+  private let dictationDiagnostics = DictationDiagnostics()
   private var permissionWatchTask: Task<Void, Never>?
   private var dictationStarting = false
   private var dictationStopRequested = false
@@ -108,7 +109,7 @@ import SwiftUI
     pressure.resume()
     memoryPressure = pressure
     hotkey.onPress = { [weak self] in
-      guard let self else { return }
+      guard let self, !self.recording else { return }
       self.insertion.lockTarget(readContext: self.readContext)
       self.hud.anchor = self.insertion.caretRect()
       self.hud.show("按住开始听写")
@@ -222,6 +223,7 @@ import SwiftUI
     stable = StableText()
     transcript = ""
     hypothesis = DictationHypothesis(text: "", stableScalars: 0)
+    dictationDiagnostics.begin()
     dictationMode = insertionMode
     dictationTarget = insert
     hud.show("正在连接本地识别")
@@ -273,10 +275,12 @@ import SwiftUI
             guard let self, self.dictationGeneration == generation, !self.dictationStopRequested else { return }
             self.rms = level
             self.hud.state.rms = level
+            self.dictationDiagnostics.audio(level: level)
           }
         }
         hud.state.text = "正在聆听"
         hud.state.listening = true
+        dictationDiagnostics.note("listening")
       }
       Task { [weak self] in
         guard let self else { return }
@@ -318,6 +322,8 @@ import SwiftUI
                   let delta = stable.append(hypothesis, stableLength: length)
                   if let message = insertion.insert(delta) { hud.state.text = message }
                 }
+                dictationDiagnostics.partial(characters: hypothesis.count,
+                  insertion: liveHandled ? insertion.liveRevisionStatus : insertion.usedFallback ? "copied" : "fallback_write_sent")
               }
               if kind == "final", let final = event["text"] as? String {
                 transcript = final
@@ -353,6 +359,7 @@ import SwiftUI
                   hud.finish("识别完成")
                 }
                 if forConversation && !final.isEmpty { await sendConversation(final) }
+                dictationDiagnostics.note("finished", insertion: insertion.liveRevisionChosen ? insertion.liveRevisionStatus : insertion.usedFallback ? "copied" : insert ? "fallback_write_sent" : "preview_only", characters: final.count)
                 recording = false
                 await refresh()
                 break
@@ -366,6 +373,7 @@ import SwiftUI
           audioContinuation?.finish()
           hud.finish(error.localizedDescription, error: true)
           self.error = error.localizedDescription
+          dictationDiagnostics.note("recognition_error")
         }
         ws.cancel(with: .normalClosure, reason: nil)
         if asrSocket === ws { asrSocket = nil }
@@ -377,9 +385,12 @@ import SwiftUI
       capture.stop()
       hud.finish(error.localizedDescription, error: true)
       self.error = error.localizedDescription
+      dictationDiagnostics.note("capture_or_connection_error")
     }
   }
   func endDictation() {
+    hud.hide()
+    dictationDiagnostics.note("finishing")
     dictationStopRequested = true
     hud.state.listening = false
     hud.state.rms = 0
@@ -401,6 +412,7 @@ import SwiftUI
     }
   }
   func cancelDictation() {
+    dictationDiagnostics.note("cancelled")
     insertion.cancelLiveRevision()
     dictationStarting = false
     dictationStopRequested = true

@@ -253,6 +253,10 @@ final class AudioRing: @unchecked Sendable {
   }
 }
 
+enum VoiceDockInputEvent {
+  static let tag: Int64 = 0x564F494345444F43
+}
+
 @MainActor final class TextInsertion {
   var target: AXUIElement?
   var targetPID: pid_t = 0
@@ -269,6 +273,11 @@ final class AudioRing: @unchecked Sendable {
   private(set) var liveRevisionChosen = false
   private var liveRevisionWritten = false
   private var originalSelection = ""
+  private(set) var liveRevisionStatus = "not_attempted"
+  private func blocked(_ reason: String) -> LiveRevisionResult {
+    liveRevisionStatus = reason
+    return .blocked
+  }
   enum LiveRevisionResult { case unsupported, updated, blocked }
   func reviseLive(_ text: String) -> LiveRevisionResult {
     guard let target, let revision, ["auto", "ax"].contains(rule.method), !usedFallback else {
@@ -286,7 +295,7 @@ final class AudioRing: @unchecked Sendable {
     liveRevisionChosen = true
     guard !secure, !IsSecureEventInputEnabled(),
       NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID
-    else { return .blocked }
+    else { return blocked("focus_changed") }
     var focused: CFTypeRef?
     var selected: CFTypeRef?
     let system = AXUIElementCreateSystemWide()
@@ -297,10 +306,10 @@ final class AudioRing: @unchecked Sendable {
       AXUIElementCopyAttributeValue(target, kAXSelectedTextRangeAttribute as CFString, &selected)
         == .success,
       let selected, CFGetTypeID(selected) == AXValueGetTypeID()
-    else { return .blocked }
+    else { return blocked("focus_or_selection_unavailable") }
     var selection = CFRange()
     guard AXValueGetValue(unsafeBitCast(selected, to: AXValue.self), .cfRange, &selection) else {
-      return .blocked
+      return blocked("selection_unavailable")
     }
     let expectedSelection =
       liveRevisionWritten
@@ -308,20 +317,20 @@ final class AudioRing: @unchecked Sendable {
       : revision.range
     guard selection.location == expectedSelection.location,
       selection.length == expectedSelection.length
-    else { return .blocked }
+    else { return blocked("selection_changed") }
     var current: CFTypeRef?
     guard
       AXUIElementCopyAttributeValue(target, kAXValueAttribute as CFString, &current) == .success,
       let current = current as? String,
       let mutation = revision.mutation(currentValue: current, replacement: text)
-    else { return .blocked }
+    else { return blocked("target_value_changed") }
     var range = CFRange(location: mutation.range.location, length: mutation.range.length)
     guard let value = AXValueCreate(.cfRange, &range),
       AXUIElementSetAttributeValue(target, kAXSelectedTextRangeAttribute as CFString, value)
         == .success,
       AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString, text as CFTypeRef)
         == .success
-    else { return .blocked }
+    else { return blocked("ax_write_failed") }
     self.revision?.accept(mutation)
     liveRevisionWritten = true
     insertedUTF16 = text.utf16.count
@@ -329,6 +338,7 @@ final class AudioRing: @unchecked Sendable {
     if let value = AXValueCreate(.cfRange, &caret) {
       AXUIElementSetAttributeValue(target, kAXSelectedTextRangeAttribute as CFString, value)
     }
+    liveRevisionStatus = "ax_write_sent"
     return .updated
   }
   func cancelLiveRevision() {
@@ -346,6 +356,7 @@ final class AudioRing: @unchecked Sendable {
     liveRevisionChosen = false
     liveRevisionWritten = false
     originalSelection = ""
+    liveRevisionStatus = "not_attempted"
     rule = AppRules.rule(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
     secure = IsSecureEventInputEnabled()
     let system = AXUIElementCreateSystemWide()
@@ -474,6 +485,8 @@ final class AudioRing: @unchecked Sendable {
     let up = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: false)
     down?.flags = .maskCommand
     up?.flags = .maskCommand
+    down?.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
+    up?.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
     down?.post(tap: .cghidEventTap)
     up?.post(tap: .cghidEventTap)
     Task {
@@ -531,6 +544,11 @@ final class AudioRing: @unchecked Sendable {
         down.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: buffer.baseAddress!)
         up.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: buffer.baseAddress!)
       }
+      // Physical Fn/modifier state must not turn dictated text into shortcuts.
+      down.flags = []
+      up.flags = []
+      down.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
+      up.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
       down.post(tap: .cghidEventTap)
       up.post(tap: .cghidEventTap)
       offset = end
@@ -601,7 +619,8 @@ final class AudioRing: @unchecked Sendable {
         let service = Unmanaged<HotkeyService>.fromOpaque(ref).takeUnretainedValue()
         let code = event.getIntegerValueField(.keyboardEventKeycode)
         let flags = event.flags.rawValue
-        Task { @MainActor in service.handle(type: type, code: code, flags: flags) }
+        let sourceTag = event.getIntegerValueField(.eventSourceUserData)
+        Task { @MainActor in service.handle(type: type, code: code, flags: flags, sourceTag: sourceTag) }
         return Unmanaged.passUnretained(event)
       }, userInfo: ref)
     if let tap {
@@ -613,7 +632,8 @@ final class AudioRing: @unchecked Sendable {
       status = "监听创建失败，请核对当前安装版权限"
     }
   }
-  private func handle(type: CGEventType, code: Int64, flags: UInt64) {
+  func handle(type: CGEventType, code: Int64, flags: UInt64, sourceTag: Int64 = 0) {
+    guard sourceTag != VoiceDockInputEvent.tag else { return }
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
       if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
       return
@@ -671,12 +691,13 @@ final class AudioRing: @unchecked Sendable {
         onDown?()
       }
     } else if !down {
+      let wasPressed = pressed
       pressed = false
       pending?.cancel()
       if !toggle && active {
         active = false
         onUp?()
-      } else if !toggle {
+      } else if !toggle && wasPressed {
         onCancel?()
       }
     }
@@ -709,6 +730,7 @@ struct WaveBars: View {
     }.frame(height: 32).animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: level)
   }
 }
+/// Compact, transparent classic Siri-style light: luminous overlapping petals, no container.
 struct ListeningLight: View {
   var level: Double
   var active: Bool
@@ -718,63 +740,83 @@ struct ListeningLight: View {
     TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || !active)) { clock in
       Canvas { context, size in
         let energy = active ? min(1, max(0, level * 8)) : 0
-        let phase = reduceMotion || !active ? 0 : clock.date.timeIntervalSinceReferenceDate * 3
-        let colors: [Color] = failed ? [.red, .orange, .red] : [.cyan, .blue, .purple, .pink]
-        let gradient = Gradient(colors: colors)
-        for layer in 0..<3 {
-          var wave = Path()
-          for step in 0...96 {
-            let fraction = Double(step) / 96
-            let envelope = pow(sin(fraction * .pi), 1.3)
-            let displacement = sin(fraction * .pi * (3 + Double(layer)) - phase + Double(layer))
-            let y = size.height / 2 + displacement * envelope * (2 + energy * 10)
-            let point = CGPoint(x: fraction * size.width, y: y)
-            if step == 0 { wave.move(to: point) } else { wave.addLine(to: point) }
-          }
-          let ink = GraphicsContext.Shading.linearGradient(
-            gradient, startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height))
-          var glow = context
-          glow.addFilter(.blur(radius: 3))
-          glow.opacity = active ? 0.6 : 0.25
-          glow.stroke(wave, with: ink, lineWidth: 5)
-          context.opacity = active ? 0.9 : 0.4
-          context.stroke(wave, with: ink, style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
+        let time = reduceMotion || !active ? 0 : clock.date.timeIntervalSinceReferenceDate
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        let radius = min(size.width, size.height) * (0.30 + energy * 0.025)
+        let bounds = CGRect(x: center.x - radius, y: center.y - radius,
+                            width: radius * 2, height: radius * 2)
+        let sphere = Path(ellipseIn: bounds)
+        var halo = context
+        halo.addFilter(.blur(radius: 5))
+        halo.opacity = 0.45
+        halo.stroke(sphere, with: .linearGradient(
+          Gradient(colors: [.purple, .blue.opacity(0.2), .cyan, .white.opacity(0.5)]),
+          startPoint: CGPoint(x: bounds.minX, y: bounds.minY),
+          endPoint: CGPoint(x: bounds.maxX, y: bounds.maxY)), lineWidth: 2)
+        context.fill(sphere, with: .radialGradient(
+          Gradient(stops: [.init(color: Color(red: 0.19, green: 0.13, blue: 0.29), location: 0),
+                           .init(color: Color(red: 0.025, green: 0.04, blue: 0.10), location: 0.65),
+                           .init(color: .black.opacity(0.95), location: 1)]),
+          center: CGPoint(x: center.x - radius * 0.22, y: center.y - radius * 0.34),
+          startRadius: 0, endRadius: radius * 1.4))
+        var surfaces = context
+        surfaces.clip(to: sphere)
+        surfaces.blendMode = .screen
+        let colors: [Color] = failed ? [.red, .orange, .pink] : [.cyan, .pink, .green]
+        for i in 0..<3 {
+          let angle = Double(i) * 2.08 + time * 0.22
+          let stretch = 0.82 + sin(time * 0.8 + Double(i)) * 0.1 + energy * 0.08
+          var petal = Path()
+          petal.move(to: CGPoint(x: -0.68, y: -0.69))
+          petal.addCurve(to: CGPoint(x: 0.74, y: -0.15),
+                         control1: CGPoint(x: -0.13, y: -0.17), control2: CGPoint(x: 0.80, y: -0.86))
+          petal.addCurve(to: CGPoint(x: 0.10, y: 0.86),
+                         control1: CGPoint(x: 0.96, y: 0.66), control2: CGPoint(x: 0.08, y: 0.42))
+          petal.addCurve(to: CGPoint(x: -0.68, y: -0.69),
+                         control1: CGPoint(x: -0.08, y: 0.04), control2: CGPoint(x: -0.42, y: -0.22))
+          petal.closeSubpath()
+          let transform = CGAffineTransform(scaleX: radius, y: radius * stretch)
+            .concatenating(CGAffineTransform(rotationAngle: angle))
+            .concatenating(CGAffineTransform(translationX: center.x, y: center.y))
+          petal = petal.applying(transform)
+          surfaces.opacity = 0.9
+          surfaces.fill(petal, with: .radialGradient(
+            Gradient(stops: [.init(color: .white, location: 0),
+                             .init(color: colors[i].opacity(0.95), location: 0.33),
+                             .init(color: colors[i].opacity(0.48), location: 0.75),
+                             .init(color: colors[i].opacity(0.08), location: 1)]),
+            center: CGPoint(x: center.x - radius * 0.06, y: center.y - radius * 0.12),
+            startRadius: 0, endRadius: radius))
+          surfaces.opacity = 0.6
+          surfaces.stroke(petal, with: .linearGradient(
+            Gradient(colors: [.white.opacity(0.8), colors[i].opacity(0.5), .clear]),
+            startPoint: CGPoint(x: center.x - radius * 0.4, y: center.y - radius * 0.5),
+            endPoint: CGPoint(x: center.x + radius, y: center.y + radius)), lineWidth: 0.45)
         }
+        var core = context
+        core.addFilter(.blur(radius: 3))
+        core.fill(Path(ellipseIn: CGRect(x: center.x - radius * 0.29, y: center.y - radius * 0.28,
+                                        width: radius * 0.5, height: radius * 0.42)),
+                  with: .color(.white.opacity(0.85)))
+        context.stroke(sphere, with: .linearGradient(
+          Gradient(colors: [.purple.opacity(0.5), .clear, .cyan.opacity(0.65)]),
+          startPoint: bounds.origin, endPoint: CGPoint(x: bounds.maxX, y: bounds.maxY)), lineWidth: 0.5)
       }
-    }.frame(width: 86, height: 28)
-      .mask(LinearGradient(
-        stops: [.init(color: .clear, location: 0), .init(color: .white, location: 0.16),
-                .init(color: .white, location: 0.84), .init(color: .clear, location: 1)],
-        startPoint: .leading, endPoint: .trailing))
-      .accessibilityHidden(true)
+    }.frame(width: 80, height: 80).accessibilityHidden(true)
   }
 }
 struct HUDView: View {
   @ObservedObject var state: HUDState
   var body: some View {
-    Group {
-      if #available(macOS 26, *) {
-        content.glassEffect(.regular, in: Capsule())
-      } else {
-        content.background(.regularMaterial, in: Capsule())
-      }
-    }.padding(4).accessibilityElement(children: .contain)
-      .accessibilityLabel(state.error ? state.text : state.listening ? "正在聆听" : "正在处理")
-  }
-  private var content: some View {
-    HStack(spacing: 6) {
-      ListeningLight(level: state.rms, active: state.listening, failed: state.error)
-      if let title = state.actionTitle {
-        Button { state.action?() } label: {
-          Image(systemName: "arrow.triangle.2.circlepath")
-        }.buttonStyle(.plain).help(title).accessibilityLabel(title)
-      }
-    }.padding(.horizontal, 14).frame(width: 146, height: 40)
+    ListeningLight(level: state.rms, active: state.listening, failed: state.error)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(state.error ? state.text : "正在聆听")
   }
 }
 @MainActor final class HUDController {
   let state = HUDState()
   private var panel: NSPanel?
+  private(set) var isPresented = false
   var anchor: CGRect?
   private var dismissal: Task<Void, Never>?
   func show(_ text: String) {
@@ -789,14 +831,14 @@ struct HUDView: View {
     panel?.ignoresMouseEvents = true
     if panel == nil {
       let p = NSPanel(
-        contentRect: NSRect(x: 0, y: 0, width: 154, height: 48),
+        contentRect: NSRect(x: 0, y: 0, width: 80, height: 80),
         styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
       p.isFloatingPanel = true
       p.level = .floating
       p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
       p.backgroundColor = .clear
       p.isOpaque = false
-      p.hasShadow = true
+      p.hasShadow = false
       p.ignoresMouseEvents = true
       p.contentView = NSHostingView(rootView: HUDView(state: state))
       panel = p
@@ -806,21 +848,24 @@ struct HUDView: View {
       let f = screen?.visibleFrame ?? .zero
       panel?.setFrameOrigin(
         NSPoint(
-          x: min(max(anchor.minX, f.minX), f.maxX - 154),
-          y: min(max(anchor.minY - 56, f.minY), f.maxY - 48)))
+          x: min(max(anchor.minX, f.minX), f.maxX - 80),
+          y: min(max(anchor.minY - 88, f.minY), f.maxY - 80)))
     } else if let screen = NSScreen.main {
       let f = screen.visibleFrame
-      panel?.setFrameOrigin(NSPoint(x: f.midX - 77, y: f.minY + 28))
+      panel?.setFrameOrigin(NSPoint(x: f.midX - 40, y: f.minY + 28))
     }
+    isPresented = true
     panel?.orderFrontRegardless()
   }
   func hide() {
+    isPresented = false
     state.listening = false
     state.rms = 0
     dismissal?.cancel()
     panel?.orderOut(nil)
   }
   func offer(_ text: String, button: String, action: @escaping () -> Void) {
+    guard isPresented else { return }
     show(text)
     state.actionTitle = button
     state.action = { [weak self] in
