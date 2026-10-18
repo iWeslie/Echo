@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 struct StudioStatisticsView: View {
@@ -28,12 +27,13 @@ struct StudioStatisticsView: View {
         if accepted.isEmpty {
           Text("接受片段后显示分布。").foregroundStyle(.secondary)
         } else {
-          Chart(Array(Set(accepted.map { Int($0.dur_s / 3) })).sorted(), id: \.self) { bin in
-            BarMark(
-              x: .value("秒", "\(bin * 3)–\((bin + 1) * 3)"),
-              y: .value("片段", accepted.filter { Int($0.dur_s / 3) == bin }.count))
-          }.chartXAxisLabel("秒").chartYAxisLabel("条").frame(height: 150)
-            .accessibilityLabel("已接受片段时长分布")
+          NativeBarPlot(
+            values: Array(0...(accepted.map { Int($0.dur_s / 3) }.max() ?? 0)).map { bin in
+              PlotValue(
+                id: "\(bin)", label: "\(bin * 3)–\((bin + 1) * 3)",
+                value: Double(accepted.filter { Int($0.dur_s / 3) == bin }.count))
+            }, unit: "秒", valueUnit: "条"
+          ).frame(height: 165)
         }
       }
       Section("匹配分数分布") {
@@ -41,16 +41,18 @@ struct StudioStatisticsView: View {
         if scored.isEmpty {
           Text("匹配后显示分数分布。").foregroundStyle(.secondary)
         } else {
-          Chart {
-            ForEach(Array(Set(scored.map { Int($0.score * 10) })).sorted(), id: \.self) { bin in
-              BarMark(
-                xStart: .value("起点", Double(bin) / 10), xEnd: .value("终点", Double(bin + 1) / 10),
-                y: .value("条", scored.filter { Int($0.score * 10) == bin }.count))
-            }
-            RuleMark(x: .value("阈值", threshold)).foregroundStyle(.secondary).lineStyle(
-              StrokeStyle(dash: [4, 4]))
-          }.chartXAxisLabel("相似度").chartYAxisLabel("条").frame(height: 150)
-            .accessibilityLabel("匹配分数分布，阈值 \(threshold, specifier: "%.2f")")
+          NativeBarPlot(
+            values: Array(
+              (scored.map { Int(floor($0.score * 10)) }.min() ?? 0)...(scored.map {
+                Int(floor($0.score * 10))
+              }.max() ?? 0)
+            ).map { bin in
+              PlotValue(
+                id: "\(bin)", label: String(format: "%.1f", Double(bin) / 10),
+                value: Double(scored.filter { Int(floor($0.score * 10)) == bin }.count))
+            }, unit: "相似度", valueUnit: "条"
+          ).frame(height: 165)
+          Text("当前阈值 \(threshold, specifier: "%.2f")").font(.caption).foregroundStyle(.secondary)
         }
       }
     }.formStyle(.grouped)

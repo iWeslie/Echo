@@ -43,7 +43,9 @@ import Security
       env["PATH"] = resources.appendingPathComponent("Bin").path + ":" + (env["PATH"] ?? "")
       env["VOICEDOCK_OPUS"] = resources.appendingPathComponent("Libraries/libopus.0.dylib").path
     }
-    if FileManager.default.fileExists(atPath: root.appendingPathComponent("engine").path) {
+    if env["VOICEDOCK_DATA"] == nil, bundled == nil,
+      FileManager.default.fileExists(atPath: root.appendingPathComponent("engine").path)
+    {
       env["VOICEDOCK_DATA"] = root.appendingPathComponent("runtime").path
     }
     if let resources = Bundle.main.resourceURL,

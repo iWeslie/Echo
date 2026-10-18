@@ -11,7 +11,9 @@ struct StudioView: View {
     store.projects.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
   }
   var body: some View {
-    HSplitView {
+    NavigationSplitView {
+      AppSidebar()
+    } content: {
       List(selection: $selection) {
         Section("项目") {
           ForEach(projects) { project in
@@ -27,7 +29,11 @@ struct StudioView: View {
           }
         }
       }.listStyle(.inset).searchable(text: $query, prompt: "搜索项目")
-        .frame(minWidth: 170, idealWidth: 210, maxWidth: 290)
+        .overlay {
+          if !query.isEmpty && projects.isEmpty {
+            Text("没有匹配的项目").font(.callout).foregroundStyle(.secondary)
+          }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
           BottomBar {
             Button("新建项目", systemImage: "plus") { store.newProjectRequested = true }.buttonStyle(
@@ -35,6 +41,9 @@ struct StudioView: View {
             Spacer()
           }
         }
+        .navigationSplitViewColumnWidth(min: 170, ideal: 210, max: 290)
+        .navigationTitle("音色工作室")
+    } detail: {
       Group {
         if let selection {
           StudioProjectView(projectID: selection).id(selection)
@@ -47,14 +56,20 @@ struct StudioView: View {
             Button("新建项目…") { store.newProjectRequested = true }
           }
         }
-      }.frame(minWidth: 430, maxWidth: .infinity, maxHeight: .infinity)
+      }.frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle("音色工作室")
+        .toolbar { ToolbarItem { EngineActivityButton() } }
     }
+    .navigationSplitViewStyle(.balanced)
     .onAppear {
       if selection == nil {
         selection = store.projects.first { $0.id == lastProject }?.id ?? store.projects.first?.id
       }
     }
     .onChange(of: selection) { _, value in lastProject = value ?? "" }
+    .onChange(of: query) { _, _ in
+      if !projects.contains(where: { $0.id == selection }) { selection = projects.first?.id }
+    }
     .onChange(of: store.projects.map(\.id)) { _, ids in
       if selection == nil { selection = ids.first }
     }

@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -14,15 +13,8 @@ struct DashboardView: View {
       .sorted()
   }
   private var phases: [String] { ["语音识别", "模型首字", "句子完成", "语音合成", "音频播放"] }
-  private struct Stage: Identifiable {
-    let id: String
-    let turn: String
-    let name: String
-    let start: Double
-    let end: Double
-  }
-  private var stages: [Stage] {
-    var result: [Stage] = []
+  private var stages: [PlotStage] {
+    var result: [PlotStage] = []
     for (index, metric) in records.prefix(12).reversed().enumerated() {
       let endpoints = [
         metric.asr_final, metric.llm_first_token, metric.first_sentence, metric.tts_first_audio,
@@ -32,7 +24,7 @@ struct DashboardView: View {
       for (phase, point) in endpoints.enumerated() {
         guard let point, point >= previous else { continue }
         result.append(
-          Stage(
+          PlotStage(
             id: "\(metric.id)-\(phase)", turn: "\(index+1)", name: phases[phase],
             start: previous - metric.user_end, end: point - metric.user_end))
         previous = point
@@ -62,7 +54,7 @@ struct DashboardView: View {
           Spacer()
           Text("\(values.count) 轮有测量结果").font(.callout).foregroundStyle(.secondary)
         }
-        GroupBox {
+        InsetPanel {
           HStack(spacing: 24) {
             statistic("中位数", value: percentile(0.5), unit: "ms")
             Divider()
@@ -71,27 +63,12 @@ struct DashboardView: View {
             statistic("对话记录", value: "\(records.count)", unit: "轮")
           }.padding(12)
         }
-        GroupBox {
+        InsetPanel {
           if stages.isEmpty {
             ContentUnavailableView(
               "暂无对话测量", systemImage: "chart.bar.xaxis", description: Text("完成一次对话后，即可查看各阶段耗时。"))
           } else {
-            Chart {
-              ForEach(stages) { stage in
-                BarMark(
-                  xStart: .value("开始", stage.start), xEnd: .value("结束", stage.end),
-                  y: .value("轮次", stage.turn)
-                )
-                .foregroundStyle(by: .value("阶段", stage.name))
-              }
-              RuleMark(x: .value("目标", 1800)).lineStyle(StrokeStyle(dash: [4, 4])).foregroundStyle(
-                .secondary)
-            }.chartForegroundStyleScale(
-              domain: phases, range: [.blue, .purple, .indigo, .teal, .orange]
-            )
-            .chartXAxisLabel("毫秒").chartYAxisLabel("对话轮次")
-            .frame(height: max(200, Double(min(12, records.count)) * 27)).padding(12)
-            .accessibilityRepresentation { Text("阶段耗时图。每一轮的完整数值可在下方逐轮明细表格中读取。") }
+            NativeStagePlot(stages: stages, phases: phases)
           }
         } label: {
           Text("阶段耗时").font(.headline)
@@ -102,27 +79,23 @@ struct DashboardView: View {
             : "首包时间指本地引擎生成第一段音频的时间。虚线为 1.8 秒目标。"
         )
         .font(.caption).foregroundStyle(.secondary)
-        GroupBox {
+        InsetPanel {
           if values.isEmpty {
             Text("暂无数据").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(35)
           } else {
-            Chart {
-              ForEach(Array(Set(values.map { Int($0 / 500) })).sorted(), id: \.self) { bin in
-                BarMark(
-                  x: .value("延迟", "\(bin * 500)"),
-                  y: .value("轮数", values.filter { Int($0 / 500) == bin }.count))
-              }
-            }.chartXAxisLabel("毫秒 · 每档 500 ms").chartYAxisLabel("轮数").frame(height: 160).padding(12)
-              .accessibilityRepresentation {
-                Text(
-                  "延迟分布图。\(values.count) 轮测量，中位数 \(percentile(0.5)) 毫秒，P90 \(percentile(0.9)) 毫秒。")
-              }
+            NativeBarPlot(
+              values: Array(0...(values.map { Int($0 / 500) }.max() ?? 0)).map { bin in
+                PlotValue(
+                  id: "\(bin)", label: "\(bin * 500)",
+                  value: Double(values.filter { Int($0 / 500) == bin }.count))
+              }, unit: "毫秒 · 每档 500 ms", valueUnit: "轮"
+            ).frame(height: 180).padding(12)
           }
         } label: {
           Text("延迟分布").font(.headline)
         }
         if !records.isEmpty {
-          GroupBox {
+          InsetPanel {
             Table(Array(records.prefix(20))) {
               TableColumn("记录") { metric in
                 Text(String(metric.id.suffix(6))).font(.system(.caption, design: .monospaced))
@@ -247,12 +220,14 @@ struct BenchmarkResultsView: View {
             ) { key, title, unit in
               let points = values(key)
               if !points.isEmpty {
-                GroupBox(title) {
-                  Chart(points) { point in
-                    BarMark(
-                      x: .value("模型", point.model),
-                      y: .value(title, point.value * (unit == "%" ? 100 : 1)))
-                  }.chartYAxisLabel(unit).frame(height: 160).padding(12)
+                InsetPanel(title) {
+                  NativeBarPlot(
+                    values: points.map { point in
+                      PlotValue(
+                        id: point.id, label: point.model,
+                        value: point.value * (unit == "%" ? 100 : 1))
+                    }, unit: unit
+                  ).frame(height: 180).padding(12)
                   ForEach(points) { point in
                     LabeledContent(
                       point.model,

@@ -166,7 +166,10 @@ struct ClipEditorSheet: View {
     VStack(spacing: 0) {
       SheetHeader(title: "编辑片段", subtitle: "裁剪位置按 16 kHz 音频采样保存。")
       Form {
-        Section("转写") { TextEditor(text: $text).frame(height: 110).accessibilityLabel("片段转写") }
+        Section("转写") {
+          TextEditor(text: $text).scrollContentBackground(.hidden).padding(6).frame(height: 110)
+            .accessibilityLabel("片段转写")
+        }
         if let subtitle = clip.subtitle_text, !subtitle.isEmpty {
           Section("参考字幕") {
             Text(subtitle).textSelection(.enabled)

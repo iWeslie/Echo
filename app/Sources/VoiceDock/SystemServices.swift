@@ -15,7 +15,12 @@ import SwiftUI
     monitoring = CGPreflightListenEventAccess()
   }
   func requestMic() async {
-    _ = await AVCaptureDevice.requestAccess(for: .audio)
+    let status = AVCaptureDevice.authorizationStatus(for: .audio)
+    if status == .denied || status == .restricted {
+      open("Microphone")
+    } else {
+      _ = await AVCaptureDevice.requestAccess(for: .audio)
+    }
     refresh()
   }
   func requestAX() {
@@ -26,6 +31,7 @@ import SwiftUI
   func requestMonitoring() {
     _ = CGRequestListenEventAccess()
     refresh()
+    if !monitoring { open("ListenEvent") }
   }
   func open(_ pane: String) {
     if let url = URL(
@@ -135,7 +141,8 @@ final class AudioRing: @unchecked Sendable {
       router.feed(frame, level: level)
     }
     self.box = box
-    input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in box.process(buffer)
+    input.installTap(onBus: 0, bufferSize: 1024, format: format) { @Sendable buffer, _ in
+      box.process(buffer)
     }
     engine.prepare()
     try engine.start()
@@ -217,7 +224,8 @@ final class AudioRing: @unchecked Sendable {
     let version = generation
     let index = segment
     let lengthMs = Double(n) / 24
-    player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+    player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) {
+      @Sendable [weak self] _ in
       let actualEnd = ProcessInfo.processInfo.systemUptime * 1000
       Task { @MainActor in
         guard let self, self.generation == version else { return }

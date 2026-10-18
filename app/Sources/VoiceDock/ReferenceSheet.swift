@@ -31,7 +31,8 @@ struct ReferenceSheet: View {
           Text("使用同一位说话人的 3–12 秒清晰录音。")
         }
         Section {
-          TextEditor(text: $text).frame(height: 130).accessibilityLabel("参考录音文字")
+          TextEditor(text: $text).scrollContentBackground(.hidden).padding(6).frame(height: 130)
+            .accessibilityLabel("参考录音文字")
         } header: {
           Text("录音原文")
         } footer: {
@@ -41,11 +42,11 @@ struct ReferenceSheet: View {
       BottomBar {
         if busy { ProgressView().controlSize(.small) }
         Spacer()
-        Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+        Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
         Button("添加") { save() }.keyboardShortcut(.defaultAction).disabled(
           path.isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
       }
-    }.frame(width: 580, height: 450).localFailure($failure)
+    }.frame(width: 580, height: 450).localFailure($failure).interactiveDismissDisabled(busy)
       .sheet(isPresented: $recording) {
         RecorderSheet { url, transcript in
           path = url.path

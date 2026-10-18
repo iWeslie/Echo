@@ -12,56 +12,13 @@ struct RootView: View {
   @AppStorage("welcomed") private var welcomed = false
 
   var body: some View {
-    NavigationSplitView {
-      List(
-        selection: Binding<Page?>(
-          get: { store.page }, set: { if let page = $0 { store.page = page } })
-      ) {
-        Section("语音") {
-          navigationRow(.dictation)
-          navigationRow(.playground)
-          navigationRow(.converse)
-        }
-        Section("音色") {
-          navigationRow(.studio)
-          navigationRow(.voices)
-        }
-        Section("活动") { navigationRow(.dashboard) }
-      }
-      .listStyle(.sidebar)
-      .navigationTitle("VoiceDock")
-      .navigationSplitViewColumnWidth(min: 180, ideal: 205, max: 260)
-      .safeAreaInset(edge: .bottom, spacing: 0) {
-        HStack(spacing: 7) {
-          Image(systemName: engine.health == nil ? "circle.dotted" : "checkmark.circle")
-            .foregroundStyle(engine.health == nil ? Color.secondary : .green)
-          Text(engine.health == nil ? engine.state : "本地引擎已连接")
-            .lineLimit(1)
-          Spacer(minLength: 0)
-          SettingsLink { Image(systemName: "gearshape") }
-            .buttonStyle(.borderless).help("设置… (⌘,)")
-        }
-        .font(.caption).foregroundStyle(.secondary).padding(12)
-      }
-    } detail: {
-      Group {
-        switch store.page {
-        case .dictation: DictationView()
-        case .studio: StudioView()
-        case .voices: VoiceLibraryView()
-        case .playground: PlaygroundView()
-        case .converse: ConversationView()
-        case .dashboard: DashboardView()
-        case .settings: SettingsView()
-        }
-      }
-      .navigationTitle(store.page.rawValue)
-      .background(.background)
-      .toolbar {
-        ToolbarItem(placement: .automatic) { EngineActivityButton() }
+    Group {
+      if store.page == .studio {
+        StudioView()
+      } else {
+        primaryNavigation
       }
     }
-    .navigationSplitViewStyle(.balanced)
     .onChange(of: store.page) { previous, page in
       if page == .settings {
         store.page = previous
@@ -80,6 +37,64 @@ struct RootView: View {
     }
   }
 
+  private var primaryNavigation: some View {
+    NavigationSplitView {
+      AppSidebar()
+    } detail: {
+      Group {
+        switch store.page {
+        case .dictation: DictationView()
+        case .studio: EmptyView()
+        case .voices: VoiceLibraryView()
+        case .playground: PlaygroundView()
+        case .converse: ConversationView()
+        case .dashboard: DashboardView()
+        case .settings: SettingsView()
+        }
+      }
+      .navigationTitle(store.page.rawValue)
+      .background(.background)
+      .toolbar { ToolbarItem { EngineActivityButton() } }
+    }
+    .navigationSplitViewStyle(.balanced)
+  }
+}
+
+struct AppSidebar: View {
+  @EnvironmentObject private var store: AppState
+  @EnvironmentObject private var engine: EngineClient
+  var body: some View {
+    List(
+      selection: Binding<Page?>(
+        get: { store.page }, set: { if let page = $0 { store.page = page } })
+    ) {
+      Section("语音") {
+        navigationRow(.dictation)
+        navigationRow(.playground)
+        navigationRow(.converse)
+      }
+      Section("音色") {
+        navigationRow(.studio)
+        navigationRow(.voices)
+      }
+      Section("活动") { navigationRow(.dashboard) }
+    }
+    .listStyle(.sidebar)
+    .navigationTitle("VoiceDock")
+    .navigationSplitViewColumnWidth(min: 180, ideal: 205, max: 260)
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      HStack(spacing: 7) {
+        Image(systemName: engine.health == nil ? "circle.dotted" : "checkmark.circle")
+          .foregroundStyle(engine.health == nil ? Color.secondary : .green)
+        Text(engine.health == nil ? engine.state : "本地引擎已连接")
+          .lineLimit(1)
+        Spacer(minLength: 0)
+        SettingsLink { Image(systemName: "gearshape") }
+          .buttonStyle(.borderless).help("设置… (⌘,)")
+      }
+      .font(.caption).foregroundStyle(.secondary).padding(12)
+    }
+  }
   private func navigationRow(_ page: Page) -> some View {
     NavigationLink(value: page) {
       Label(page.rawValue, systemImage: page.icon).badge(page == .voices ? store.voices.count : 0)

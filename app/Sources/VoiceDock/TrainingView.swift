@@ -9,6 +9,14 @@ struct ABComparisonView: View {
   @State private var swapped = Bool.random()
   @State private var voted = false
   @State private var preferred = ""
+  @State private var originalVoice = ""
+  @State private var originalReference = 0
+  @State private var originalSegments: [String] = []
+  @State private var originalPlayingIndex = 0
+  @State private var originalFirstAudio = 0.0
+  @State private var originalRTF = 0.0
+  @State private var originalDuration = 0.0
+  @State private var originalAudioPath = ""
   var body: some View {
     VStack(spacing: 0) {
       SheetHeader(title: "A/B 盲听", subtitle: "音色随机映射为 A 和 B，选择偏好后揭示。")
@@ -50,6 +58,14 @@ struct ABComparisonView: View {
       }
     }.frame(width: 580, height: 550)
       .onAppear {
+        originalVoice = store.selectedVoice
+        originalReference = store.selectedReference
+        originalSegments = store.segments
+        originalPlayingIndex = store.playingIndex
+        originalFirstAudio = store.firstAudio
+        originalRTF = store.rtf
+        originalDuration = store.duration
+        originalAudioPath = store.audioPath
         first = store.voices.first?.id ?? ""
         second = store.voices.dropFirst().first?.id ?? first
       }
@@ -61,7 +77,19 @@ struct ABComparisonView: View {
         voted = false
         swapped = Bool.random()
       }
-      .onDisappear { store.cancelSpeech() }
+      .onDisappear {
+        store.cancelSpeech()
+        if store.voices.contains(where: { $0.id == originalVoice }) {
+          store.selectedVoice = originalVoice
+          store.selectedReference = originalReference
+          store.segments = originalSegments
+          store.playingIndex = originalPlayingIndex
+          store.firstAudio = originalFirstAudio
+          store.rtf = originalRTF
+          store.duration = originalDuration
+          store.audioPath = originalAudioPath
+        }
+      }
   }
   private func voice(_ label: String) -> String { (label == "A") != swapped ? first : second }
   private func vote(_ label: String) {

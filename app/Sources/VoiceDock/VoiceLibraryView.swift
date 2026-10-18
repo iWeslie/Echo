@@ -13,7 +13,7 @@ struct VoiceLibraryView: View {
   private var voices: [Voice] {
     store.voices.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
   }
-  private var selected: Voice? { store.voices.first { $0.id == selection } }
+  private var selected: Voice? { voices.first { $0.id == selection } }
   var body: some View {
     Table(voices, selection: $selection) {
       TableColumn("名称") { voice in
@@ -45,9 +45,13 @@ struct VoiceLibraryView: View {
         ContentUnavailableView {
           Label(query.isEmpty ? "还没有音色" : "没有搜索结果", systemImage: "person.wave.2")
         } description: {
-          Text("使用一段 3–12 秒的录音和对应文字创建音色。")
+          Text(query.isEmpty ? "使用一段 3–12 秒的录音和对应文字创建音色。" : "试试其他关键词，或清除搜索。")
         } actions: {
-          Button("创建音色…") { store.newVoiceRequested = true }
+          if query.isEmpty {
+            Button("创建音色…") { store.newVoiceRequested = true }
+          } else {
+            Button("清除搜索") { query = "" }
+          }
         }
       }
     }
@@ -95,6 +99,9 @@ struct VoiceLibraryView: View {
       Text("仅限个人、非商业用途；不用于冒充他人、欺骗或传播。请确认使用范围。")
     }
     .onAppear { if selection == nil { selection = store.voices.first?.id } }
+    .onChange(of: query) { _, _ in
+      if !voices.contains(where: { $0.id == selection }) { selection = voices.first?.id }
+    }
     .onChange(of: store.voices.map(\.id)) { _, ids in
       if selection == nil || !ids.contains(selection ?? "") { selection = ids.first }
     }
@@ -230,7 +237,9 @@ struct CreateVoiceSheet: View {
           }
         }
         Section {
-          TextEditor(text: $text).font(.body).frame(minHeight: 100).accessibilityLabel("参考录音文字")
+          TextEditor(text: $text).font(.body).scrollContentBackground(.hidden).padding(6).frame(
+            minHeight: 100
+          ).accessibilityLabel("参考录音文字")
         } header: {
           Text("录音原文")
         } footer: {
@@ -247,12 +256,12 @@ struct CreateVoiceSheet: View {
           Text("正在创建…")
         }
         Spacer()
-        Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+        Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
         Button("创建") { create() }.keyboardShortcut(.defaultAction).disabled(
           busy || name.trimmingCharacters(in: .whitespaces).isEmpty || text.isEmpty
             || (clip == nil && path.isEmpty) || (thirdParty && !ack))
       }
-    }.frame(width: 580, height: 510).localFailure($failure)
+    }.frame(width: 580, height: 510).localFailure($failure).interactiveDismissDisabled(busy)
       .onAppear {
         if let clip {
           text = clip.text

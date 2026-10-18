@@ -33,6 +33,7 @@ struct SettingsView: View {
   @State private var downloadChoice = "official"
   @State private var sourceSaved = false
   @State private var selfTest = false
+  @State private var addingRule = false
 
   var body: some View {
     TabView(selection: $tab) {
@@ -46,6 +47,9 @@ struct SettingsView: View {
     }
     .frame(width: 720, height: 610)
     .sheet(isPresented: $selfTest) { SelfTestSheet() }
+    .sheet(isPresented: $addingRule) {
+      AppRulePicker(existing: Set(rules.map(\.id))) { rules.append($0) }
+    }
     .task { await load() }
     .onChange(of: rules) { _, value in AppRules.all = value }
     .onChange(of: shortcut) { _, _ in applyHotkey() }
@@ -196,14 +200,7 @@ struct SettingsView: View {
           }
         }
         Button("添加正在运行的应用…") {
-          for application in NSWorkspace.shared.runningApplications
-          where application.activationPolicy == .regular {
-            guard let id = application.bundleIdentifier, !rules.contains(where: { $0.id == id })
-            else { continue }
-            var rule = AppRules.rule(id)
-            rule.name = application.localizedName ?? id
-            rules.append(rule)
-          }
+          addingRule = true
         }
       }
     }.formStyle(.grouped)
@@ -304,7 +301,9 @@ struct SettingsView: View {
         Text("Qwen 开源模型在这台 Mac 上运行，无需账号或 API Key。").font(.caption).foregroundStyle(.secondary)
       }
       Section {
-        TextEditor(text: $prompt).font(.body).frame(height: 180).accessibilityLabel("对话系统提示词")
+        TextEditor(text: $prompt).font(.body).scrollContentBackground(.hidden).padding(6).frame(
+          height: 180
+        ).accessibilityLabel("对话系统提示词")
       } header: {
         Text("系统提示词")
       } footer: {
@@ -488,7 +487,7 @@ struct SettingsView: View {
       } icon: {
         Image(systemName: icon).frame(width: 22)
       }
-    }.padding(.vertical, 3)
+    }.padding(.vertical, 3).accessibilityElement(children: .contain).accessibilityLabel(title)
   }
   private func openData() {
     if let path = engine.health?.data_root { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }

@@ -140,10 +140,10 @@ def main():
     info = app / "Contents/Info.plist"
     with info.open("rb") as f:
         metadata = plistlib.load(f)
-    # On this development machine reuse the verified workspace data. On other machines use Application Support.
-    metadata["VoiceDockDevelopmentRoot"] = str(ROOT)
-    if (ROOT / "outputs/AppIcon.icns").exists():
-        shutil.copy2(ROOT / "outputs/AppIcon.icns", resources / "AppIcon.icns")
+    # Packaged apps always use the standard local Application Support directory.
+    metadata.pop("VoiceDockDevelopmentRoot", None)
+    if (ROOT / "assets/AppIcon.icns").exists():
+        shutil.copy2(ROOT / "assets/AppIcon.icns", resources / "AppIcon.icns")
         metadata["CFBundleIconFile"] = "AppIcon"
     with info.open("wb") as f:
         plistlib.dump(metadata, f)

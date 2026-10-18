@@ -469,7 +469,8 @@ import SwiftUI
           else { continue }
           switch event["type"] as? String {
           case "ready":
-            conversationStage = "正在聆听"
+            conversationStage = "等待输入"
+            permissions.refresh()
             if permissions.microphone { setConversationMicrophone(true) }
           case "user_final":
             conversationTurnID = event["turn_id"] as? String ?? ""
@@ -501,7 +502,7 @@ import SwiftUI
             conversation[conversation.count - 1].text += event["delta"] as? String ?? ""
           case "turn_done":
             playback.finishStream()
-            conversationStage = "正在聆听"
+            conversationStage = conversationMic ? "正在聆听" : "等待输入"
             await refresh()
           case "barge_in":
             conversationAcceptAudio = false
@@ -543,6 +544,7 @@ import SwiftUI
   func setConversationMicrophone(_ enabled: Bool) {
     if !enabled {
       conversationMic = false
+      if conversing && conversationStage == "正在聆听" { conversationStage = "等待输入" }
       audioContinuation?.finish()
       audioSender?.cancel()
       capture.stop()
@@ -573,6 +575,7 @@ import SwiftUI
         Task { @MainActor in self?.rms = level }
       }
       conversationMic = true
+      if conversationStage == "等待输入" { conversationStage = "正在聆听" }
     } catch { self.error = error.localizedDescription }
   }
   func stopConversation() {
@@ -607,7 +610,7 @@ import SwiftUI
     let panel = NSSavePanel()
     panel.nameFieldStringValue = "VoiceDock.wav"
     if panel.runModal() == .OK, let url = panel.url {
-      do { try FileManager.default.copyItem(at: URL(fileURLWithPath: audioPath), to: url) } catch {
+      do { try FileExport.copy(URL(fileURLWithPath: audioPath), to: url) } catch {
         self.error = error.localizedDescription
       }
     }

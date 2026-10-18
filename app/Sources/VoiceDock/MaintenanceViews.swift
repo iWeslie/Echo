@@ -1,5 +1,4 @@
 import AppKit
-import Charts
 import SwiftUI
 
 struct ProjectLocationSettings: View {
@@ -96,14 +95,17 @@ struct SpeakerCalibration: Codable, Sendable {
     let target: Bool
   }
   var bins: [Bin] {
-    let grouped = Dictionary(grouping: samples) { sample in
-      "\(Int(floor(sample.score * 20)))-\(sample.target)"
+    guard let minimum = samples.map(\.score).min(), let maximum = samples.map(\.score).max() else {
+      return []
     }
-    return grouped.values.compactMap { values in
-      guard let first = values.first else { return nil }
-      return Bin(
-        score: floor(first.score * 20) / 20 + 0.025, count: values.count, target: first.target)
-    }.sorted { $0.score < $1.score }
+    return (Int(floor(minimum * 20))...Int(floor(maximum * 20))).flatMap { index in
+      [false, true].map { target in
+        Bin(
+          score: Double(index) / 20 + 0.025,
+          count: samples.filter { Int(floor($0.score * 20)) == index && $0.target == target }.count,
+          target: target)
+      }
+    }
   }
   struct Point: Codable, Identifiable, Sendable {
     var id: Double { threshold }
@@ -165,16 +167,16 @@ struct CalibrationSheet: View {
               "误接受率", value: String(format: "%.1f%%", report.false_positive_rate * 100))
             Text("此结果仅代表当前标注集，不代表新素材的准确率。")
               .font(.caption).foregroundStyle(.secondary)
-            Chart(report.roc) { point in
-              LineMark(x: .value("误接受率", point.false_positive_rate), y: .value("召回率", point.recall))
-            }.chartXScale(domain: 0...1).chartYScale(domain: 0...1).frame(height: 150)
-              .accessibilityLabel("ROC 曲线")
-            Chart(report.bins) { sample in
-              BarMark(
-                x: .value("匹配分数", sample.score), y: .value("片段数", sample.count), width: .ratio(0.8)
-              )
-              .foregroundStyle(by: .value("标注", sample.target ? "目标人物" : "其他人物"))
-            }.frame(height: 150).accessibilityLabel("声纹分数分布")
+            NativeROCPlot(
+              points: report.roc.map { PlotCoordinate(x: $0.false_positive_rate, y: $0.recall) }
+            ).frame(height: 150)
+            NativeBarPlot(
+              values: report.bins.map { bin in
+                PlotValue(
+                  id: bin.id, label: String(format: "%.2f", bin.score), value: Double(bin.count),
+                  group: bin.target ? "目标人物" : "其他人物")
+              }, unit: "匹配分数", valueUnit: "条"
+            ).frame(height: 185)
             Button(saved ? "已应用到本项目" : "应用建议阈值") { save(report.recommended_threshold) }.disabled(
               saved || busy)
           }
@@ -324,6 +326,8 @@ struct SelfTestSheet: View {
   }
   private func permission(_ title: String, granted: Bool) -> some View {
     LabeledContent(title, value: granted ? "已授权" : "未授权 · 测试暂缓")
+      .accessibilityElement(children: .ignore).accessibilityLabel(
+        "\(title)，\(granted ? "已授权" : "未授权，测试暂缓")")
   }
   private func run() {
     Task {
