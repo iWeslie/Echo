@@ -175,6 +175,11 @@ struct SettingsView: View {
           Text("Fn 听写只使用本次语音与热词，不带入之前的文字。")
             .font(.caption).foregroundStyle(.secondary)
         }
+        Toggle("实时上下文纠错", isOn: $store.contextCorrection)
+          .onChange(of: store.contextCorrection) { _, _ in Task { await store.prepareRecognition() } }
+        LabeledContent("本地纠错模型", value: store.contextCorrectionStatus)
+        Text("结合本次听写的后文，尝试修正前面的近音错字与英文拼写。需要已下载的本地语言模型；仅在边说边上屏时使用。")
+          .font(.caption).foregroundStyle(.secondary)
         Toggle("结束时进行第二遍识别", isOn: $store.twoPass)
         Text("听写不保留按下前的音频，空闲时不启动麦克风。")
           .font(.caption).foregroundStyle(.secondary)

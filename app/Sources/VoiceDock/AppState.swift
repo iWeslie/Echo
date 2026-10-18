@@ -88,6 +88,7 @@ import SwiftUI
   @AppStorage("hotwords") var hotwords = "Qwen, MLX, SwiftUI, VoiceDock"
   @AppStorage("readContext") var readContext = true
   @AppStorage("twoPass") var twoPass = true
+  @AppStorage("contextCorrection") var contextCorrection = true
   @AppStorage("insertionMode") var insertionMode = "stream"
   @AppStorage("saveHistory") var saveHistory = true
   struct ChatLine: Identifiable {
@@ -158,9 +159,26 @@ import SwiftUI
       prepareMicrophone()
       Task { [weak self] in
         // Only cached local models; warmup neither records nor downloads.
-        _ = try? await self?.engine.raw("/v1/asr/prepare", body: [:])
+        await self?.prepareRecognition()
       }
     } catch { self.error = error.localizedDescription }
+  }
+  var contextCorrectionStatus: String {
+    guard contextCorrection else { return "已关闭" }
+    guard let state = engine.health?.context_correction else { return "准备中" }
+    if !state.available { return "需要本地语言模型" }
+    if state.paused { return "暂时暂停" }
+    return state.ready ? "已就绪" : "准备中"
+  }
+  func prepareRecognition() async {
+    _ = try? await engine.raw("/v1/asr/prepare", body: ["contextual_revision": contextCorrection])
+    for _ in 0..<30 {
+      engine.health = try? await engine.get("/v1/health")
+      if !contextCorrection || engine.health?.context_correction?.ready == true
+        || engine.health?.context_correction?.available == false { break }
+      try? await Task.sleep(for: .seconds(1))
+      if Task.isCancelled { break }
+    }
   }
   func refresh() async {
     do {
@@ -254,6 +272,7 @@ import SwiftUI
         [
           "type": "start", "sample_rate": 16000, "format": "pcm_s16le", "language": "auto",
           "two_pass": twoPass, "auto_endpoint": forConversation || hotkey.toggle,
+          "contextual_revision": !forConversation && dictationMode == "stream" && contextCorrection,
           "context": [
             "hotwords": hotwords.components(separatedBy: ",").map {
               $0.trimmingCharacters(in: .whitespaces)
@@ -300,10 +319,12 @@ import SwiftUI
                 self.hypothesis = DictationHypothesis(
                   text: hypothesis, stableScalars: event["stable_len"] as? Int ?? 0)
                 hud.state.hypothesis = self.hypothesis
-                dictationDiagnostics.receivedPartial(characters: hypothesis.count)
+                dictationDiagnostics.receivedPartial(text: hypothesis,
+                  contextualReview: event["contextual_review"] as? Bool ?? false)
                 liveWriter.submit(text: hypothesis, stableScalars: event["stable_len"] as? Int ?? 0)
               }
               if kind == "final", let final = event["text"] as? String {
+                dictationDiagnostics.contextReview(event["context_review"] as? [String: Any])
                 await liveWriter.flush()
                 guard dictationGeneration == generation else { return }
                 transcript = final

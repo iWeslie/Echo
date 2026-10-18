@@ -16,11 +16,17 @@ struct EngineModel: Codable, Identifiable, Sendable {
   let total_bytes: Int?
 }
 struct Health: Codable, Sendable {
+  struct ContextCorrection: Codable, Sendable {
+    let ready: Bool
+    let available: Bool
+    let paused: Bool
+  }
   let status: String
   let version: String
   let models: [EngineModel]
   let memory_mb: Double
   let data_root: String
+  var context_correction: ContextCorrection? = nil
 }
 struct Voice: Codable, Identifiable, Sendable {
   struct Evaluation: Codable, Sendable {

@@ -54,6 +54,47 @@ final class LiveDictationTests: XCTestCase {
     XCTAssertEqual(mutation.editReplacement, "对")
     XCTAssertNotNil(Range(mutation.editRange, in: value))
   }
+  func testEarlierMixedLanguageWordCorrectionPreservesLongCorrectSuffix() throws {
+    let suffix = "，这里是后面已经正确的长段文字 👩🏽‍💻 e\u{301} " + String(repeating: "持续说话。", count: 80)
+    let text = "VoiceDog" + suffix
+    let before = try XCTUnwrap(TrackedTextRevision(value: "前文：" + text + "后文", range: NSRange(location: 3, length: text.utf16.count)))
+    let change = try XCTUnwrap(before.mutation(currentValue: before.expectedValue, replacement: "VoiceDock" + suffix))
+    XCTAssertEqual(change.editRange, NSRange(location: 10, length: 1))
+    XCTAssertEqual(change.editReplacement, "ck")
+    var edited = before.expectedValue
+    edited.replaceSubrange(try XCTUnwrap(Range(change.editRange, in: edited)), with: change.editReplacement)
+    XCTAssertEqual(edited, change.resultingValue)
+    let pending = PendingDictationWrite(before: before, mutation: change, issuedAt: 0,
+      allowsIntermediateSuffixDeletion: true)
+    guard case .waiting = pending.acknowledge("前文：VoiceDo" + suffix + "后文") else { return XCTFail("Wait for the interior deletion without retyping the suffix") }
+    guard case .applied = pending.acknowledge(edited) else { return XCTFail("Reconcile the minimal correction") }
+  }
+  func testEditorWithoutRangeSetterCanStillReviseFromItsExistingEndCaret() throws {
+    let old = "VoiceDog 后面正确的文字"
+    let revision = try XCTUnwrap(TrackedTextRevision(value: "保留：" + old + "，外部文字", range: NSRange(location: 3, length: old.utf16.count)))
+    let change = try XCTUnwrap(revision.mutation(currentValue: revision.expectedValue,
+      replacement: "VoiceDock 后面正确的文字", preserveSuffix: false))
+    XCTAssertEqual(change.editRange.location + change.editRange.length, 3 + old.utf16.count)
+    XCTAssertEqual(change.editReplacement, "ck 后面正确的文字")
+    XCTAssertEqual(change.resultingValue, "保留：VoiceDock 后面正确的文字，外部文字")
+  }
+  func testInteriorCorrectionKeepsComposedCharactersInUnchangedSuffix() throws {
+    let old = "错误 👩🏽‍💻 e\u{301} 后续"
+    let before = try XCTUnwrap(TrackedTextRevision(value: old, range: NSRange(location: 0, length: old.utf16.count)))
+    let change = try XCTUnwrap(before.mutation(currentValue: old, replacement: "正确 👩🏽‍💻 e\u{301} 后续"))
+    XCTAssertEqual(change.editRange, NSRange(location: 0, length: 2))
+    XCTAssertEqual(change.editReplacement, "正确")
+  }
+  func testRevisionMetricsDistinguishAppendFromEarlierCorrectionWithoutPersistingText() {
+    var stats = DictationRevisionMetrics()
+    stats.observe("VoiceDog")
+    stats.observe("VoiceDog 进行分类，后面提供更多上下文")
+    XCTAssertEqual(stats.corrections, 0)
+    stats.observe("VoiceDock 进行分类，后面提供更多上下文")
+    XCTAssertEqual(stats.corrections, 1)
+    XCTAssertGreaterThan(stats.maximumRevisedCharacters, 10)
+    XCTAssertEqual(stats.whitespaceCharacters, 1)
+  }
   func testInitialCollapsedCaretCanRefreshWithoutReplacingExistingContent() throws {
     let locked = try XCTUnwrap(TrackedTextRevision(value: "", range: NSRange(location: 0, length: 0)))
     let refreshed = try XCTUnwrap(locked.startingAtCurrentCaret(value: "\n", selection: NSRange(location: 0, length: 0)))

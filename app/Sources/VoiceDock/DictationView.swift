@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DictationView: View {
   @EnvironmentObject private var store: AppState
+  @EnvironmentObject private var engine: EngineClient
   @EnvironmentObject private var permissions: PermissionsCenter
   @State private var selection: String?
   @State private var query = ""
@@ -104,6 +105,7 @@ struct DictationView: View {
             value: ["stream": "边说边上屏", "final": "完成后上屏", "sentence": "按句上屏"][store.insertionMode]
               ?? store.insertionMode)
           LabeledContent("第二遍识别", value: store.twoPass ? "开启" : "关闭")
+          LabeledContent("实时纠错", value: store.contextCorrectionStatus)
           LabeledContent("上下文", value: store.readContext ? "开启" : "关闭")
         }
         Section("热词") { Text(store.hotwords).textSelection(.enabled) }

@@ -394,12 +394,31 @@ enum VoiceDockInputEvent {
           _ = blocked("selection_moved_outside_dictation")
           return .blocked
         }
-        if observed.length > 0 {
-          // Pasting can leave the newly inserted text selected in web editors.
-          // Collapse our own span immediately instead of leaving a blue block.
-          _ = select(caret, in: target)
+        if observed != caret {
+          // Restore the end caret after an interior correction, and collapse
+          // any inserted selection instead of leaving a blue block.
+          var writable: DarwinBoolean = false
+          _ = AXUIElementIsAttributeSettable(target, kAXSelectedTextRangeAttribute as CFString, &writable)
+          if writable.boolValue && !select(caret, in: target) {
+            _ = blocked("caret_restore_failed")
+            return .blocked
+          }
+          for _ in 0..<8 {
+            if selectedRange(target) == caret { break }
+            try? await Task.sleep(for: .milliseconds(10))
+          }
+          guard epoch == revisionEpoch else { return .blocked }
+          guard selectedRange(target) == caret else {
+            _ = blocked("caret_restore_timeout")
+            return .blocked
+          }
+          guard stillFocused(target),
+            textValue(target)?.utf16.elementsEqual(acknowledged.expectedValue.utf16) == true else {
+            _ = blocked("focus_or_value_changed_after_correction")
+            return .blocked
+          }
         }
-        observedLiveSelection = observed.length == 0 ? observed : caret
+        observedLiveSelection = caret
         liveRevisionStatus = pendingPaste ? "paste_revision_verified" : pendingKeyboard ? "keyboard_revision_verified" : "ax_write_verified"
         return .ready
       case .waiting: continue
@@ -420,10 +439,7 @@ enum VoiceDockInputEvent {
     let epoch = revisionEpoch
     var rangeSettable: DarwinBoolean = false
     var textSettable: DarwinBoolean = false
-    guard AXUIElementIsAttributeSettable(target, kAXSelectedTextRangeAttribute as CFString, &rangeSettable) == .success,
-      rangeSettable.boolValue else {
-      return liveRevisionChosen ? blocked("ax_range_not_writable") : .unsupported
-    }
+    _ = AXUIElementIsAttributeSettable(target, kAXSelectedTextRangeAttribute as CFString, &rangeSettable)
     let canWriteAX = !axWriteUnavailable && rule.method == "ax"
       && AXUIElementIsAttributeSettable(target, kAXSelectedTextAttribute as CFString, &textSettable) == .success
       && textSettable.boolValue
@@ -457,7 +473,8 @@ enum VoiceDockInputEvent {
         return blocked("selection_changed_\(selection.location)_\(selection.length)")
       }
     }
-    guard let mutation = tracked.mutation(currentValue: current, replacement: text) else {
+    guard let mutation = tracked.mutation(currentValue: current, replacement: text,
+      preserveSuffix: rangeSettable.boolValue) else {
       return blocked("target_value_changed")
     }
     if mutation.resultingValue.utf16.elementsEqual(current.utf16) {
@@ -471,8 +488,8 @@ enum VoiceDockInputEvent {
     guard let editSpan = Range(mutation.editRange, in: current) else { return blocked("invalid_edit_span") }
     let deletedCharacters = keyboard ? current[editSpan].count : 0
     guard deletedCharacters <= 4096 else { return blocked("revision_too_large") }
-    guard selection == desiredSelection || select(desiredSelection, in: target) else {
-      return liveRevisionConfirmed ? blocked("range_write_failed") : .unsupported
+    guard selection == desiredSelection || (rangeSettable.boolValue && select(desiredSelection, in: target)) else {
+      return liveRevisionConfirmed ? blocked(rangeSettable.boolValue ? "range_write_failed" : "ax_range_not_writable") : .unsupported
     }
     // AX selection is asynchronous in web editors. Never type until it is read
     // back, and never retry an ambiguous text write as an additional insertion.

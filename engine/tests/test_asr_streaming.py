@@ -138,7 +138,7 @@ def test_long_decode_pacing_preserves_partial_batches_and_fast_session_start(mon
     decoded = []
     def initialize(**kwargs):
         return SimpleNamespace(chunk_id=0, chunk_size_samples=5120,
-                               buffered=0, text='', stable_text='')
+                               buffered=0, text='', stable_text='', unfixed_token_num=2)
     def feed(audio, state, model):
         state.buffered += len(audio)
         while state.buffered >= state.chunk_size_samples:
@@ -158,3 +158,84 @@ def test_long_decode_pacing_preserves_partial_batches_and_fast_session_start(mon
     assert sum(decoded) + decoder.state.buffered == 13 * 5120
     assert decoder.state.buffered == 5120, 'Finalization must still receive the pending half-batch'
     assert asr.Decoder({}).state.chunk_size_samples == 5120, 'New utterances retain fast first words'
+
+
+
+def test_later_phrase_corrects_earlier_segment_without_blocking_live_asr(monkeypatch):
+    import json
+    from voicedock import context_correction
+    calls, temporary = install_fakes(monkeypatch)
+    created = []
+    class ContextDecoder:
+        def __init__(self, context):
+            self.index=len(created);created.append(self)
+        def enable_contextual_revision(self):pass
+        def feed(self,audio):
+            return ('测试 classfication 一词的识别。' if self.index==0 else '后面明确给出 classification 这个英文单词。'), ''
+        def finish(self):return self.feed(None)[0],{}
+    monkeypatch.setattr(asr,'Decoder',ContextDecoder)
+    monkeypatch.setattr(context_correction,'cached_model_available',lambda:True)
+    async def propose(*args,**kwargs):
+        return json.dumps({'edits':[{'before':'classfication','after':'classification'}]})
+    monkeypatch.setattr(context_correction.worker,'request',propose)
+    class ContextEvents(Events):
+        def __init__(self):super().__init__();self.corrected=asyncio.Event()
+        async def send(self,kind,**values):
+            await super().send(kind,**values)
+            if kind=='partial' and values.get('contextual_review') and '测试 classification' in values['text']:
+                self.corrected.set()
+    async def run():
+        ws,events=Socket(),ContextEvents()
+        task=asyncio.create_task(asr.session(ws,events,{'two_pass':False,'contextual_revision':True},{'history_enabled':False}))
+        speech=(np.ones(38400)*4000).astype('<i2').tobytes()
+        for _ in range(2):
+            for i in range(0,len(speech),640):await ws.queue.put({'bytes':speech[i:i+640]})
+            await ws.queue.put({'bytes':bytes(19200)})
+        await asyncio.wait_for(events.corrected.wait(),2)
+        assert not task.done(), 'Earlier word must be corrected before release'
+        assert len(created)==2, 'Fast acoustic endpoint segmentation remains intact'
+        assert not calls
+        await ws.queue.put({'text':'{"type":"stop"}'})
+        await asyncio.wait_for(task,2)
+        assert '测试 classification' in next(v for k,v in events.items if k=='final')['text']
+        assert all(f.closed for f in temporary)
+    asyncio.run(run())
+
+
+def test_conversation_endpoint_is_preserved_when_context_revision_is_requested(monkeypatch):
+    install_fakes(monkeypatch)
+    async def run():
+        ws, events = Socket(), Events()
+        await utterance(ws)
+        await asyncio.wait_for(asr.session(ws, events,
+            {'two_pass': False, 'contextual_revision': True, 'auto_endpoint': True},
+            {'history_enabled': False}), 2)
+        assert next(v for k,v in events.items if k=='final')['text'] == '语音。'
+    asyncio.run(run())
+
+
+def test_context_layer_keeps_fast_acoustic_batching_unchanged(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    seen=[]
+    def initialize(**kwargs):
+        return SimpleNamespace(chunk_id=0, chunk_size_samples=5120, unfixed_token_num=2,
+            buffer=np.empty(0), text='', stable_text='', committed_text='', language='Chinese', _window_language=None)
+    def feed(audio,state,model):
+        state.buffer=np.concatenate([state.buffer,audio])
+        while len(state.buffer)>=state.chunk_size_samples:
+            seen.append(state.unfixed_token_num)
+            state.buffer=state.buffer[state.chunk_size_samples:]
+            state.chunk_id+=1
+        return state
+    monkeypatch.setitem(sys.modules,'mlx_qwen3_asr.streaming',SimpleNamespace(init_streaming=initialize,feed_audio=feed))
+    monkeypatch.setattr(asr.models,'load',lambda mid:None)
+    monkeypatch.setitem(asr.models.paths,asr.models.active_asr,'cached-test-model')
+    monkeypatch.setitem(asr.models.loaded,asr.models.active_asr,object())
+    decoder=asr.Decoder({})
+    for _ in range(40):decoder.feed(np.zeros(5120))
+    assert seen[:8]==[2]*8, 'Fast first words must keep the original token budget'
+    assert seen==[2]*24, 'Background spelling review must not increase acoustic token rollback'
+    assert decoder.state.unfixed_token_num==2
+    assert decoder.state._window_language is None
+    assert len(seen)==24, 'Review must reuse an ordinary batch, not decode the audio twice'

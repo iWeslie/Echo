@@ -307,3 +307,16 @@ def test_asr_prepare_warms_without_capturing_and_respects_active_speech(monkeypa
         assert calls == [True]
     finally:
         INTERACTIVE.clear()
+
+
+def test_context_review_can_be_disabled_without_loading_or_recording(monkeypatch):
+    from voicedock import server, asr
+    calls=[]
+    monkeypatch.setattr(asr,'prepare',lambda:{'prepared':True})
+    async def close():calls.append('closed')
+    monkeypatch.setattr(server.correction_worker,'close',close)
+    monkeypatch.setattr(server.correction_worker,'enabled',True)
+    assert client.post('/v1/asr/prepare',json={'contextual_revision':False}).json()['prepared']
+    assert calls==['closed'] and not server.correction_worker.enabled
+    state=client.get('/v1/health').json()['context_correction']
+    assert set(state)=={'ready','available','paused'}

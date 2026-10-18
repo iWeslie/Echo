@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from . import store, studio
 from .models import models, compute, EXECUTOR, INTERACTIVE, download_endpoint
 from .text import SentenceSplitter, clean_text
+from .context_worker_client import worker as correction_worker
 
 TOKEN = os.environ.get("VOICEDOCK_TOKEN") or secrets.token_urlsafe(32)
 CONFIG = dict(
@@ -59,6 +60,7 @@ async def lifespan(application):
         yield
     finally:
         task.cancel()
+        await correction_worker.close()
         with contextlib.suppress(asyncio.CancelledError):
             await task
 
@@ -110,12 +112,16 @@ def health():
     import resource
     from .diagnostics import resident_mb
 
+    catalog = models.catalog()
     return dict(
         status="ok",
         version="0.1.0",
         contract_version="1.0.0",
-        models=models.catalog(),
-        memory_mb=resident_mb(round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1048576,1)),
+        models=catalog,
+        memory_mb=resident_mb(round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1048576,1)) + correction_worker.memory_mb,
+        context_correction=dict(ready=correction_worker.ready,
+            available=any(x['id']==models.active_llm and x.get('state') in ['installed','loaded'] for x in catalog),
+            paused=time.monotonic() < correction_worker.cooldown_until),
         data_root=str(store.ROOT),
         capabilities=dict(
             asr="cached-streaming",
@@ -143,6 +149,8 @@ async def model_action(mid: str, action: str):
         raise HTTPException(404)
     if action != "download" and INTERACTIVE.is_set():
         raise HTTPException(409,detail="当前正在使用语音模型，请结束听写、合成或对话后再操作")
+    if action == 'unload' and mid == models.active_llm:
+        await correction_worker.close()
     jid, work = studio.start_job("model", lambda jid: model_work(mid, action, jid))
     if action == "download":
         asyncio.create_task(asyncio.to_thread(work))
@@ -209,6 +217,8 @@ def diagnostics_export():
 
 @app.post("/v1/system/memory-pressure")
 async def memory_pressure():
+    correction_worker.cooldown_until = time.monotonic() + 60
+    await correction_worker.close()
     for job in studio.JOBS.values():
         if job.get("kind") == "pipeline" and job.get("state") == "running": job["cancel"] = True
     released = []
@@ -583,13 +593,20 @@ async def playback_sink(ws: WebSocket):
 
 
 @app.post("/v1/asr/prepare")
-async def prepare_asr():
+async def prepare_asr(payload: dict | None = None):
     from .asr import prepare
     if INTERACTIVE.is_set():
         return {"prepared": False, "reason": "interactive_session_active"}
     INTERACTIVE.set()
     try:
-        return await compute(prepare)
+        result = await compute(prepare)
+        if payload and 'contextual_revision' in payload:
+            correction_worker.enabled = bool(payload['contextual_revision'])
+            if correction_worker.enabled:
+                asyncio.create_task(correction_worker.prepare())
+            else:
+                await correction_worker.close()
+        return result
     finally:
         INTERACTIVE.clear()
 
@@ -983,6 +1000,8 @@ async def evaluate(payload: dict):
 async def maintenance():
     while True:
         await asyncio.sleep(30)
+        if correction_worker.ready and time.monotonic() - correction_worker.last_request > 300:
+            await correction_worker.close()
         if not INTERACTIVE.is_set() and time.monotonic() - models.last_tts > 300:
             for mid in list(models.loaded):
                 if models.entry(mid)["role"] == "tts":

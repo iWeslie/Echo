@@ -8,12 +8,14 @@ import Foundation
   private var started = 0.0
   private var finishing: Double?
   private var lastPartial: Double?
+  private var revisionMetrics = DictationRevisionMetrics()
   func begin(focus: String) {
     started = ProcessInfo.processInfo.systemUptime
     finishing = nil
     lastPartial = nil
     frames = 0
     peak = 0
+    revisionMetrics = DictationRevisionMetrics()
     state = ["started_at": ISO8601DateFormatter().string(from: Date()),
              "partials": 0, "recognized_characters": 0, "focus": focus]
     note("connecting")
@@ -22,7 +24,15 @@ import Foundation
     frames += 1
     peak = max(peak, level)
   }
-  func receivedPartial(characters: Int) {
+  func receivedPartial(text: String, contextualReview: Bool = false) {
+    let characters = text.count
+    revisionMetrics.observe(text)
+    state["recognition_correction_events"] = revisionMetrics.corrections
+    state["maximum_revised_characters"] = revisionMetrics.maximumRevisedCharacters
+    state["recognized_whitespace_characters"] = revisionMetrics.whitespaceCharacters
+    if contextualReview {
+      state["context_review_updates"] = (state["context_review_updates"] as? Int ?? 0) + 1
+    }
     let now = ProcessInfo.processInfo.systemUptime
     state["received_partials"] = (state["received_partials"] as? Int ?? 0) + 1
     if characters > 0 && state["first_partial_ms"] == nil {
@@ -32,6 +42,12 @@ import Foundation
       state["max_partial_gap_ms"] = max(state["max_partial_gap_ms"] as? Double ?? 0, (now - lastPartial) * 1000)
     }
     lastPartial = now
+  }
+  func contextReview(_ summary: [String: Any]?) {
+    guard let summary else { return }
+    for key in ["available", "attempts", "accepted", "failures"] {
+      if let value = summary[key] as? NSNumber { state["context_review_" + key] = value }
+    }
   }
   func partial(characters: Int, insertion: String, writeDurationMS: Double) {
     if state["first_write_issue"] == nil,

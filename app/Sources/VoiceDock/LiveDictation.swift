@@ -2,6 +2,28 @@ import Foundation
 import AppKit
 import SwiftUI
 
+/// Count revisions without persisting recognized or editor text.
+struct DictationRevisionMetrics {
+  private var previous = ""
+  private(set) var corrections = 0
+  private(set) var maximumRevisedCharacters = 0
+  private(set) var whitespaceCharacters = 0
+  mutating func observe(_ text: String) {
+    var common = 0
+    for (old, new) in zip(previous, text) {
+      guard String(old).utf16.elementsEqual(String(new).utf16) else { break }
+      common += 1
+    }
+    let revised = previous.count - common
+    if revised > 0 {
+      corrections += 1
+      maximumRevisedCharacters = max(maximumRevisedCharacters, revised)
+    }
+    whitespaceCharacters = text.filter(\.isWhitespace).count
+    previous = text
+  }
+}
+
 /// The server's stable length counts Unicode scalars; never split a visible character.
 struct DictationHypothesis: Equatable {
   let stable: String
@@ -62,7 +84,7 @@ struct TrackedTextRevision {
     guard range.length == 0, selection.length == 0 else { return nil }
     return Self(value: value, range: selection)
   }
-  func mutation(currentValue: String, replacement: String) -> Mutation? {
+  func mutation(currentValue: String, replacement: String, preserveSuffix: Bool = true) -> Mutation? {
     guard currentValue.utf16.elementsEqual(expectedValue.utf16),
       let swiftRange = Range(range, in: currentValue)
     else {
@@ -70,8 +92,8 @@ struct TrackedTextRevision {
     }
     var result = currentValue
     result.replaceSubrange(swiftRange, with: replacement)
-    // Keep the unchanged prefix in place. Web editors otherwise reinsert the
-    // whole hypothesis on every update, causing flicker and unnecessary work.
+    // Keep unchanged text on both sides. Revising an early word must not delete
+    // and reinsert the whole paragraph that follows it.
     let owned = String(currentValue[swiftRange])
     var prefix = owned.startIndex
     var next = replacement.startIndex
@@ -81,9 +103,18 @@ struct TrackedTextRevision {
       next = replacement.index(after: next)
     }
     let keptUTF16 = owned[..<prefix].utf16.count
+    var oldEnd = owned.endIndex
+    var newEnd = replacement.endIndex
+    while preserveSuffix, oldEnd > prefix, newEnd > next {
+      let oldPrevious = owned.index(before: oldEnd)
+      let newPrevious = replacement.index(before: newEnd)
+      guard String(owned[oldPrevious]).utf16.elementsEqual(String(replacement[newPrevious]).utf16) else { break }
+      oldEnd = oldPrevious
+      newEnd = newPrevious
+    }
     return Mutation(range: range, replacement: replacement, resultingValue: result,
-      editRange: NSRange(location: range.location + keptUTF16, length: range.length - keptUTF16),
-      editReplacement: String(replacement[next...]))
+      editRange: NSRange(location: range.location + keptUTF16, length: owned[prefix..<oldEnd].utf16.count),
+      editReplacement: String(replacement[next..<newEnd]))
   }
   mutating func accept(_ mutation: Mutation) {
     expectedValue = mutation.resultingValue

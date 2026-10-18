@@ -146,7 +146,9 @@ async def session(ws, events, start, config):
             await inbox.put(e)
 
     receiver = asyncio.create_task(receive())
-    await events.send("ready", sample_rate=16000, backend="mlx-qwen3-asr-cached", window_seconds=30)
+    contextual = bool(start.get("contextual_revision", False)) and not start.get("auto_endpoint", False)
+    await events.send("ready", sample_rate=16000, backend="mlx-qwen3-asr-cached", window_seconds=30,
+                      contextual_revision=contextual)
     context = start.get("context", {})
     if not isinstance(context, dict):
         raise ValueError("context 必须是对象")
@@ -160,6 +162,16 @@ async def session(ws, events, start, config):
     second_pass_ms = 0.0
     metrics = []
     committed_parts = []
+    total_samples = 0
+    from .context_correction import ContextCorrector
+    corrector = ContextCorrector(events, cancelled) if contextual else None
+
+    async def publish(text, stable_len, review=False):
+        if corrector:
+            await corrector.update(text, total_samples, force=review)
+        else:
+            await events.send("partial", text=text, stable_len=stable_len)
+
     # Keep long sessions bounded in memory. These private temporary recordings
     # are deleted on finalization, errors and cancellation.
     refinement_audio = tempfile.TemporaryFile(prefix="voicedock-asr-refine-")
@@ -192,6 +204,7 @@ async def session(ws, events, start, config):
             if packet is None:
                 break
             audio = np.frombuffer(packet, dtype="<i2").astype(np.float32) / 32768
+            total_samples += len(audio)
             rms = float(np.sqrt(np.mean(audio * audio))) if len(audio) else 0
             if vad is None and rms > 0.002:
                 vad = await asyncio.to_thread(StreamingVAD)
@@ -209,13 +222,12 @@ async def session(ws, events, start, config):
                 pending = np.empty(0, dtype=np.float32)
                 whole = join_text(committed, text)
                 if whole != last_text:
-                    await events.send("partial", text=whole, stable_len=len(join_text(committed, stable)))
+                    await publish(whole, len(join_text(committed, stable)))
                     last_text = whole
-            # Commit at a real silence endpoint; hard bound also permits uninterrupted dictation.
             endpoint = vad is not None and vad.endpoint and sample_count >= 8000
             if endpoint or sample_count >= MAX_STREAM_CHUNK_SAMPLES:
                 await finish_chunk()
-                await events.send("partial", text=committed, stable_len=len(committed))
+                await publish(committed, len(committed), review=True)
                 if endpoint and start.get("auto_endpoint", False):
                     break
                 if vad:
@@ -223,12 +235,14 @@ async def session(ws, events, start, config):
         if cancelled.is_set():
             return
         then = time.monotonic()
+        if corrector:
+            await corrector.stop()
         await finish_chunk()
         raw_text = committed
         # Always publish the completed streaming hypothesis before slower
         # accuracy passes. Pausing mid-utterance must not stall the next words.
         if committed != last_text or refinement_chunks:
-            await events.send("partial", text=committed, stable_len=len(committed))
+            await publish(committed, len(committed))
             last_text = committed
         for index, offset in refinement_chunks:
             if cancelled.is_set():
@@ -244,14 +258,19 @@ async def session(ws, events, start, config):
                 updated = join_text(updated, part)
             committed = updated
             if committed != last_text:
-                await events.send("partial", text=committed, stable_len=len(committed))
+                await publish(committed, len(committed))
                 last_text = committed
+        if corrector:
+            committed = corrector.apply(committed)
         if config.get("cleanup_enabled") and committed:
             from .llm import tidy
             committed = await tidy(committed, cancelled)
         tail_ms = (time.monotonic() - then) * 1000
         await events.send("final", text=committed, raw_text=raw_text, cache_metrics=metrics,
-                          latency_ms=dict(tail=tail_ms, second_pass=second_pass_ms))
+                          latency_ms=dict(tail=tail_ms, second_pass=second_pass_ms),
+                          context_corrections=corrector.accepted if corrector else 0,
+                          context_review=dict(available=corrector.available,attempts=corrector.attempts,
+                                              accepted=corrector.accepted,failures=corrector.failures) if corrector else None)
         if config["history_enabled"] and committed:
             with store.connect() as db:
                 db.execute("INSERT INTO history(id,text,app,created_at,latency,raw_text) VALUES(?,?,?,?,?,?)", (
@@ -259,6 +278,8 @@ async def session(ws, events, start, config):
                 ))
     finally:
         cancelled.set()
+        if corrector:
+            await corrector.stop()
         receiver.cancel()
         await asyncio.gather(receiver, return_exceptions=True)
         refinement_audio.close()
