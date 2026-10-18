@@ -304,7 +304,12 @@ import SwiftUI
                 hud.state.hypothesis = self.hypothesis
                 var liveHandled = false
                 if insert && dictationMode == "stream" {
-                  switch insertion.reviseLive(hypothesis) {
+                  let result = await insertion.reviseLive(hypothesis)
+                  guard dictationGeneration == generation else {
+                    ws.cancel(with: .normalClosure, reason: nil)
+                    return
+                  }
+                  switch result {
                   case .updated: liveHandled = true
                   case .blocked: liveHandled = true
                   case .unsupported: break
@@ -332,7 +337,12 @@ import SwiftUI
                 parkMicrophone()
                 audioContinuation?.finish()
                 if insert && insertion.liveRevisionChosen {
-                  if case .updated = insertion.reviseLive(final) {
+                  let result = await insertion.reviseLive(final)
+                  guard dictationGeneration == generation else {
+                    ws.cancel(with: .normalClosure, reason: nil)
+                    return
+                  }
+                  if case .updated = result {
                     hud.finish(final.isEmpty ? "没有检测到语音" : "已完成")
                   } else {
                     insertion.copy(final)

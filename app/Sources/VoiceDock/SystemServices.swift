@@ -273,79 +273,161 @@ enum VoiceDockInputEvent {
   private var revision: TrackedTextRevision?
   private(set) var liveRevisionChosen = false
   private var liveRevisionWritten = false
+  private var liveRevisionConfirmed = false
+  private var observedLiveSelection: NSRange?
+  private var revisionEpoch = 0
+  private var axWriteUnavailable = false
   private var originalSelection = ""
   private(set) var liveRevisionStatus = "not_attempted"
   private func blocked(_ reason: String) -> LiveRevisionResult {
+    liveRevisionChosen = true
     liveRevisionStatus = reason
     return .blocked
   }
   enum LiveRevisionResult { case unsupported, updated, blocked }
-  func reviseLive(_ text: String) -> LiveRevisionResult {
-    guard let target, let revision, ["auto", "ax"].contains(rule.method), !usedFallback else {
+  private func selectedRange(_ element: AXUIElement) -> NSRange? {
+    var ref: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &ref) == .success,
+          let ref, CFGetTypeID(ref) == AXValueGetTypeID() else { return nil }
+    var range = CFRange()
+    guard AXValueGetValue(unsafeBitCast(ref, to: AXValue.self), .cfRange, &range) else { return nil }
+    return NSRange(location: range.location, length: range.length)
+  }
+  private func textValue(_ element: AXUIElement) -> String? {
+    var ref: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &ref) == .success else { return nil }
+    return ref as? String
+  }
+  private func stillFocused(_ element: AXUIElement) -> Bool {
+    guard !secure, !IsSecureEventInputEnabled(),
+      NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID else { return false }
+    var focused: CFTypeRef?
+    let application = AXUIElementCreateApplication(targetPID)
+    return AXUIElementCopyAttributeValue(application, kAXFocusedUIElementAttribute as CFString, &focused) == .success
+      && focused.map { CFEqual($0, element) } == true
+  }
+  private func select(_ range: NSRange, in element: AXUIElement) -> Bool {
+    var raw = CFRange(location: range.location, length: range.length)
+    guard let value = AXValueCreate(.cfRange, &raw) else { return false }
+    return AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value) == .success
+  }
+  func reviseLive(_ text: String, cancelling: Bool = false) async -> LiveRevisionResult {
+    guard !axWriteUnavailable, let target, var tracked = revision,
+          ["auto", "ax"].contains(rule.method), !usedFallback else {
+      if !liveRevisionChosen { axWriteUnavailable = true }
       return liveRevisionChosen ? .blocked : .unsupported
     }
-    var selectionSettable: DarwinBoolean = false
+    let epoch = revisionEpoch
+    var rangeSettable: DarwinBoolean = false
     var textSettable: DarwinBoolean = false
-    guard
-      AXUIElementIsAttributeSettable(
-        target, kAXSelectedTextRangeAttribute as CFString, &selectionSettable) == .success,
-      AXUIElementIsAttributeSettable(target, kAXSelectedTextAttribute as CFString, &textSettable)
-        == .success,
-      selectionSettable.boolValue, textSettable.boolValue
-    else { return liveRevisionChosen ? .blocked : .unsupported }
-    liveRevisionChosen = true
-    guard !secure, !IsSecureEventInputEnabled(),
-      NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID
-    else { return blocked("focus_changed") }
-    var focused: CFTypeRef?
-    var selected: CFTypeRef?
-    let application = AXUIElementCreateApplication(targetPID)
-    guard
-      AXUIElementCopyAttributeValue(application, kAXFocusedUIElementAttribute as CFString, &focused)
-        == .success,
-      let focused, CFEqual(focused, target),
-      AXUIElementCopyAttributeValue(target, kAXSelectedTextRangeAttribute as CFString, &selected)
-        == .success,
-      let selected, CFGetTypeID(selected) == AXValueGetTypeID()
-    else { return blocked("focus_or_selection_unavailable") }
-    var selection = CFRange()
-    guard AXValueGetValue(unsafeBitCast(selected, to: AXValue.self), .cfRange, &selection) else {
-      return blocked("selection_unavailable")
+    guard AXUIElementIsAttributeSettable(target, kAXSelectedTextRangeAttribute as CFString, &rangeSettable) == .success,
+          AXUIElementIsAttributeSettable(target, kAXSelectedTextAttribute as CFString, &textSettable) == .success,
+          rangeSettable.boolValue, textSettable.boolValue else {
+      axWriteUnavailable = true
+      return liveRevisionChosen ? blocked("ax_not_writable") : .unsupported
     }
-    let expectedSelection =
-      liveRevisionWritten
-      ? NSRange(location: revision.range.location + revision.range.length, length: 0)
-      : revision.range
-    guard selection.location == expectedSelection.location,
-      selection.length == expectedSelection.length
-    else { return blocked("selection_changed") }
-    var current: CFTypeRef?
-    guard
-      AXUIElementCopyAttributeValue(target, kAXValueAttribute as CFString, &current) == .success,
-      let current = current as? String,
-      let mutation = revision.mutation(currentValue: current, replacement: text)
-    else { return blocked("target_value_changed") }
-    var range = CFRange(location: mutation.range.location, length: mutation.range.length)
-    guard let value = AXValueCreate(.cfRange, &range),
-      AXUIElementSetAttributeValue(target, kAXSelectedTextRangeAttribute as CFString, value)
-        == .success,
-      AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString, text as CFTypeRef)
-        == .success
-    else { return blocked("ax_write_failed") }
+    guard stillFocused(target) else { return blocked("focus_changed") }
+    guard let current = textValue(target), current.utf16.elementsEqual(tracked.expectedValue.utf16) else {
+      return blocked("target_value_changed")
+    }
+    guard let selection = selectedRange(target) else { return blocked("selection_unavailable") }
+    if !liveRevisionWritten, tracked.range.length == 0, selection.length == 0,
+       selection != tracked.range,
+       let relocated = TrackedTextRevision(value: current, range: selection) {
+      // Before our first write, an unchanged field with a collapsed caret is safe
+      // to insert into. Never replace a different selection or any manual edits.
+      tracked = relocated
+      revision = relocated
+      initialRange = CFRange(location: selection.location, length: 0)
+    } else if liveRevisionWritten {
+      guard tracked.acceptsSelection(selection, observed: observedLiveSelection)
+        || (cancelling && selection == tracked.range) else {
+        return blocked("selection_changed_\(selection.location)_\(selection.length)")
+      }
+    } else if selection != tracked.range {
+      return blocked("selection_changed_\(selection.location)_\(selection.length)")
+    }
+    guard let mutation = tracked.mutation(currentValue: current, replacement: text) else {
+      return blocked("target_value_changed")
+    }
+    if mutation.resultingValue.utf16.elementsEqual(current.utf16) {
+      liveRevisionStatus = "verified_unchanged"
+      return .updated
+    }
+    guard select(mutation.range, in: target) else {
+      axWriteUnavailable = !liveRevisionConfirmed
+      return liveRevisionConfirmed ? blocked("range_write_failed") : .unsupported
+    }
+    // Web editors apply AX selection and text changes asynchronously.
+    try? await Task.sleep(for: .milliseconds(35))
+    guard epoch == revisionEpoch else { return .blocked }
+    guard stillFocused(target), textValue(target)?.utf16.elementsEqual(current.utf16) == true else {
+      return blocked("focus_or_value_changed")
+    }
+    guard selectedRange(target) == mutation.range else {
+      return blocked("selection_changed_during_write")
+    }
+    guard AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString, text as CFTypeRef) == .success else {
+      _ = select(selection, in: target)
+      axWriteUnavailable = !liveRevisionConfirmed
+      return liveRevisionConfirmed ? blocked("text_write_failed") : .unsupported
+    }
     self.revision?.accept(mutation)
     liveRevisionWritten = true
     insertedUTF16 = text.utf16.count
-    var caret = CFRange(location: mutation.range.location + insertedUTF16, length: 0)
-    if let value = AXValueCreate(.cfRange, &caret) {
-      AXUIElementSetAttributeValue(target, kAXSelectedTextRangeAttribute as CFString, value)
+    let caret = NSRange(location: mutation.range.location + insertedUTF16, length: 0)
+    _ = select(caret, in: target)
+    try? await Task.sleep(for: .milliseconds(50))
+    guard epoch == revisionEpoch else { return .blocked }
+    guard stillFocused(target), let after = textValue(target) else { return blocked("focus_changed") }
+    switch TextWriteConfirmation.classify(before: current, after: after, expected: mutation.resultingValue) {
+    case .applied:
+      liveRevisionChosen = true
+      liveRevisionConfirmed = true
+      let observed = selectedRange(target) ?? caret
+      guard observed.location >= mutation.range.location,
+            observed.location + observed.length <= caret.location else {
+        return blocked("selection_moved_outside_dictation")
+      }
+      observedLiveSelection = observed
+      liveRevisionStatus = "ax_write_verified"
+      return .updated
+    case .unchanged where !liveRevisionConfirmed:
+      // A successful AX return code is insufficient. This editor did not apply
+      // the write; safe to retry via the normal keyboard path from scratch.
+      if let observed = selectedRange(target), observed != selection,
+         observed != mutation.range,
+         observed != NSRange(location: min(caret.location, current.utf16.count), length: 0) {
+        return blocked("selection_changed_after_ignored_write")
+      }
+      self.revision = tracked
+      liveRevisionWritten = false
+      liveRevisionChosen = false
+      insertedUTF16 = 0
+      axWriteUnavailable = true
+      _ = select(selection, in: target)
+      liveRevisionStatus = "ax_ignored_using_keyboard"
+      return .unsupported
+    default:
+      return blocked("write_not_confirmed")
     }
-    liveRevisionStatus = "ax_write_sent"
-    return .updated
   }
   func cancelLiveRevision() {
-    if liveRevisionWritten { _ = reviseLive(originalSelection) }
+    revisionEpoch += 1
+    guard liveRevisionWritten else { return }
+    let epoch = revisionEpoch
+    let original = originalSelection
+    Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(60))
+      guard let self, self.revisionEpoch == epoch else { return }
+      _ = await self.reviseLive(original, cancelling: true)
+    }
   }
   func lockTarget(readContext: Bool) {
+    revisionEpoch += 1
+    liveRevisionConfirmed = false
+    observedLiveSelection = nil
+    axWriteUnavailable = false
     target = nil
     beforeText = ""
     windowTitle = ""
@@ -457,7 +539,7 @@ enum VoiceDockInputEvent {
       return "没有可编辑焦点，结果已复制"
     }
     var settable: DarwinBoolean = false
-    if ["auto", "ax"].contains(rule.method),
+    if !axWriteUnavailable, ["auto", "ax"].contains(rule.method),
       AXUIElementIsAttributeSettable(target, kAXSelectedTextAttribute as CFString, &settable)
         == .success && settable.boolValue,
       AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString, text as CFTypeRef)
@@ -744,85 +826,10 @@ struct WaveBars: View {
     }.frame(height: 32).animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: level)
   }
 }
-/// Compact, transparent classic Siri-style light: luminous overlapping petals, no container.
-struct ListeningLight: View {
-  var level: Double
-  var active: Bool
-  var failed: Bool
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  var body: some View {
-    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || !active)) { clock in
-      Canvas { context, size in
-        let energy = active ? min(1, max(0, level * 8)) : 0
-        let time = reduceMotion || !active ? 0 : clock.date.timeIntervalSinceReferenceDate
-        let center = CGPoint(x: size.width / 2, y: size.height / 2)
-        let radius = min(size.width, size.height) * (0.30 + energy * 0.025)
-        let bounds = CGRect(x: center.x - radius, y: center.y - radius,
-                            width: radius * 2, height: radius * 2)
-        let sphere = Path(ellipseIn: bounds)
-        var halo = context
-        halo.addFilter(.blur(radius: 5))
-        halo.opacity = 0.45
-        halo.stroke(sphere, with: .linearGradient(
-          Gradient(colors: [.purple, .blue.opacity(0.2), .cyan, .white.opacity(0.5)]),
-          startPoint: CGPoint(x: bounds.minX, y: bounds.minY),
-          endPoint: CGPoint(x: bounds.maxX, y: bounds.maxY)), lineWidth: 2)
-        context.fill(sphere, with: .radialGradient(
-          Gradient(stops: [.init(color: Color(red: 0.19, green: 0.13, blue: 0.29), location: 0),
-                           .init(color: Color(red: 0.025, green: 0.04, blue: 0.10), location: 0.65),
-                           .init(color: .black.opacity(0.95), location: 1)]),
-          center: CGPoint(x: center.x - radius * 0.22, y: center.y - radius * 0.34),
-          startRadius: 0, endRadius: radius * 1.4))
-        var surfaces = context
-        surfaces.clip(to: sphere)
-        surfaces.blendMode = .screen
-        let colors: [Color] = failed ? [.red, .orange, .pink] : [.cyan, .pink, .green]
-        for i in 0..<3 {
-          let angle = Double(i) * 2.08 + time * 0.22
-          let stretch = 0.82 + sin(time * 0.8 + Double(i)) * 0.1 + energy * 0.08
-          var petal = Path()
-          petal.move(to: CGPoint(x: -0.68, y: -0.69))
-          petal.addCurve(to: CGPoint(x: 0.74, y: -0.15),
-                         control1: CGPoint(x: -0.13, y: -0.17), control2: CGPoint(x: 0.80, y: -0.86))
-          petal.addCurve(to: CGPoint(x: 0.10, y: 0.86),
-                         control1: CGPoint(x: 0.96, y: 0.66), control2: CGPoint(x: 0.08, y: 0.42))
-          petal.addCurve(to: CGPoint(x: -0.68, y: -0.69),
-                         control1: CGPoint(x: -0.08, y: 0.04), control2: CGPoint(x: -0.42, y: -0.22))
-          petal.closeSubpath()
-          let transform = CGAffineTransform(scaleX: radius, y: radius * stretch)
-            .concatenating(CGAffineTransform(rotationAngle: angle))
-            .concatenating(CGAffineTransform(translationX: center.x, y: center.y))
-          petal = petal.applying(transform)
-          surfaces.opacity = 0.9
-          surfaces.fill(petal, with: .radialGradient(
-            Gradient(stops: [.init(color: .white, location: 0),
-                             .init(color: colors[i].opacity(0.95), location: 0.33),
-                             .init(color: colors[i].opacity(0.48), location: 0.75),
-                             .init(color: colors[i].opacity(0.08), location: 1)]),
-            center: CGPoint(x: center.x - radius * 0.06, y: center.y - radius * 0.12),
-            startRadius: 0, endRadius: radius))
-          surfaces.opacity = 0.6
-          surfaces.stroke(petal, with: .linearGradient(
-            Gradient(colors: [.white.opacity(0.8), colors[i].opacity(0.5), .clear]),
-            startPoint: CGPoint(x: center.x - radius * 0.4, y: center.y - radius * 0.5),
-            endPoint: CGPoint(x: center.x + radius, y: center.y + radius)), lineWidth: 0.45)
-        }
-        var core = context
-        core.addFilter(.blur(radius: 3))
-        core.fill(Path(ellipseIn: CGRect(x: center.x - radius * 0.29, y: center.y - radius * 0.28,
-                                        width: radius * 0.5, height: radius * 0.42)),
-                  with: .color(.white.opacity(0.85)))
-        context.stroke(sphere, with: .linearGradient(
-          Gradient(colors: [.purple.opacity(0.5), .clear, .cyan.opacity(0.65)]),
-          startPoint: bounds.origin, endPoint: CGPoint(x: bounds.maxX, y: bounds.maxY)), lineWidth: 0.5)
-      }
-    }.frame(width: 80, height: 80).accessibilityHidden(true)
-  }
-}
 struct HUDView: View {
   @ObservedObject var state: HUDState
   var body: some View {
-    ListeningLight(level: state.rms, active: state.listening, failed: state.error)
+    SiriWaveIOS9(level: state.rms, active: state.listening, failed: state.error)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(state.error ? state.text : "正在聆听")
   }
@@ -845,7 +852,7 @@ struct HUDView: View {
     panel?.ignoresMouseEvents = true
     if panel == nil {
       let p = NSPanel(
-        contentRect: NSRect(x: 0, y: 0, width: 80, height: 80),
+        contentRect: NSRect(x: 0, y: 0, width: 200, height: 56),
         styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
       p.isFloatingPanel = true
       p.level = .floating
@@ -862,11 +869,11 @@ struct HUDView: View {
       let f = screen?.visibleFrame ?? .zero
       panel?.setFrameOrigin(
         NSPoint(
-          x: min(max(anchor.minX, f.minX), f.maxX - 80),
-          y: min(max(anchor.minY - 88, f.minY), f.maxY - 80)))
+          x: min(max(anchor.minX, f.minX), f.maxX - 200),
+          y: min(max(anchor.minY - 64, f.minY), f.maxY - 56)))
     } else if let screen = NSScreen.main {
       let f = screen.visibleFrame
-      panel?.setFrameOrigin(NSPoint(x: f.midX - 40, y: f.minY + 28))
+      panel?.setFrameOrigin(NSPoint(x: f.midX - 100, y: f.minY + 28))
     }
     isPresented = true
     panel?.orderFrontRegardless()

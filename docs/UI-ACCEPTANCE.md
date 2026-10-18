@@ -93,3 +93,11 @@
 焦点修正：锁定输入区和后续修正均从前台应用自己的 AX focused element 读取，避免 system-wide focus 在全局按键时指向系统菜单/浮层；焦点查询结果码只作为不含正文的本机诊断保存。自动化输入探测曾返回无可编辑焦点，没有将其误记作跨应用通过。
 
 网页编辑器身份修正：AX 控件可能属于 WebKit/Chromium 渲染辅助进程，不能把该 PID 覆盖为“前台应用 PID”，否则光标未移动也会被误判为窗口切换而阻止上屏。现保留前台宿主 PID，控件仍用其原 AX 引用，诊断只标记 editable_remote_renderer，不输出正文。
+
+## 用户指定 siri_wave iOS 9 与实测上屏失败修复
+
+最终视觉按用户新链接更换为 halildurmus/siri_wave 的 iOS 9 算法原生移植，固定源码 012a6935bc1a115e4e92133be4e10048d90c3dcc。保留上游 attenuation、正负填充、曲线生成范围、相位速度、三色与加色混合；调整为 200×56 点透明浮层并由真实 RMS 驱动，无胶囊或文字，松手立即隐藏。BSD-3-Clause 完整许可证已保存在 assets/ThirdPartyNotices/siri_wave.txt，并随安装包复制到 Resources/ThirdPartyNotices。原生组件已通过截图目视核对，未把 Flutter 依赖称为原生直接链接。
+
+最终真实 Fn 测试诊断记录：170 个 20ms 帧（3.4 秒）、峰值 RMS 0.0461、3 次 partial、12 字符，ASR 已工作，但写入返回 selection_changed；因此保持跨应用失败记录。修复错误的固定“写后光标必定在文字末尾”假设：读取编辑器实际选区，并用完整 UTF-16 值确认自己的写入；等待网页编辑器异步应用选区/正文后再确认。接口成功但值未变化时才允许从头使用备用输入；用户内容变化或焦点移动仍会阻止自动覆盖。取消/新会话通过 epoch 防止迟到回调写入其他目标。
+
+相关原生回归 outputs/ios9-insertion-regression.log：14 项通过、无失败，含热键、取消保护、编辑器实际选区、写入 applied/unchanged/diverged 分类、Unicode 内容保护、iOS9 衰减曲线和音频转换。最终更新后仍需在真实输入框确认上屏，不提前标通过。

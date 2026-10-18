@@ -84,3 +84,19 @@ struct HotkeyStatusView: View {
     Button("重新检查热键监听") { hotkey.start() }
   }
 }
+
+
+extension TrackedTextRevision {
+  func acceptsSelection(_ selection: NSRange, observed: NSRange?) -> Bool {
+    selection == observed || selection == NSRange(location: range.location + range.length, length: 0)
+  }
+}
+
+enum TextWriteConfirmation {
+  case applied, unchanged, diverged
+  static func classify(before: String, after: String, expected: String) -> Self {
+    if after.utf16.elementsEqual(expected.utf16) { return .applied }
+    if after.utf16.elementsEqual(before.utf16) { return .unchanged }
+    return .diverged
+  }
+}

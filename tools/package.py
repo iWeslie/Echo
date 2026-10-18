@@ -166,6 +166,9 @@ def main():
         metadata["CFBundleIconFile"] = "AppIcon"
     with info.open("wb") as f:
         plistlib.dump(metadata, f)
+    notices = ROOT / "assets/ThirdPartyNotices"
+    if notices.exists():
+        shutil.copytree(notices, resources / "ThirdPartyNotices", dirs_exist_ok=True)
     for binary in [] if reuse else resources.rglob("*"):
         if binary.is_symlink() or not binary.is_file():
             continue

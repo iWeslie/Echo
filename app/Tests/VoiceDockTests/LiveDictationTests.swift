@@ -39,4 +39,33 @@ final class LiveDictationTests: XCTestCase {
       TrackedTextRevision(value: "e\u{301}，原文", range: NSRange(location: 3, length: 2)))
     XCTAssertNil(combining.mutation(currentValue: "é，原文", replacement: "更新"))
   }
+  func testEditorObservedCaretAndCanonicalEndAreAcceptedButManualMoveIsNot() throws {
+    var revision = try XCTUnwrap(TrackedTextRevision(value: "前文", range: NSRange(location: 2, length: 0)))
+    let mutation = try XCTUnwrap(revision.mutation(currentValue: "前文", replacement: "你好"))
+    revision.accept(mutation)
+    XCTAssertTrue(revision.acceptsSelection(NSRange(location: 2, length: 0), observed: NSRange(location: 2, length: 0)))
+    XCTAssertTrue(revision.acceptsSelection(NSRange(location: 4, length: 0), observed: NSRange(location: 2, length: 0)))
+    XCTAssertFalse(revision.acceptsSelection(NSRange(location: 0, length: 0), observed: NSRange(location: 2, length: 0)))
+    XCTAssertFalse(revision.acceptsSelection(NSRange(location: 3, length: 1), observed: NSRange(location: 2, length: 0)))
+  }
+  func testSuccessfulAPIReturnStillNeedsActualTextConfirmation() {
+    XCTAssertEqual(TextWriteConfirmation.classify(before: "旧内容", after: "新内容", expected: "新内容"), .applied)
+    XCTAssertEqual(TextWriteConfirmation.classify(before: "旧内容", after: "旧内容", expected: "新内容"), .unchanged)
+    XCTAssertEqual(TextWriteConfirmation.classify(before: "旧内容", after: "用户编辑", expected: "新内容"), .diverged)
+    XCTAssertEqual(TextWriteConfirmation.classify(before: "", after: "é", expected: "e\u{301}"), .diverged)
+  }
+
+}
+
+final class SiriWaveIOS9Tests: XCTestCase {
+  func testUpstreamAttenuationIsSymmetricAndFadesAtEdges() {
+    XCTAssertEqual(SiriWaveIOS9Simulation.attenuation(0), 1)
+    XCTAssertEqual(SiriWaveIOS9Simulation.attenuation(-4), SiriWaveIOS9Simulation.attenuation(4))
+    XCTAssertLessThan(SiriWaveIOS9Simulation.attenuation(25), 0.00001)
+  }
+  func testSilentCurvesNeverCreateSpeechAmplitude() {
+    var curve = SiriWaveIOS9Simulation.Curve()
+    curve.amplitude = 0
+    XCTAssertEqual(SiriWaveIOS9Simulation.relativeHeight(0, curves: [curve, curve]), 0)
+  }
 }

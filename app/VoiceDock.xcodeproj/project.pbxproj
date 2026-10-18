@@ -25,6 +25,7 @@
 		735C8B79F013B0345D0B71AB /* SystemServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACCF9DB2C934AA626F0838A1 /* SystemServices.swift */; };
 		76BCD083A29DE642DB54D1D9 /* Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E81AF27DCADF52197C9DBD08 /* Engine.swift */; };
 		79AE1B6ED182EA414C2A262F /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D5823216FD612F88AA23EF8 /* AppState.swift */; };
+		7A689DE7F2C955602B09F5FF /* SiriWaveIOS9.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFC5C64EEF572711C4B91C2C /* SiriWaveIOS9.swift */; };
 		930D396A5A2A7806148C9EE7 /* Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D3BAB0E5633D1F56953A118 /* Views.swift */; };
 		9337E53A33FF02BA640B823E /* HotkeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A112870FE582ADA40558B23B /* HotkeyTests.swift */; };
 		9B296701DBC3308CE2A5E8FE /* AudioDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDAD6C787141B1ECC787451F /* AudioDevices.swift */; };
@@ -85,6 +86,7 @@
 		A2FDEDF3E61169F9815C3C24 /* ShortcutRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutRecorder.swift; sourceTree = "<group>"; };
 		A4B54296DA7581A027CE8473 /* RecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecorderView.swift; sourceTree = "<group>"; };
 		ACCF9DB2C934AA626F0838A1 /* SystemServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemServices.swift; sourceTree = "<group>"; };
+		AFC5C64EEF572711C4B91C2C /* SiriWaveIOS9.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriWaveIOS9.swift; sourceTree = "<group>"; };
 		AFE0238A94D2E7A1DA665F07 /* VoiceLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceLibraryView.swift; sourceTree = "<group>"; };
 		B67A85A4C4122BD346BBEE64 /* DictationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationView.swift; sourceTree = "<group>"; };
 		BF401C904EF380DFA6EE0A1A /* LiveDictationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveDictationTests.swift; sourceTree = "<group>"; };
@@ -126,6 +128,7 @@
 				4544A716BA9EC3C7EA42DE9A /* ReferenceSheet.swift */,
 				25A624394BA0F9AD9DE389C2 /* SettingsView.swift */,
 				A2FDEDF3E61169F9815C3C24 /* ShortcutRecorder.swift */,
+				AFC5C64EEF572711C4B91C2C /* SiriWaveIOS9.swift */,
 				3ACB60E8CFBA5011452FD5B3 /* SpeechViews.swift */,
 				71B8B11DBB8419B7775CBA16 /* StudioSheets.swift */,
 				3BB0EE62DD6E931972626929 /* StudioStatisticsView.swift */,
@@ -290,6 +293,7 @@
 				E3E0A8EE7CE5E243CC4B6445 /* ReferenceSheet.swift in Sources */,
 				CA7CBD0C0B1A53F70091AC97 /* SettingsView.swift in Sources */,
 				BBE1C3612727B807BD63C0BE /* ShortcutRecorder.swift in Sources */,
+				7A689DE7F2C955602B09F5FF /* SiriWaveIOS9.swift in Sources */,
 				5BF7F466212C6C1F052BF885 /* SpeechViews.swift in Sources */,
 				EC49B93F7D7620C6192F82E3 /* StudioSheets.swift in Sources */,
 				C32E0A4D512D6793191603FA /* StudioStatisticsView.swift in Sources */,
