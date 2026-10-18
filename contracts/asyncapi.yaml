@@ -1,0 +1,29 @@
+asyncapi: 3.0.0
+info:
+  title: VoiceDock local audio streams
+  version: 1.0.0
+servers:
+  local:
+    host: 127.0.0.1:{port}
+    protocol: ws
+    variables:
+      port:
+        default: 'random'
+channels:
+  asr:
+    address: /v1/asr/stream
+    description: Start JSON, 16kHz mono PCM16 binary frames, stop JSON; ready/partial/final events.
+  tts:
+    address: /v1/tts/stream
+    description: Start JSON fixes voice, text deltas, end/cancel; 24kHz mono PCM16 plus segment events.
+  converse:
+    address: /v1/converse
+    description: Start selects voice; user_text, barge_in, end; Claude deltas and binary PCM.
+  robot:
+    address: /robot/v1
+    description: Optional isolated LAN listener. Separate bearer token; mode say/converse; PCM16 only.
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer

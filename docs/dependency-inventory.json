@@ -1,0 +1,512 @@
+[
+  {
+    "name": "absl-py",
+    "version": "2.5.0",
+    "license": "Apache-2.0"
+  },
+  {
+    "name": "annotated-doc",
+    "version": "0.0.5",
+    "license": "MIT"
+  },
+  {
+    "name": "annotated-types",
+    "version": "0.8.0",
+    "license": "MIT"
+  },
+  {
+    "name": "anyio",
+    "version": "4.15.1",
+    "license": "MIT"
+  },
+  {
+    "name": "attrs",
+    "version": "26.1.0",
+    "license": "MIT"
+  },
+  {
+    "name": "audio-separator",
+    "version": "0.47.0",
+    "license": "MIT"
+  },
+  {
+    "name": "audioread",
+    "version": "3.0.1",
+    "license": ""
+  },
+  {
+    "name": "beartype",
+    "version": "0.18.5",
+    "license": "MIT"
+  },
+  {
+    "name": "certifi",
+    "version": "2026.7.22",
+    "license": "MPL-2.0"
+  },
+  {
+    "name": "cffi",
+    "version": "2.1.1",
+    "license": "MIT-0"
+  },
+  {
+    "name": "charset-normalizer",
+    "version": "3.5.2",
+    "license": "MIT"
+  },
+  {
+    "name": "click",
+    "version": "8.5.0",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "cloudpickle",
+    "version": "3.1.2",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "Cython",
+    "version": "3.3.0",
+    "license": "Apache-2.0"
+  },
+  {
+    "name": "decorator",
+    "version": "5.3.1",
+    "license": "BSD-2-Clause"
+  },
+  {
+    "name": "diffq",
+    "version": "0.2.4",
+    "license": "Creative Commons Attribution-NonCommercial 4.0 International"
+  },
+  {
+    "name": "einops",
+    "version": "0.8.2",
+    "license": "MIT"
+  },
+  {
+    "name": "fastapi",
+    "version": "0.142.2",
+    "license": "MIT"
+  },
+  {
+    "name": "filelock",
+    "version": "4.0.10",
+    "license": "MIT"
+  },
+  {
+    "name": "flatbuffers",
+    "version": "25.12.19",
+    "license": "Apache 2.0"
+  },
+  {
+    "name": "fsspec",
+    "version": "2026.9.0",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "h11",
+    "version": "0.16.0",
+    "license": "MIT"
+  },
+  {
+    "name": "hf-xet",
+    "version": "1.6.0",
+    "license": "Apache-2.0"
+  },
+  {
+    "name": "httpcore",
+    "version": "1.0.9",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "httpx",
+    "version": "0.28.1",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "huggingface_hub",
+    "version": "1.33.0",
+    "license": "Apache-2.0"
+  },
+  {
+    "name": "idna",
+    "version": "3.20",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "iniconfig",
+    "version": "2.3.0",
+    "license": "MIT"
+  },
+  {
+    "name": "Jinja2",
+    "version": "3.1.6",
+    "license": ""
+  },
+  {
+    "name": "joblib",
+    "version": "1.6.0",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "jsonschema",
+    "version": "4.26.0",
+    "license": "MIT"
+  },
+  {
+    "name": "jsonschema-specifications",
+    "version": "2025.9.1",
+    "license": "MIT"
+  },
+  {
+    "name": "julius",
+    "version": "0.2.8",
+    "license": "MIT License"
+  },
+  {
+    "name": "kaldi-native-fbank",
+    "version": "1.22.3",
+    "license": "Apache-2.0"
+  },
+  {
+    "name": "lazy-loader",
+    "version": "0.6",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "librosa",
+    "version": "1.0.0",
+    "license": "ISC"
+  },
+  {
+    "name": "llvmlite",
+    "version": "0.50.0",
+    "license": "BSD-2-Clause AND Apache-2.0 WITH LLVM-exception"
+  },
+  {
+    "name": "markdown-it-py",
+    "version": "4.2.0",
+    "license": ""
+  },
+  {
+    "name": "MarkupSafe",
+    "version": "3.0.4",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "mdurl",
+    "version": "0.1.2",
+    "license": ""
+  },
+  {
+    "name": "miniaudio",
+    "version": "1.71",
+    "license": "MIT"
+  },
+  {
+    "name": "ml_collections",
+    "version": "1.1.0",
+    "license": ""
+  },
+  {
+    "name": "ml_dtypes",
+    "version": "0.6.0",
+    "license": "Apache-2.0"
+  },
+  {
+    "name": "mlx",
+    "version": "0.32.3",
+    "license": "MIT"
+  },
+  {
+    "name": "mlx-audio",
+    "version": "0.5.7",
+    "license": "MIT"
+  },
+  {
+    "name": "mlx-metal",
+    "version": "0.32.3",
+    "license": "MIT"
+  },
+  {
+    "name": "mpmath",
+    "version": "1.3.0",
+    "license": "BSD"
+  },
+  {
+    "name": "msgpack",
+    "version": "1.2.3",
+    "license": "Apache-2.0"
+  },
+  {
+    "name": "narwhals",
+    "version": "2.26.0",
+    "license": "MIT"
+  },
+  {
+    "name": "networkx",
+    "version": "3.7",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "numba",
+    "version": "0.68.0",
+    "license": "BSD"
+  },
+  {
+    "name": "numpy",
+    "version": "2.5.3",
+    "license": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0"
+  },
+  {
+    "name": "onnx-weekly",
+    "version": "1.24.0.dev20260928",
+    "license": "Apache-2.0"
+  },
+  {
+    "name": "onnx2torch-py313",
+    "version": "1.6.0",
+    "license": "Apache License\n                           Version 2.0, January 2004\n                        http://www.apache.org/licenses/\n\n   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION\n\n   1. Defi"
+  },
+  {
+    "name": "onnxruntime",
+    "version": "1.30.0",
+    "license": "MIT License"
+  },
+  {
+    "name": "opentelemetry-api",
+    "version": "1.45.0",
+    "license": "Apache-2.0"
+  },
+  {
+    "name": "packaging",
+    "version": "26.3",
+    "license": "Apache-2.0 OR BSD-2-Clause"
+  },
+  {
+    "name": "pillow",
+    "version": "12.3.0",
+    "license": "MIT-CMU"
+  },
+  {
+    "name": "platformdirs",
+    "version": "4.12.3",
+    "license": "MIT"
+  },
+  {
+    "name": "pluggy",
+    "version": "1.6.0",
+    "license": "MIT"
+  },
+  {
+    "name": "pooch",
+    "version": "1.9.0",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "protobuf",
+    "version": "7.36.2",
+    "license": "3-Clause BSD License"
+  },
+  {
+    "name": "pycparser",
+    "version": "3.0",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "pydantic",
+    "version": "2.13.5",
+    "license": "MIT"
+  },
+  {
+    "name": "pydantic_core",
+    "version": "2.46.5",
+    "license": "MIT"
+  },
+  {
+    "name": "pydub",
+    "version": "0.25.1",
+    "license": "MIT"
+  },
+  {
+    "name": "Pygments",
+    "version": "2.21.0",
+    "license": "BSD-2-Clause"
+  },
+  {
+    "name": "pyloudnorm",
+    "version": "0.2.0",
+    "license": "MIT"
+  },
+  {
+    "name": "pytest",
+    "version": "9.1.1",
+    "license": "MIT"
+  },
+  {
+    "name": "python-multipart",
+    "version": "0.0.32",
+    "license": "Apache-2.0"
+  },
+  {
+    "name": "PyYAML",
+    "version": "6.0.3",
+    "license": "MIT"
+  },
+  {
+    "name": "referencing",
+    "version": "0.37.0",
+    "license": "MIT"
+  },
+  {
+    "name": "regex",
+    "version": "2026.9.29",
+    "license": "Apache-2.0 AND CNRI-Python"
+  },
+  {
+    "name": "requests",
+    "version": "2.34.2",
+    "license": "Apache-2.0"
+  },
+  {
+    "name": "resampy",
+    "version": "0.4.3",
+    "license": "ISC"
+  },
+  {
+    "name": "rich",
+    "version": "15.0.0",
+    "license": "MIT"
+  },
+  {
+    "name": "rotary-embedding-torch",
+    "version": "0.6.5",
+    "license": "MIT"
+  },
+  {
+    "name": "rpds-py",
+    "version": "2026.6.3",
+    "license": "MIT"
+  },
+  {
+    "name": "safetensors",
+    "version": "0.8.0",
+    "license": ""
+  },
+  {
+    "name": "samplerate",
+    "version": "0.1.0",
+    "license": "MIT"
+  },
+  {
+    "name": "scikit-learn",
+    "version": "1.9.1",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "scipy",
+    "version": "1.18.1",
+    "license": "Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers.\n All rights reserved.\n\n Redistribution and use in source and binary forms, with or without\n modification, are permitted provided that th"
+  },
+  {
+    "name": "setuptools",
+    "version": "84.0.0",
+    "license": "MIT"
+  },
+  {
+    "name": "shellingham",
+    "version": "1.5.4",
+    "license": "ISC License"
+  },
+  {
+    "name": "six",
+    "version": "1.17.0",
+    "license": "MIT"
+  },
+  {
+    "name": "sounddevice",
+    "version": "0.5.6",
+    "license": "MIT"
+  },
+  {
+    "name": "soundfile",
+    "version": "0.14.0",
+    "license": "BSD 3-Clause License"
+  },
+  {
+    "name": "soxr",
+    "version": "1.1.0",
+    "license": "LGPL-2.1-or-later"
+  },
+  {
+    "name": "starlette",
+    "version": "1.7.0",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "sympy",
+    "version": "1.14.0",
+    "license": "BSD"
+  },
+  {
+    "name": "threadpoolctl",
+    "version": "3.7.0",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "tokenizers",
+    "version": "0.23.2",
+    "license": ""
+  },
+  {
+    "name": "torch",
+    "version": "2.14.1",
+    "license": "Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND MIT"
+  },
+  {
+    "name": "torchvision",
+    "version": "0.29.1",
+    "license": "BSD"
+  },
+  {
+    "name": "tqdm",
+    "version": "4.70.1",
+    "license": "MPL-2.0 AND MIT"
+  },
+  {
+    "name": "transformers",
+    "version": "5.18.0",
+    "license": "Apache 2.0 License"
+  },
+  {
+    "name": "typer",
+    "version": "0.27.2",
+    "license": "MIT"
+  },
+  {
+    "name": "typing-inspection",
+    "version": "0.4.4",
+    "license": "MIT"
+  },
+  {
+    "name": "typing_extensions",
+    "version": "4.16.0",
+    "license": "PSF-2.0"
+  },
+  {
+    "name": "urllib3",
+    "version": "2.8.0",
+    "license": "MIT"
+  },
+  {
+    "name": "uvicorn",
+    "version": "0.54.0",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "websockets",
+    "version": "17.2",
+    "license": "BSD-3-Clause"
+  }
+]

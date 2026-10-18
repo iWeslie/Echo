@@ -1,0 +1,435 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		036094FC10F08A25040FB326 /* VoiceDockApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A153D3EE90B6890668CF5283 /* VoiceDockApp.swift */; };
+		0CBCCA4FB6C3068C42353CCD /* RecorderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4B54296DA7581A027CE8473 /* RecorderView.swift */; };
+		13C9EE085227BB380A88B7EC /* StudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AF61BC9060A8F69636E79C3 /* StudioView.swift */; };
+		32830EBB59258F748941B783 /* TextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92B8D10DFA5698F70AC4F0F8 /* TextTests.swift */; };
+		6520B4C09D87D51A0E52BD5E /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDBC7E6DD68920C166DA9AE0 /* Models.swift */; };
+		735C8B79F013B0345D0B71AB /* SystemServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACCF9DB2C934AA626F0838A1 /* SystemServices.swift */; };
+		76BCD083A29DE642DB54D1D9 /* Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E81AF27DCADF52197C9DBD08 /* Engine.swift */; };
+		79AE1B6ED182EA414C2A262F /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D5823216FD612F88AA23EF8 /* AppState.swift */; };
+		930D396A5A2A7806148C9EE7 /* Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D3BAB0E5633D1F56953A118 /* Views.swift */; };
+		BACD2DC4F31EE28AD7EA2A8C /* TrainingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 052832BDD96984B7CAA6717F /* TrainingView.swift */; };
+		CA7CBD0C0B1A53F70091AC97 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25A624394BA0F9AD9DE389C2 /* SettingsView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		7303837493F3BA7DC8C1F655 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D95F5BBDE4EC32B0DDE9171B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4362F32806C27B7928A27D7C;
+			remoteInfo = VoiceDock;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		052832BDD96984B7CAA6717F /* TrainingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingView.swift; sourceTree = "<group>"; };
+		15266A448A1AAD45FF50386E /* VoiceDockTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = VoiceDockTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		25A624394BA0F9AD9DE389C2 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		27F79336829DAA9800BABA1F /* VoiceDock.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VoiceDock.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		3D5823216FD612F88AA23EF8 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		6D3BAB0E5633D1F56953A118 /* Views.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views.swift; sourceTree = "<group>"; };
+		92B8D10DFA5698F70AC4F0F8 /* TextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextTests.swift; sourceTree = "<group>"; };
+		9AF61BC9060A8F69636E79C3 /* StudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioView.swift; sourceTree = "<group>"; };
+		A153D3EE90B6890668CF5283 /* VoiceDockApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDockApp.swift; sourceTree = "<group>"; };
+		A4B54296DA7581A027CE8473 /* RecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecorderView.swift; sourceTree = "<group>"; };
+		ACCF9DB2C934AA626F0838A1 /* SystemServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemServices.swift; sourceTree = "<group>"; };
+		E81AF27DCADF52197C9DBD08 /* Engine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
+		FDBC7E6DD68920C166DA9AE0 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		700C00EC174038A7F8499398 /* VoiceDock */ = {
+			isa = PBXGroup;
+			children = (
+				3D5823216FD612F88AA23EF8 /* AppState.swift */,
+				E81AF27DCADF52197C9DBD08 /* Engine.swift */,
+				FDBC7E6DD68920C166DA9AE0 /* Models.swift */,
+				A4B54296DA7581A027CE8473 /* RecorderView.swift */,
+				25A624394BA0F9AD9DE389C2 /* SettingsView.swift */,
+				9AF61BC9060A8F69636E79C3 /* StudioView.swift */,
+				ACCF9DB2C934AA626F0838A1 /* SystemServices.swift */,
+				052832BDD96984B7CAA6717F /* TrainingView.swift */,
+				6D3BAB0E5633D1F56953A118 /* Views.swift */,
+				A153D3EE90B6890668CF5283 /* VoiceDockApp.swift */,
+			);
+			name = VoiceDock;
+			path = Sources/VoiceDock;
+			sourceTree = "<group>";
+		};
+		768AB000C87F2BCB82BF4791 = {
+			isa = PBXGroup;
+			children = (
+				700C00EC174038A7F8499398 /* VoiceDock */,
+				9F452ECB5BBD238E42E7DD03 /* VoiceDockTests */,
+				E8008517321115C7362A50CC /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		9F452ECB5BBD238E42E7DD03 /* VoiceDockTests */ = {
+			isa = PBXGroup;
+			children = (
+				92B8D10DFA5698F70AC4F0F8 /* TextTests.swift */,
+			);
+			name = VoiceDockTests;
+			path = Tests/VoiceDockTests;
+			sourceTree = "<group>";
+		};
+		E8008517321115C7362A50CC /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				27F79336829DAA9800BABA1F /* VoiceDock.app */,
+				15266A448A1AAD45FF50386E /* VoiceDockTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4362F32806C27B7928A27D7C /* VoiceDock */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8F0911CFB0154325DD40BCA8 /* Build configuration list for PBXNativeTarget "VoiceDock" */;
+			buildPhases = (
+				FE924C031E75243CDBCEE1C5 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = VoiceDock;
+			packageProductDependencies = (
+			);
+			productName = VoiceDock;
+			productReference = 27F79336829DAA9800BABA1F /* VoiceDock.app */;
+			productType = "com.apple.product-type.application";
+		};
+		6BE63CF8E25BE604346E9D16 /* VoiceDockTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 33AF4EA9DA6986496702B9DC /* Build configuration list for PBXNativeTarget "VoiceDockTests" */;
+			buildPhases = (
+				FA9C8A23FF6E11F42121F980 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				8A35D5ED42E38D1EE656D825 /* PBXTargetDependency */,
+			);
+			name = VoiceDockTests;
+			packageProductDependencies = (
+			);
+			productName = VoiceDockTests;
+			productReference = 15266A448A1AAD45FF50386E /* VoiceDockTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		D95F5BBDE4EC32B0DDE9171B /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					4362F32806C27B7928A27D7C = {
+						ProvisioningStyle = Manual;
+					};
+					6BE63CF8E25BE604346E9D16 = {
+						ProvisioningStyle = Manual;
+					};
+				};
+			};
+			buildConfigurationList = 39AB2BF6CD86F6A3DEA885C3 /* Build configuration list for PBXProject "VoiceDock" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 768AB000C87F2BCB82BF4791;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = E8008517321115C7362A50CC /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				4362F32806C27B7928A27D7C /* VoiceDock */,
+				6BE63CF8E25BE604346E9D16 /* VoiceDockTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		FA9C8A23FF6E11F42121F980 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				32830EBB59258F748941B783 /* TextTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FE924C031E75243CDBCEE1C5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				79AE1B6ED182EA414C2A262F /* AppState.swift in Sources */,
+				76BCD083A29DE642DB54D1D9 /* Engine.swift in Sources */,
+				6520B4C09D87D51A0E52BD5E /* Models.swift in Sources */,
+				0CBCCA4FB6C3068C42353CCD /* RecorderView.swift in Sources */,
+				CA7CBD0C0B1A53F70091AC97 /* SettingsView.swift in Sources */,
+				13C9EE085227BB380A88B7EC /* StudioView.swift in Sources */,
+				735C8B79F013B0345D0B71AB /* SystemServices.swift in Sources */,
+				BACD2DC4F31EE28AD7EA2A8C /* TrainingView.swift in Sources */,
+				930D396A5A2A7806148C9EE7 /* Views.swift in Sources */,
+				036094FC10F08A25040FB326 /* VoiceDockApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		8A35D5ED42E38D1EE656D825 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4362F32806C27B7928A27D7C /* VoiceDock */;
+			targetProxy = 7303837493F3BA7DC8C1F655 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		6877A8FCBEF369AAC48A2DED /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		873E7C476031E5AB083819E0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		91743E46EAC2A9EC123EC173 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = VoiceDock.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.weslie.voicedock;
+				PRODUCT_NAME = VoiceDock;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		A238FD7D601C407CACAFD751 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/VoiceDock.app/Contents/MacOS/VoiceDock";
+			};
+			name = Release;
+		};
+		C19EB5578070478BE7DD5340 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = VoiceDock.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.weslie.voicedock;
+				PRODUCT_NAME = VoiceDock;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		E1621DDAB07468D3B8ECE790 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/VoiceDock.app/Contents/MacOS/VoiceDock";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		33AF4EA9DA6986496702B9DC /* Build configuration list for PBXNativeTarget "VoiceDockTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E1621DDAB07468D3B8ECE790 /* Debug */,
+				A238FD7D601C407CACAFD751 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		39AB2BF6CD86F6A3DEA885C3 /* Build configuration list for PBXProject "VoiceDock" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				873E7C476031E5AB083819E0 /* Debug */,
+				6877A8FCBEF369AAC48A2DED /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		8F0911CFB0154325DD40BCA8 /* Build configuration list for PBXNativeTarget "VoiceDock" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				91743E46EAC2A9EC123EC173 /* Debug */,
+				C19EB5578070478BE7DD5340 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = D95F5BBDE4EC32B0DDE9171B /* Project object */;
+}

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://voicedock.local/contracts/event-1.0.0.json",
+  "title": "VoiceDock server event",
+  "type": "object",
+  "required": [
+    "type",
+    "session_id",
+    "seq",
+    "t_mono_ms"
+  ],
+  "properties": {
+    "type": {
+      "enum": [
+        "ready",
+        "partial",
+        "final",
+        "segment",
+        "segment_done",
+        "done",
+        "cancelled",
+        "error",
+        "user_final",
+        "llm_delta",
+        "metrics",
+        "barge_in",
+        "turn_done"
+      ]
+    },
+    "session_id": {
+      "type": "string"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "t_mono_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "text": {
+      "type": "string"
+    },
+    "stable_len": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "partial",
+              "final",
+              "segment",
+              "user_final"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "text"
+        ]
+      }
+    }
+  ]
+}

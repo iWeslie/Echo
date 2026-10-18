@@ -1,0 +1,37 @@
+[project]
+name = "voicedock-engine"
+version = "0.1.0"
+description = "Local Apple Silicon voice workstation"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi==0.142.2",
+  "uvicorn==0.54.0",
+  "pydantic==2.13.5",
+  "numpy==2.5.3",
+  "soundfile==0.14.0",
+  "httpx==0.28.1",
+  "websockets==17.2",
+  "huggingface-hub==1.33.0",
+  "pyloudnorm==0.2.0",
+  "mlx-audio==0.5.7",
+  "python-multipart>=0.0.20",
+  "onnxruntime==1.30.0",
+  "kaldi-native-fbank==1.22.3",
+  "mlx-qwen3-asr==0.4.4",
+]
+
+[project.optional-dependencies]
+studio = [
+    "audio-separator==0.47.0",
+    "audioread==3.0.1",
+]
+
+[dependency-groups]
+dev = ["pytest==9.1.1", "jsonschema==4.26.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.uv]
+exclude-newer = "2026-10-04T00:00:00Z"

@@ -1,0 +1,222 @@
+"""Build a relocatable native development app with embedded Python and ffmpeg libraries."""
+
+import argparse
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "outputs"
+
+
+def run(args, **kwargs):
+    return subprocess.run([str(x) for x in args], check=True, **kwargs)
+
+
+def dependencies(binary):
+    output = subprocess.check_output(["otool", "-L", str(binary)], text=True)
+    return [line.strip().split(" (")[0] for line in output.splitlines()[1:]]
+
+
+def bundle_ffmpeg(resources):
+    binaries = resources / "Bin"
+    libraries = resources / "Libraries"
+    binaries.mkdir(exist_ok=True)
+    libraries.mkdir(exist_ok=True)
+    queue = []
+    processed = set()
+    for name in ["ffmpeg", "ffprobe"]:
+        target = binaries / name
+        shutil.copy2(shutil.which(name), target)
+        queue.append(target)
+    while queue:
+        binary = queue.pop(0)
+        if binary in processed:
+            continue
+        processed.add(binary)
+        for source in dependencies(binary):
+            if not source.startswith(("/opt/homebrew/", "/usr/local/")):
+                continue
+            original = Path(source).resolve(strict=True)
+            target = libraries / original.name
+            if not target.exists():
+                shutil.copy2(original, target)
+                queue.append(target)
+            replacement = (
+                "@loader_path/"
+                if binary.parent == libraries
+                else "@loader_path/../Libraries/"
+            ) + target.name
+            run(
+                ["install_name_tool", "-change", source, replacement, binary],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        if binary.parent == libraries:
+            run(
+                ["install_name_tool", "-id", "@loader_path/" + binary.name, binary],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+    return len(processed)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dmg", action="store_true")
+    parser.add_argument("--reuse-runtime", action="store_true")
+    args = parser.parse_args()
+    run(["xcodegen", "generate"], cwd=ROOT / "app", stdout=subprocess.DEVNULL)
+    with (OUT / "release-build.log").open("w") as log:
+        run(
+            [
+                "xcodebuild",
+                "-project",
+                "app/VoiceDock.xcodeproj",
+                "-scheme",
+                "VoiceDock",
+                "-configuration",
+                "Release",
+                "-derivedDataPath",
+                "outputs/release-build",
+                "CODE_SIGNING_ALLOWED=NO",
+                "build",
+            ],
+            cwd=ROOT,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
+    app = OUT / "VoiceDock.app"
+    reuse = args.reuse_runtime and (app / "Contents/Resources/Runtime").exists()
+    built = OUT / "release-build/Build/Products/Release/VoiceDock.app"
+    if reuse:
+        shutil.rmtree(app / "Contents/MacOS")
+        shutil.copytree(built / "Contents/MacOS", app / "Contents/MacOS", symlinks=True)
+        shutil.copy2(built / "Contents/Info.plist", app / "Contents/Info.plist")
+        shutil.rmtree(app / "Contents/Resources/Engine", ignore_errors=True)
+    else:
+        if app.exists():
+            shutil.rmtree(app)
+        shutil.copytree(built, app, symlinks=True)
+    resources = app / "Contents/Resources"
+    resources.mkdir(exist_ok=True)
+    shutil.copytree(ROOT / "docs/licenses", resources / "Licenses", dirs_exist_ok=True)
+    shutil.copy2(ROOT / "docs/THIRD_PARTY.md", resources / "THIRD_PARTY.md")
+    shutil.copytree(
+        ROOT / "engine/voicedock",
+        resources / "Engine/voicedock",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    if not reuse:
+        runtime = next((ROOT / ".python").glob("cpython-3.12*-macos-aarch64-none"))
+        shutil.copytree(
+            runtime,
+            resources / "Runtime",
+            symlinks=True,
+            ignore=shutil.ignore_patterns("__pycache__", "test", "tests"),
+        )
+        shutil.copytree(
+            ROOT / "engine/.venv/lib/python3.12/site-packages",
+            resources / "PythonPackages",
+            symlinks=True,
+            ignore=shutil.ignore_patterns(
+                "__pycache__", "tests", "test", "pytest", "_pytest", "pip"
+            ),
+        )
+        count = bundle_ffmpeg(resources)
+    else:
+        count = len(list((resources / "Bin").iterdir())) + len(
+            list((resources / "Libraries").iterdir())
+        )
+    info = app / "Contents/Info.plist"
+    with info.open("rb") as f:
+        metadata = plistlib.load(f)
+    # On this development machine reuse the verified workspace data. On other machines use Application Support.
+    metadata["VoiceDockDevelopmentRoot"] = str(ROOT)
+    if (ROOT / "outputs/AppIcon.icns").exists():
+        shutil.copy2(ROOT / "outputs/AppIcon.icns", resources / "AppIcon.icns")
+        metadata["CFBundleIconFile"] = "AppIcon"
+    with info.open("wb") as f:
+        plistlib.dump(metadata, f)
+    for binary in [] if reuse else resources.rglob("*"):
+        if binary.is_symlink() or not binary.is_file():
+            continue
+        if binary.suffix in [".so", ".dylib"] or os.access(binary, os.X_OK):
+            kind = subprocess.check_output(["file", "-b", str(binary)], text=True)
+            if "Mach-O" in kind:
+                run(
+                    ["codesign", "--force", "--sign", "-", binary],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+    run(
+        [
+            "codesign",
+            "--force",
+            "--sign",
+            "-",
+            "--entitlements",
+            ROOT / "app/VoiceDock.entitlements",
+            app,
+        ],
+        stdout=subprocess.DEVNULL,
+    )
+    run(["codesign", "--verify", "--deep", "--strict", app])
+    # Validate the embedded interpreter and library closure with the build environment removed.
+    python_env = dict(
+        os.environ,
+        PYTHONPATH=str(resources / "PythonPackages") + ":" + str(resources / "Engine"),
+        VOICEDOCK_DATA=str(OUT / "packaged-runtime-check"),
+    )
+    run(
+        [
+            resources / "Runtime/bin/python3.12",
+            "-c",
+            'import fastapi, soundfile, numpy, onnxruntime; from voicedock.server import app; print("Embedded runtime imports passed")',
+        ],
+        env=python_env,
+    )
+    run(
+        [
+            resources / "Bin/ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "json",
+            ROOT / "outputs/qa/reference.wav",
+        ],
+        stdout=subprocess.DEVNULL,
+    )
+    print(f"Packaged {app}; bundled {count} ffmpeg binaries/libraries", flush=True)
+    if args.dmg:
+        staging = OUT / "dmg-content"
+        if staging.exists():
+            shutil.rmtree(staging)
+        staging.mkdir()
+        shutil.copytree(app, staging / "VoiceDock.app", symlinks=True)
+        os.symlink("/Applications", staging / "Applications")
+        dmg = OUT / "VoiceDock-0.1.0-arm64-dev.dmg"
+        if dmg.exists():
+            dmg.unlink()
+        run(
+            [
+                "hdiutil",
+                "create",
+                "-volname",
+                "VoiceDock",
+                "-srcfolder",
+                staging,
+                "-format",
+                "UDZO",
+                dmg,
+            ]
+        )
+        print(dmg, flush=True)
+
+
+if __name__ == "__main__":
+    main()

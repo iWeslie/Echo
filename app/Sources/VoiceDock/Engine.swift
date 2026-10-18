@@ -1,0 +1,206 @@
+import AppKit
+import Foundation
+import Security
+
+@MainActor final class EngineClient: ObservableObject {
+  @Published var state = "正在启动"
+  @Published var health: Health?
+  var port = 0
+  var token = ""
+  private var process: Process?
+  private var intentionalStop = false
+  private var restarts = 0
+  var root: URL
+  init() {
+    root = URL(
+      fileURLWithPath: ProcessInfo.processInfo.environment["VOICEDOCK_ROOT"] ?? Bundle.main.object(
+        forInfoDictionaryKey: "VoiceDockDevelopmentRoot") as? String ?? Bundle.main.resourcePath
+        ?? ".")
+  }
+  func start() async {
+    if process?.isRunning == true { return }
+    intentionalStop = false
+    let p = Process()
+    let stdout = Pipe()
+    let stderr = Pipe()
+    let bundled = Bundle.main.url(forResource: "Runtime", withExtension: nil)
+    if let bundled {
+      p.executableURL = bundled.appendingPathComponent("bin/python3.12")
+      p.currentDirectoryURL = Bundle.main.resourceURL?.appendingPathComponent("Engine")
+    } else {
+      p.executableURL = root.appendingPathComponent("engine/.venv/bin/python")
+      p.currentDirectoryURL = root.appendingPathComponent("engine")
+    }
+    var env = ProcessInfo.processInfo.environment
+    env["PYTHONUNBUFFERED"] = "1"
+    env["VOICEDOCK_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
+    let key = Keychain.read()
+    if !key.isEmpty { env["ANTHROPIC_API_KEY"] = key }
+    env["PATH"] = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    if let resources = Bundle.main.resourceURL, bundled != nil {
+      env["PYTHONPATH"] =
+        resources.appendingPathComponent("PythonPackages").path + ":"
+        + resources.appendingPathComponent("Engine").path
+      env["PATH"] = resources.appendingPathComponent("Bin").path + ":" + (env["PATH"] ?? "")
+    }
+    if FileManager.default.fileExists(atPath: root.appendingPathComponent("engine").path) {
+      env["VOICEDOCK_DATA"] = root.appendingPathComponent("runtime").path
+    }
+    if let resources = Bundle.main.resourceURL,
+      FileManager.default.fileExists(atPath: resources.appendingPathComponent("Bin/ffmpeg").path)
+    {
+      env["VOICEDOCK_FFMPEG"] = resources.appendingPathComponent("Bin/ffmpeg").path
+      env["VOICEDOCK_FFPROBE"] = resources.appendingPathComponent("Bin/ffprobe").path
+    }
+    p.environment = env
+    p.arguments = ["-m", "voicedock"]
+    p.standardOutput = stdout
+    p.standardError = stderr
+    p.terminationHandler = { [weak self] _ in
+      Task { @MainActor in
+        guard let self, !self.intentionalStop else { return }
+        self.health = nil
+        self.process = nil
+        self.state = "引擎意外退出"
+        if self.restarts < 3 {
+          self.restarts += 1
+          try? await Task.sleep(for: .seconds(2))
+          await self.start()
+        }
+      }
+    }
+    // Consume stderr without exposing credentials or blocking a full pipe.
+    stderr.fileHandleForReading.readabilityHandler = { handle in _ = handle.availableData }
+    do {
+      try p.run()
+      process = p
+      let data = await Task.detached { stdout.fileHandleForReading.availableData }.value
+      guard let line = String(data: data, encoding: .utf8)?.components(separatedBy: "\n").first,
+        let bytes = line.data(using: .utf8),
+        let hello = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+        let port = hello["port"] as? Int, let token = hello["token"] as? String
+      else {
+        throw NSError(domain: "Engine", code: 1, userInfo: [NSLocalizedDescriptionKey: "引擎未返回有效握手"])
+      }
+      self.port = port
+      self.token = token
+      stdout.fileHandleForReading.readabilityHandler = { handle in _ = handle.availableData }
+      for _ in 0..<40 {
+        do {
+          health = try await get("/v1/health")
+          state = "本地引擎已连接"
+          return
+        } catch { try? await Task.sleep(for: .milliseconds(200)) }
+      }
+      throw NSError(domain: "Engine", code: 2, userInfo: [NSLocalizedDescriptionKey: "引擎启动超时"])
+    } catch { state = error.localizedDescription }
+  }
+  func stop() {
+    intentionalStop = true
+    process?.terminate()
+    process = nil
+    state = "已停止"
+  }
+  func request(_ path: String, method: String = "GET", body: [String: Any]? = nil) throws
+    -> URLRequest
+  {
+    guard port > 0, let url = URL(string: "http://127.0.0.1:\(port)\(path)") else {
+      throw URLError(.cannotConnectToHost)
+    }
+    var request = URLRequest(url: url)
+    request.httpMethod = method
+    request.timeoutInterval = 180
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    if let body {
+      request.httpBody = try JSONSerialization.data(withJSONObject: body)
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    }
+    return request
+  }
+  func get<T: Decodable>(_ path: String) async throws -> T { try await call(path) }
+  func call<T: Decodable>(_ path: String, method: String = "GET", body: [String: Any]? = nil)
+    async throws -> T
+  {
+    let (data, response) = try await URLSession.shared.data(
+      for: request(path, method: method, body: body))
+    guard (response as? HTTPURLResponse)?.statusCode ?? 500 < 300 else {
+      let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+      throw NSError(
+        domain: "VoiceDock", code: (response as? HTTPURLResponse)?.statusCode ?? 500,
+        userInfo: [
+          NSLocalizedDescriptionKey: obj?["message"] as? String ?? obj?["detail"] as? String
+            ?? "引擎请求失败"
+        ])
+    }
+    return try JSONDecoder().decode(T.self, from: data)
+  }
+  func raw(_ path: String, method: String = "POST", body: [String: Any] = [:]) async throws
+    -> [String: Any]
+  {
+    let (data, response) = try await URLSession.shared.data(
+      for: request(path, method: method, body: body))
+    let obj = (try JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+    guard (response as? HTTPURLResponse)?.statusCode ?? 500 < 300 else {
+      throw NSError(
+        domain: "VoiceDock", code: 1,
+        userInfo: [
+          NSLocalizedDescriptionKey: obj["message"] as? String ?? obj["detail"] as? String ?? "请求失败"
+        ])
+    }
+    return obj
+  }
+  func socket(_ path: String) throws -> URLSessionWebSocketTask {
+    var r = try request(path)
+    r.url = URL(string: "ws://127.0.0.1:\(port)\(path)")
+    let ws = URLSession.shared.webSocketTask(with: r)
+    ws.resume()
+    return ws
+  }
+  func send(_ ws: URLSessionWebSocketTask, _ obj: [String: Any]) async throws {
+    let data = try JSONSerialization.data(withJSONObject: obj)
+    try await ws.send(.string(String(decoding: data, as: UTF8.self)))
+  }
+  func awaitJob(_ initial: Job, update: @MainActor (Job) -> Void) async throws {
+    var job = initial
+    while job.state == "running" {
+      update(job)
+      try await Task.sleep(for: .milliseconds(600))
+      job = try await get("/v1/jobs/\(job.id)")
+    }
+    update(job)
+    if job.state == "error" {
+      throw NSError(domain: "Job", code: 1, userInfo: [NSLocalizedDescriptionKey: job.message])
+    }
+  }
+}
+
+enum Keychain {
+  static let service = "com.weslie.voicedock"
+  static func read(account: String = "anthropic") -> String {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+      kSecAttrAccount as String: account, kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var result: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+      let data = result as? Data
+    else { return "" }
+    return String(data: data, encoding: .utf8) ?? ""
+  }
+  static func save(_ value: String, account: String = "anthropic") throws {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+      kSecAttrAccount as String: account,
+    ]
+    SecItemDelete(query as CFDictionary)
+    if value.isEmpty { return }
+    var insert = query
+    insert[kSecValueData as String] = Data(value.utf8)
+    insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    let status = SecItemAdd(insert as CFDictionary, nil)
+    guard status == errSecSuccess else {
+      throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+    }
+  }
+}

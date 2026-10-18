@@ -1,0 +1,1562 @@
+[
+  {
+    "id": "case-001",
+    "text": "今天我们一起散步。明天继续完成计划。",
+    "expected": [
+      "今天我们一起散步。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-002",
+    "text": "你好。今天我们一起散步。",
+    "expected": [
+      "你好。今天我们一起散步。"
+    ]
+  },
+  {
+    "id": "case-003",
+    "text": "版本 v1.2 可以使用。今天我们一起散步。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起散步。"
+    ]
+  },
+  {
+    "id": "case-004",
+    "text": "金额 3.50 元没有变化。今天我们一起散步。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起散步。"
+    ]
+  },
+  {
+    "id": "case-005",
+    "text": "今天我们一起散步！然后回家一起休息？",
+    "expected": [
+      "今天我们一起散步！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-006",
+    "text": "“今天我们一起散步。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起散步。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-007",
+    "text": "今天我们一起散步……然后继续完成计划。",
+    "expected": [
+      "今天我们一起散步……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-008",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-009",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-010",
+    "text": "今天我们一起散步，把事情慢慢做好",
+    "expected": [
+      "今天我们一起散步，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-011",
+    "text": "今天我们一起写作。明天继续完成计划。",
+    "expected": [
+      "今天我们一起写作。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-012",
+    "text": "你好。今天我们一起写作。",
+    "expected": [
+      "你好。今天我们一起写作。"
+    ]
+  },
+  {
+    "id": "case-013",
+    "text": "版本 v1.2 可以使用。今天我们一起写作。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起写作。"
+    ]
+  },
+  {
+    "id": "case-014",
+    "text": "金额 3.50 元没有变化。今天我们一起写作。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起写作。"
+    ]
+  },
+  {
+    "id": "case-015",
+    "text": "今天我们一起写作！然后回家一起休息？",
+    "expected": [
+      "今天我们一起写作！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-016",
+    "text": "“今天我们一起写作。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起写作。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-017",
+    "text": "今天我们一起写作……然后继续完成计划。",
+    "expected": [
+      "今天我们一起写作……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-018",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-019",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-020",
+    "text": "今天我们一起写作，把事情慢慢做好",
+    "expected": [
+      "今天我们一起写作，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-021",
+    "text": "今天我们一起学习。明天继续完成计划。",
+    "expected": [
+      "今天我们一起学习。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-022",
+    "text": "你好。今天我们一起学习。",
+    "expected": [
+      "你好。今天我们一起学习。"
+    ]
+  },
+  {
+    "id": "case-023",
+    "text": "版本 v1.2 可以使用。今天我们一起学习。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起学习。"
+    ]
+  },
+  {
+    "id": "case-024",
+    "text": "金额 3.50 元没有变化。今天我们一起学习。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起学习。"
+    ]
+  },
+  {
+    "id": "case-025",
+    "text": "今天我们一起学习！然后回家一起休息？",
+    "expected": [
+      "今天我们一起学习！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-026",
+    "text": "“今天我们一起学习。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起学习。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-027",
+    "text": "今天我们一起学习……然后继续完成计划。",
+    "expected": [
+      "今天我们一起学习……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-028",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-029",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-030",
+    "text": "今天我们一起学习，把事情慢慢做好",
+    "expected": [
+      "今天我们一起学习，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-031",
+    "text": "今天我们一起画画。明天继续完成计划。",
+    "expected": [
+      "今天我们一起画画。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-032",
+    "text": "你好。今天我们一起画画。",
+    "expected": [
+      "你好。今天我们一起画画。"
+    ]
+  },
+  {
+    "id": "case-033",
+    "text": "版本 v1.2 可以使用。今天我们一起画画。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起画画。"
+    ]
+  },
+  {
+    "id": "case-034",
+    "text": "金额 3.50 元没有变化。今天我们一起画画。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起画画。"
+    ]
+  },
+  {
+    "id": "case-035",
+    "text": "今天我们一起画画！然后回家一起休息？",
+    "expected": [
+      "今天我们一起画画！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-036",
+    "text": "“今天我们一起画画。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起画画。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-037",
+    "text": "今天我们一起画画……然后继续完成计划。",
+    "expected": [
+      "今天我们一起画画……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-038",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-039",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-040",
+    "text": "今天我们一起画画，把事情慢慢做好",
+    "expected": [
+      "今天我们一起画画，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-041",
+    "text": "今天我们一起听歌。明天继续完成计划。",
+    "expected": [
+      "今天我们一起听歌。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-042",
+    "text": "你好。今天我们一起听歌。",
+    "expected": [
+      "你好。今天我们一起听歌。"
+    ]
+  },
+  {
+    "id": "case-043",
+    "text": "版本 v1.2 可以使用。今天我们一起听歌。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起听歌。"
+    ]
+  },
+  {
+    "id": "case-044",
+    "text": "金额 3.50 元没有变化。今天我们一起听歌。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起听歌。"
+    ]
+  },
+  {
+    "id": "case-045",
+    "text": "今天我们一起听歌！然后回家一起休息？",
+    "expected": [
+      "今天我们一起听歌！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-046",
+    "text": "“今天我们一起听歌。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起听歌。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-047",
+    "text": "今天我们一起听歌……然后继续完成计划。",
+    "expected": [
+      "今天我们一起听歌……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-048",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-049",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-050",
+    "text": "今天我们一起听歌，把事情慢慢做好",
+    "expected": [
+      "今天我们一起听歌，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-051",
+    "text": "今天我们一起阅读。明天继续完成计划。",
+    "expected": [
+      "今天我们一起阅读。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-052",
+    "text": "你好。今天我们一起阅读。",
+    "expected": [
+      "你好。今天我们一起阅读。"
+    ]
+  },
+  {
+    "id": "case-053",
+    "text": "版本 v1.2 可以使用。今天我们一起阅读。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起阅读。"
+    ]
+  },
+  {
+    "id": "case-054",
+    "text": "金额 3.50 元没有变化。今天我们一起阅读。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起阅读。"
+    ]
+  },
+  {
+    "id": "case-055",
+    "text": "今天我们一起阅读！然后回家一起休息？",
+    "expected": [
+      "今天我们一起阅读！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-056",
+    "text": "“今天我们一起阅读。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起阅读。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-057",
+    "text": "今天我们一起阅读……然后继续完成计划。",
+    "expected": [
+      "今天我们一起阅读……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-058",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-059",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-060",
+    "text": "今天我们一起阅读，把事情慢慢做好",
+    "expected": [
+      "今天我们一起阅读，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-061",
+    "text": "今天我们一起聊天。明天继续完成计划。",
+    "expected": [
+      "今天我们一起聊天。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-062",
+    "text": "你好。今天我们一起聊天。",
+    "expected": [
+      "你好。今天我们一起聊天。"
+    ]
+  },
+  {
+    "id": "case-063",
+    "text": "版本 v1.2 可以使用。今天我们一起聊天。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起聊天。"
+    ]
+  },
+  {
+    "id": "case-064",
+    "text": "金额 3.50 元没有变化。今天我们一起聊天。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起聊天。"
+    ]
+  },
+  {
+    "id": "case-065",
+    "text": "今天我们一起聊天！然后回家一起休息？",
+    "expected": [
+      "今天我们一起聊天！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-066",
+    "text": "“今天我们一起聊天。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起聊天。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-067",
+    "text": "今天我们一起聊天……然后继续完成计划。",
+    "expected": [
+      "今天我们一起聊天……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-068",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-069",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-070",
+    "text": "今天我们一起聊天，把事情慢慢做好",
+    "expected": [
+      "今天我们一起聊天，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-071",
+    "text": "今天我们一起摄影。明天继续完成计划。",
+    "expected": [
+      "今天我们一起摄影。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-072",
+    "text": "你好。今天我们一起摄影。",
+    "expected": [
+      "你好。今天我们一起摄影。"
+    ]
+  },
+  {
+    "id": "case-073",
+    "text": "版本 v1.2 可以使用。今天我们一起摄影。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起摄影。"
+    ]
+  },
+  {
+    "id": "case-074",
+    "text": "金额 3.50 元没有变化。今天我们一起摄影。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起摄影。"
+    ]
+  },
+  {
+    "id": "case-075",
+    "text": "今天我们一起摄影！然后回家一起休息？",
+    "expected": [
+      "今天我们一起摄影！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-076",
+    "text": "“今天我们一起摄影。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起摄影。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-077",
+    "text": "今天我们一起摄影……然后继续完成计划。",
+    "expected": [
+      "今天我们一起摄影……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-078",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-079",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-080",
+    "text": "今天我们一起摄影，把事情慢慢做好",
+    "expected": [
+      "今天我们一起摄影，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-081",
+    "text": "今天我们一起整理。明天继续完成计划。",
+    "expected": [
+      "今天我们一起整理。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-082",
+    "text": "你好。今天我们一起整理。",
+    "expected": [
+      "你好。今天我们一起整理。"
+    ]
+  },
+  {
+    "id": "case-083",
+    "text": "版本 v1.2 可以使用。今天我们一起整理。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起整理。"
+    ]
+  },
+  {
+    "id": "case-084",
+    "text": "金额 3.50 元没有变化。今天我们一起整理。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起整理。"
+    ]
+  },
+  {
+    "id": "case-085",
+    "text": "今天我们一起整理！然后回家一起休息？",
+    "expected": [
+      "今天我们一起整理！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-086",
+    "text": "“今天我们一起整理。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起整理。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-087",
+    "text": "今天我们一起整理……然后继续完成计划。",
+    "expected": [
+      "今天我们一起整理……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-088",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-089",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-090",
+    "text": "今天我们一起整理，把事情慢慢做好",
+    "expected": [
+      "今天我们一起整理，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-091",
+    "text": "今天我们一起练习。明天继续完成计划。",
+    "expected": [
+      "今天我们一起练习。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-092",
+    "text": "你好。今天我们一起练习。",
+    "expected": [
+      "你好。今天我们一起练习。"
+    ]
+  },
+  {
+    "id": "case-093",
+    "text": "版本 v1.2 可以使用。今天我们一起练习。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起练习。"
+    ]
+  },
+  {
+    "id": "case-094",
+    "text": "金额 3.50 元没有变化。今天我们一起练习。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起练习。"
+    ]
+  },
+  {
+    "id": "case-095",
+    "text": "今天我们一起练习！然后回家一起休息？",
+    "expected": [
+      "今天我们一起练习！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-096",
+    "text": "“今天我们一起练习。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起练习。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-097",
+    "text": "今天我们一起练习……然后继续完成计划。",
+    "expected": [
+      "今天我们一起练习……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-098",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-099",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-100",
+    "text": "今天我们一起练习，把事情慢慢做好",
+    "expected": [
+      "今天我们一起练习，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-101",
+    "text": "今天我们一起跑步。明天继续完成计划。",
+    "expected": [
+      "今天我们一起跑步。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-102",
+    "text": "你好。今天我们一起跑步。",
+    "expected": [
+      "你好。今天我们一起跑步。"
+    ]
+  },
+  {
+    "id": "case-103",
+    "text": "版本 v1.2 可以使用。今天我们一起跑步。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起跑步。"
+    ]
+  },
+  {
+    "id": "case-104",
+    "text": "金额 3.50 元没有变化。今天我们一起跑步。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起跑步。"
+    ]
+  },
+  {
+    "id": "case-105",
+    "text": "今天我们一起跑步！然后回家一起休息？",
+    "expected": [
+      "今天我们一起跑步！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-106",
+    "text": "“今天我们一起跑步。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起跑步。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-107",
+    "text": "今天我们一起跑步……然后继续完成计划。",
+    "expected": [
+      "今天我们一起跑步……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-108",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-109",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-110",
+    "text": "今天我们一起跑步，把事情慢慢做好",
+    "expected": [
+      "今天我们一起跑步，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-111",
+    "text": "今天我们一起休息。明天继续完成计划。",
+    "expected": [
+      "今天我们一起休息。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-112",
+    "text": "你好。今天我们一起休息。",
+    "expected": [
+      "你好。今天我们一起休息。"
+    ]
+  },
+  {
+    "id": "case-113",
+    "text": "版本 v1.2 可以使用。今天我们一起休息。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起休息。"
+    ]
+  },
+  {
+    "id": "case-114",
+    "text": "金额 3.50 元没有变化。今天我们一起休息。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起休息。"
+    ]
+  },
+  {
+    "id": "case-115",
+    "text": "今天我们一起休息！然后回家一起休息？",
+    "expected": [
+      "今天我们一起休息！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-116",
+    "text": "“今天我们一起休息。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起休息。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-117",
+    "text": "今天我们一起休息……然后继续完成计划。",
+    "expected": [
+      "今天我们一起休息……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-118",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-119",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-120",
+    "text": "今天我们一起休息，把事情慢慢做好",
+    "expected": [
+      "今天我们一起休息，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-121",
+    "text": "今天我们一起旅行。明天继续完成计划。",
+    "expected": [
+      "今天我们一起旅行。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-122",
+    "text": "你好。今天我们一起旅行。",
+    "expected": [
+      "你好。今天我们一起旅行。"
+    ]
+  },
+  {
+    "id": "case-123",
+    "text": "版本 v1.2 可以使用。今天我们一起旅行。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起旅行。"
+    ]
+  },
+  {
+    "id": "case-124",
+    "text": "金额 3.50 元没有变化。今天我们一起旅行。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起旅行。"
+    ]
+  },
+  {
+    "id": "case-125",
+    "text": "今天我们一起旅行！然后回家一起休息？",
+    "expected": [
+      "今天我们一起旅行！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-126",
+    "text": "“今天我们一起旅行。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起旅行。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-127",
+    "text": "今天我们一起旅行……然后继续完成计划。",
+    "expected": [
+      "今天我们一起旅行……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-128",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-129",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-130",
+    "text": "今天我们一起旅行，把事情慢慢做好",
+    "expected": [
+      "今天我们一起旅行，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-131",
+    "text": "今天我们一起创作。明天继续完成计划。",
+    "expected": [
+      "今天我们一起创作。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-132",
+    "text": "你好。今天我们一起创作。",
+    "expected": [
+      "你好。今天我们一起创作。"
+    ]
+  },
+  {
+    "id": "case-133",
+    "text": "版本 v1.2 可以使用。今天我们一起创作。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起创作。"
+    ]
+  },
+  {
+    "id": "case-134",
+    "text": "金额 3.50 元没有变化。今天我们一起创作。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起创作。"
+    ]
+  },
+  {
+    "id": "case-135",
+    "text": "今天我们一起创作！然后回家一起休息？",
+    "expected": [
+      "今天我们一起创作！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-136",
+    "text": "“今天我们一起创作。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起创作。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-137",
+    "text": "今天我们一起创作……然后继续完成计划。",
+    "expected": [
+      "今天我们一起创作……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-138",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-139",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-140",
+    "text": "今天我们一起创作，把事情慢慢做好",
+    "expected": [
+      "今天我们一起创作，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-141",
+    "text": "今天我们一起工作。明天继续完成计划。",
+    "expected": [
+      "今天我们一起工作。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-142",
+    "text": "你好。今天我们一起工作。",
+    "expected": [
+      "你好。今天我们一起工作。"
+    ]
+  },
+  {
+    "id": "case-143",
+    "text": "版本 v1.2 可以使用。今天我们一起工作。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起工作。"
+    ]
+  },
+  {
+    "id": "case-144",
+    "text": "金额 3.50 元没有变化。今天我们一起工作。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起工作。"
+    ]
+  },
+  {
+    "id": "case-145",
+    "text": "今天我们一起工作！然后回家一起休息？",
+    "expected": [
+      "今天我们一起工作！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-146",
+    "text": "“今天我们一起工作。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起工作。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-147",
+    "text": "今天我们一起工作……然后继续完成计划。",
+    "expected": [
+      "今天我们一起工作……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-148",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-149",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-150",
+    "text": "今天我们一起工作，把事情慢慢做好",
+    "expected": [
+      "今天我们一起工作，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-151",
+    "text": "今天我们一起看书。明天继续完成计划。",
+    "expected": [
+      "今天我们一起看书。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-152",
+    "text": "你好。今天我们一起看书。",
+    "expected": [
+      "你好。今天我们一起看书。"
+    ]
+  },
+  {
+    "id": "case-153",
+    "text": "版本 v1.2 可以使用。今天我们一起看书。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起看书。"
+    ]
+  },
+  {
+    "id": "case-154",
+    "text": "金额 3.50 元没有变化。今天我们一起看书。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起看书。"
+    ]
+  },
+  {
+    "id": "case-155",
+    "text": "今天我们一起看书！然后回家一起休息？",
+    "expected": [
+      "今天我们一起看书！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-156",
+    "text": "“今天我们一起看书。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起看书。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-157",
+    "text": "今天我们一起看书……然后继续完成计划。",
+    "expected": [
+      "今天我们一起看书……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-158",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-159",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-160",
+    "text": "今天我们一起看书，把事情慢慢做好",
+    "expected": [
+      "今天我们一起看书，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-161",
+    "text": "今天我们一起编程。明天继续完成计划。",
+    "expected": [
+      "今天我们一起编程。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-162",
+    "text": "你好。今天我们一起编程。",
+    "expected": [
+      "你好。今天我们一起编程。"
+    ]
+  },
+  {
+    "id": "case-163",
+    "text": "版本 v1.2 可以使用。今天我们一起编程。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起编程。"
+    ]
+  },
+  {
+    "id": "case-164",
+    "text": "金额 3.50 元没有变化。今天我们一起编程。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起编程。"
+    ]
+  },
+  {
+    "id": "case-165",
+    "text": "今天我们一起编程！然后回家一起休息？",
+    "expected": [
+      "今天我们一起编程！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-166",
+    "text": "“今天我们一起编程。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起编程。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-167",
+    "text": "今天我们一起编程……然后继续完成计划。",
+    "expected": [
+      "今天我们一起编程……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-168",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-169",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-170",
+    "text": "今天我们一起编程，把事情慢慢做好",
+    "expected": [
+      "今天我们一起编程，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-171",
+    "text": "今天我们一起设计。明天继续完成计划。",
+    "expected": [
+      "今天我们一起设计。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-172",
+    "text": "你好。今天我们一起设计。",
+    "expected": [
+      "你好。今天我们一起设计。"
+    ]
+  },
+  {
+    "id": "case-173",
+    "text": "版本 v1.2 可以使用。今天我们一起设计。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起设计。"
+    ]
+  },
+  {
+    "id": "case-174",
+    "text": "金额 3.50 元没有变化。今天我们一起设计。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起设计。"
+    ]
+  },
+  {
+    "id": "case-175",
+    "text": "今天我们一起设计！然后回家一起休息？",
+    "expected": [
+      "今天我们一起设计！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-176",
+    "text": "“今天我们一起设计。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起设计。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-177",
+    "text": "今天我们一起设计……然后继续完成计划。",
+    "expected": [
+      "今天我们一起设计……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-178",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-179",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-180",
+    "text": "今天我们一起设计，把事情慢慢做好",
+    "expected": [
+      "今天我们一起设计，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-181",
+    "text": "今天我们一起开会。明天继续完成计划。",
+    "expected": [
+      "今天我们一起开会。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-182",
+    "text": "你好。今天我们一起开会。",
+    "expected": [
+      "你好。今天我们一起开会。"
+    ]
+  },
+  {
+    "id": "case-183",
+    "text": "版本 v1.2 可以使用。今天我们一起开会。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起开会。"
+    ]
+  },
+  {
+    "id": "case-184",
+    "text": "金额 3.50 元没有变化。今天我们一起开会。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起开会。"
+    ]
+  },
+  {
+    "id": "case-185",
+    "text": "今天我们一起开会！然后回家一起休息？",
+    "expected": [
+      "今天我们一起开会！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-186",
+    "text": "“今天我们一起开会。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起开会。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-187",
+    "text": "今天我们一起开会……然后继续完成计划。",
+    "expected": [
+      "今天我们一起开会……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-188",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-189",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-190",
+    "text": "今天我们一起开会，把事情慢慢做好",
+    "expected": [
+      "今天我们一起开会，把事情慢慢做好"
+    ]
+  },
+  {
+    "id": "case-191",
+    "text": "今天我们一起录音。明天继续完成计划。",
+    "expected": [
+      "今天我们一起录音。",
+      "明天继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-192",
+    "text": "你好。今天我们一起录音。",
+    "expected": [
+      "你好。今天我们一起录音。"
+    ]
+  },
+  {
+    "id": "case-193",
+    "text": "版本 v1.2 可以使用。今天我们一起录音。",
+    "expected": [
+      "版本 v1.2 可以使用。",
+      "今天我们一起录音。"
+    ]
+  },
+  {
+    "id": "case-194",
+    "text": "金额 3.50 元没有变化。今天我们一起录音。",
+    "expected": [
+      "金额 3.50 元没有变化。",
+      "今天我们一起录音。"
+    ]
+  },
+  {
+    "id": "case-195",
+    "text": "今天我们一起录音！然后回家一起休息？",
+    "expected": [
+      "今天我们一起录音！",
+      "然后回家一起休息？"
+    ]
+  },
+  {
+    "id": "case-196",
+    "text": "“今天我们一起录音。”然后继续完成计划。",
+    "expected": [
+      "“今天我们一起录音。”",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-197",
+    "text": "今天我们一起录音……然后继续完成计划。",
+    "expected": [
+      "今天我们一起录音……",
+      "然后继续完成计划。"
+    ]
+  },
+  {
+    "id": "case-198",
+    "text": "Please call Dr. Smith today. We can meet tomorrow.",
+    "expected": [
+      "Please call Dr. Smith today.",
+      "We can meet tomorrow."
+    ]
+  },
+  {
+    "id": "case-199",
+    "text": "Value 3.5 is correct. Please check again.",
+    "expected": [
+      "Value 3.5 is correct.",
+      "Please check again."
+    ]
+  },
+  {
+    "id": "case-200",
+    "text": "今天我们一起录音，把事情慢慢做好",
+    "expected": [
+      "今天我们一起录音，把事情慢慢做好"
+    ]
+  }
+]

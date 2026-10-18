@@ -1,0 +1,11 @@
+.cache/
+.python/
+.build/
+.venv/
+__pycache__/
+.pytest_cache/
+outputs/
+runtime/
+*.xcuserstate
+xcuserdata/
+.DS_Store
