@@ -175,6 +175,10 @@ import SwiftUI
         let pending = self.queuedCapture ?? self.activeBufferedCapture
         guard pending?.session === session else { return }
         if session.failure != nil { self.dictationQueueNotice = "本次收音未完整完成，请查看听写记录后重试。" }
+        if self.activeBufferedCapture?.session === session {
+          let stats = session.audio.statistics
+          self.dictationDiagnostics.bufferedAudio(frames: stats.frames, peak: stats.peak)
+        }
         guard session.window.isHeld else { return }
         self.rms = level
         self.hud.state.rms = level
@@ -360,6 +364,8 @@ import SwiftUI
     dictationDiagnostics.begin(focus: insertion.focusStatus, beganAt: buffered?.began)
     if let buffered {
       dictationDiagnostics.captureOutcome(buffered.session)
+      let stats = buffered.audio.statistics
+      dictationDiagnostics.bufferedAudio(frames: stats.frames, peak: stats.peak)
       if buffered.session.failure != nil { dictationQueueNotice = "本次收音未完整完成，请查看听写记录后重试。" }
       dictationDiagnostics.queuedFor(milliseconds: (ProcessInfo.processInfo.systemUptime - buffered.began) * 1000)
       dictationDiagnostics.captureStarted(milliseconds: (buffered.captureStarted - buffered.began) * 1000,
@@ -654,7 +660,12 @@ import SwiftUI
       cancelHeldDictation(pending.session)
       return
     }
-    if let activeBufferedCapture { hotkey.fnRecorder.discard(activeBufferedCapture.session) }
+    if let activeBufferedCapture {
+      hotkey.fnRecorder.discard(activeBufferedCapture.session)
+      let stats = activeBufferedCapture.audio.statistics
+      dictationDiagnostics.bufferedAudio(frames: stats.frames, peak: stats.peak)
+      dictationDiagnostics.captureOutcome(activeBufferedCapture.session)
+    }
     activeBufferedCapture = nil
     dictationDiagnostics.note("cancelled")
     let rollback = insertion.cancelLiveRevision()
