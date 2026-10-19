@@ -87,6 +87,85 @@ final class SiriGlassTests: XCTestCase {
   /// Reproduces a slow synchronous editor call without touching another app.
   private nonisolated func blockCallingThread(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
+  func testFrameTimingHistogramIsBoundedAndClearTransitionIsTimed() {
+    let metrics = WaveFrameMetrics()
+    for index in 0...1000 {
+      let time = 1 + Double(index) / 60
+      metrics.record(start: time, end: time + 0.001)
+    }
+    let value = metrics.snapshot()
+    XCTAssertEqual(value.frames, 1001)
+    XCTAssertEqual(value.intervalBuckets.count, 128)
+    XCTAssertEqual(value.intervalBuckets.reduce(0, +), 1000)
+    XCTAssertEqual(value.intervalPercentile(0.95), 17)
+    XCTAssertEqual(value.intervalPercentile(0.99), 17)
+    metrics.record(start: 20, end: 20.001, cleared: true)
+    metrics.record(start: 20.017, end: 20.018, cleared: true)
+    XCTAssertEqual(metrics.snapshot().latestClearBeganAt, 20)
+    metrics.record(start: 20.03, end: 20.031)
+    metrics.record(start: 20.05, end: 20.051, cleared: true)
+    XCTAssertEqual(metrics.snapshot().latestClearBeganAt, 20.05)
+    metrics.resetMeasurement()
+    XCTAssertEqual(metrics.snapshot().frames, 0)
+    XCTAssertEqual(metrics.snapshot().intervalPercentile(0.95), 0)
+  }
+
+  @MainActor func testSiriRenderingUnderControlledMemoryLoad() async throws {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let controlURL = root.appendingPathComponent("outputs/qa/high-pressure-control.json")
+    guard let data = try? Data(contentsOf: controlURL),
+      let control = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+      control["active"] as? Bool == true,
+      let updated = control["epoch"] as? Double, Date().timeIntervalSince1970 - updated < 120
+    else { throw XCTSkip("Run with the bounded dictation pressure probe") }
+    let signal = WaveAudioSignal()
+    let session = HeldDictationSession(at: ProcessInfo.processInfo.systemUptime)
+    signal.record(session, rms: 0.04)
+    let view = try XCTUnwrap(WaveRenderer.makeView())
+    let renderer = try XCTUnwrap(WaveRenderer(view: view,
+      levelProvider: { signal.level }, activeProvider: { signal.isActive }))
+    let container = WaveContainerView(waveView: view); container.renderer = renderer
+    let panel = NSPanel(contentRect: NSRect(x: 30, y: 30, width: 640, height: 168),
+      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    panel.isReleasedWhenClosed = false; panel.isFloatingPanel = true
+    panel.level = .floating; panel.hidesOnDeactivate = false
+    panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
+    panel.ignoresMouseEvents = true; panel.contentView = container
+    panel.orderFrontRegardless(); container.layoutSubtreeIfNeeded(); container.setSiriGlassPresented(true)
+    defer { panel.orderOut(nil); container.setSiriGlassPresented(false); panel.close(); session.finishPriorityActivity() }
+    try await Task.sleep(for: .milliseconds(600))
+    renderer.frameMetrics.resetMeasurement()
+    let began = CACurrentMediaTime()
+    var windows: [Double] = []
+    for index in 0..<8 {
+      let before = renderer.frameMetrics.snapshot().frames, start = CACurrentMediaTime()
+      if index.isMultiple(of: 3) { blockCallingThread(0.75) }
+      else { try await Task.sleep(for: .milliseconds(750)) }
+      windows.append(Double(renderer.frameMetrics.snapshot().frames - before) / (CACurrentMediaTime() - start))
+    }
+    let snapshot = renderer.frameMetrics.snapshot()
+    let fps = Double(snapshot.frames) / (CACurrentMediaTime() - began)
+    let released = CACurrentMediaTime(); session.release(at: ProcessInfo.processInfo.systemUptime)
+    blockCallingThread(0.2)
+    let clear = renderer.frameMetrics.snapshot()
+    let releaseMS = max(0, (clear.latestClearBeganAt - released) * 1000)
+    let result: [String: Any] = ["control": control, "actual_display_link": true,
+      "average_fps": fps, "window_fps": windows, "frame_interval_p95_ms": snapshot.intervalPercentile(0.95),
+      "frame_interval_p99_ms": snapshot.intervalPercentile(0.99), "maximum_frame_interval_ms": snapshot.maximumIntervalMS,
+      "maximum_frame_cpu_ms": snapshot.maximumCPUMS, "release_clear_ms": releaseMS,
+      "release_cleared_while_main_blocked": clear.clearFrames > snapshot.clearFrames,
+      "original_shader_and_blur": true, "external_editor": false, "microphone": false]
+    try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
+      .write(to: root.appendingPathComponent("outputs/qa/siri-high-pressure.json"))
+    XCTAssertGreaterThanOrEqual(fps, 50)
+    XCTAssertLessThanOrEqual(snapshot.intervalPercentile(0.95), 24)
+    XCTAssertLessThanOrEqual(snapshot.intervalPercentile(0.99), 40)
+    XCTAssertLessThanOrEqual(snapshot.maximumIntervalMS, 100)
+    XCTAssertGreaterThan(clear.clearFrames, snapshot.clearFrames)
+    XCTAssertLessThanOrEqual(releaseMS, 100)
+  }
+
   @MainActor func testAnimationContinuesWhileEditorMainThreadIsBlocked() async throws {
     let signal = WaveAudioSignal()
     let session = HeldDictationSession(at: ProcessInfo.processInfo.systemUptime)

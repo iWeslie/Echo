@@ -22,6 +22,63 @@ def test_cold_review_model_is_not_loaded_with_insufficient_working_memory(monkey
     assert worker.process is None and worker.realtime_limited
 
 
+def test_pressure_arriving_during_main_model_warmup_stops_waiting(monkeypatch):
+    from voicedock.context_worker_client import CorrectionWorker
+    async def run():
+        worker=CorrectionWorker()
+        monkeypatch.setattr(c.models,'main_llm_loading',True)
+        task=asyncio.create_task(worker.prepare())
+        await asyncio.sleep(.02)
+        await worker.set_memory_pressure(True)
+        try:
+            assert not await asyncio.wait_for(task,.1)
+        finally:
+            task.cancel();await asyncio.gather(task,return_exceptions=True)
+    asyncio.run(run())
+
+
+def test_pressure_cancels_correction_using_an_already_loaded_main_model(monkeypatch):
+    from voicedock import llm
+    from voicedock.context_worker_client import CorrectionWorker
+    async def run():
+        worker=CorrectionWorker();started=asyncio.Event();tokens=[]
+        monkeypatch.setattr(c.models,'loaded',{c.models.active_llm:object()})
+        async def generation(messages,system,cancelled,*args):
+            tokens.append(cancelled);started.set()
+            while not cancelled.is_set():await asyncio.sleep(.005)
+            yield ''
+        monkeypatch.setattr(llm,'stream_reply',generation)
+        task=asyncio.create_task(worker.request('已有主模型中的可选纠错'))
+        await started.wait();await worker.set_memory_pressure(True)
+        try:
+            assert tokens[0].is_set(), 'Pressure must cancel actual main-process generation too'
+            await asyncio.wait_for(task,.1)
+        finally:
+            task.cancel();await asyncio.gather(task,return_exceptions=True)
+    asyncio.run(run())
+
+
+def test_low_working_memory_releases_ready_review_without_os_warning(monkeypatch):
+    from voicedock import context_worker_client
+    async def run():
+        worker=context_worker_client.CorrectionWorker();closed=[]
+        monkeypatch.setattr(context_worker_client,'available_memory_mb',lambda:2048)
+        async def close():closed.append(True)
+        monkeypatch.setattr(worker,'close',close)
+        worker.note_decode(80,320,0)
+        await asyncio.sleep(0)
+        assert worker.realtime_limited and closed==[True]
+        worker.cooldown_until=0
+        monkeypatch.setattr(context_worker_client,'available_memory_mb',lambda:4096)
+        worker.last_memory_check=0
+        worker.note_decode(80,320,0)
+        assert worker.realtime_limited, 'Do not reload a large model as soon as its own memory is freed'
+        monkeypatch.setattr(context_worker_client,'available_memory_mb',lambda:8192)
+        worker.last_memory_check=0
+        worker.note_decode(80,320,0)
+        assert not worker.realtime_limited
+    asyncio.run(run())
+
 def response(before,after):
     return json.dumps({'edits':[{'before':before,'after':after}]},ensure_ascii=False)
 
@@ -179,6 +236,15 @@ def test_memory_pressure_does_not_reload_review_after_old_timeout_expires():
         assert worker.realtime_limited
         await worker.set_memory_pressure(False)
         assert worker.realtime_limited, 'Recovery has hysteresis before review can restart'
+    asyncio.run(run())
+
+
+def test_normal_notification_on_fresh_engine_does_not_pause_healthy_review():
+    from voicedock.context_worker_client import CorrectionWorker
+    async def run():
+        worker=CorrectionWorker()
+        await worker.set_memory_pressure(False)
+        assert not worker.realtime_limited
     asyncio.run(run())
 
 

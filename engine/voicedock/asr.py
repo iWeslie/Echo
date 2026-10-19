@@ -11,6 +11,13 @@ from .models import models, compute, context_hint
 from . import store
 from .asr_language import FORCED_LANGUAGE, SnapshotGuard, supported, DecodeBudgetExceeded
 from .context_worker_client import worker as correction_worker
+from .scheduling import speech_call, SpeechResidency
+
+speech_memory = SpeechResidency()
+
+
+async def voice_compute(function, *arguments):
+    return await compute(speech_call, function, arguments)
 
 # The decoder itself keeps a 30 s rolling window with silence-aware boundaries.
 # Bound saved refinement audio separately, without restarting live ASR every 28 s.
@@ -98,7 +105,7 @@ class Decoder:
         # Keep the first words fast, then amortize repeated window decoding so
         # long uninterrupted speech does not accumulate a growing audio queue.
         # feed_audio retains any partial batch; no input samples are discarded.
-        if self.state.chunk_id >= 8:
+        if self.state.chunk_id >= 8 or (self.state.chunk_id >= 1 and correction_worker.realtime_limited):
             self.state.chunk_size_samples = 10240
         self.state = feed_audio(audio, self.state, model=self.model)
         return self._text()
@@ -137,6 +144,15 @@ def join_text(prefix, suffix):
     if prefix and suffix and prefix[-1:].isascii() and suffix[:1].isascii():
         return prefix.rstrip() + " " + suffix.lstrip()
     return prefix + suffix
+
+
+class AccuracyCancellation:
+    """Pressure cancels optional work without discarding the live transcript."""
+    def __init__(self, session_cancelled):
+        self.session_cancelled = session_cancelled
+
+    def is_set(self):
+        return self.session_cancelled.is_set() or correction_worker.realtime_limited
 
 
 async def session(ws, events, start, config):
@@ -192,11 +208,17 @@ async def session(ws, events, start, config):
     second_pass_ms = 0.0
     refinement_failures = 0
     cleanup_failed = False
+    cleanup_deferred = False
     cleaned_updates = 0
     refinement_budget_exhausted = False
     max_decode_ms = 0.0
+    max_finish_ms = 0.0
+    max_decoder_init_ms = 0.0
+    max_owner_wait_ms = 0.0
     max_inbox_packets = 0
+    correction_worker.check_memory_budget(force=True)
     latency_constrained = correction_worker.realtime_limited
+    accuracy_cancelled = AccuracyCancellation(cancelled)
     refinement_skipped_for_latency = False
     metrics = []
     committed_parts = []
@@ -227,17 +249,31 @@ async def session(ws, events, start, config):
     refinement_audio = tempfile.TemporaryFile(prefix="voicedock-asr-refine-")
     refinement_chunks = []
 
+    async def measured_voice(function, *arguments):
+        nonlocal max_owner_wait_ms
+        submitted = time.monotonic()
+        def run():
+            nonlocal max_owner_wait_ms
+            max_owner_wait_ms = max(max_owner_wait_ms, (time.monotonic()-submitted)*1000)
+            return function(*arguments)
+        return await voice_compute(run)
+
     async def finish_chunk():
         nonlocal decoder, committed, audio_parts, sample_count, second_pass_ms, pending, last_text
+        nonlocal max_finish_ms, max_decode_ms
         if decoder is None:
             audio_parts, sample_count = [], 0
             return
         if len(pending):
-            await compute(decoder.feed, pending)
+            began = time.monotonic()
+            await measured_voice(decoder.feed, pending)
+            max_decode_ms = max(max_decode_ms, (time.monotonic()-began)*1000)
             pending = np.empty(0, dtype=np.float32)
-        text, cache_metrics = await compute(decoder.finish)
+        began = time.monotonic()
+        text, cache_metrics = await measured_voice(decoder.finish)
+        max_finish_ms = max(max_finish_ms, (time.monotonic()-began)*1000)
         metrics.append(cache_metrics)
-        if start.get("two_pass", True) and audio_parts and not cancelled.is_set() and not latency_constrained:
+        if start.get("two_pass", True) and audio_parts and not cancelled.is_set() and not latency_constrained and not correction_worker.realtime_limited:
             offset = refinement_audio.tell()
             await asyncio.to_thread(np.save, refinement_audio, np.concatenate(audio_parts))
             refinement_chunks.append((len(committed_parts), offset))
@@ -247,7 +283,12 @@ async def session(ws, events, start, config):
         decoder, audio_parts, sample_count = None, [], 0
 
     receiver = asyncio.create_task(receive())
+    residency_acquired = False
     try:
+        # compute drains submitted owner work before rethrowing cancellation.
+        # Pair its lease even if cancellation arrives during acquisition.
+        residency_acquired = True
+        await voice_compute(speech_memory.acquire)
         if corrector:
             await corrector.begin()
         while not cancelled.is_set():
@@ -272,7 +313,9 @@ async def session(ws, events, start, config):
                     # beginning of a quiet word or capture anything before Fn.
                     onset_audio = np.concatenate([onset_audio, audio])[-VOICE_ONSET_PREROLL_SAMPLES:]
                     continue
-                decoder = await compute(Decoder, context)
+                began = time.monotonic()
+                decoder = await measured_voice(Decoder, context)
+                max_decoder_init_ms = max(max_decoder_init_ms, (time.monotonic()-began)*1000)
                 if len(onset_audio):
                     audio = np.concatenate([onset_audio, audio])
                     onset_audio = np.empty(0, dtype=np.float32)
@@ -281,7 +324,7 @@ async def session(ws, events, start, config):
             pending = np.concatenate([pending, audio])
             if len(pending) >= 5120:
                 decode_began = time.monotonic()
-                text, stable = await compute(decoder.feed, pending)
+                text, stable = await measured_voice(decoder.feed, pending)
                 elapsed_ms = (time.monotonic() - decode_began) * 1000
                 max_decode_ms = max(max_decode_ms, elapsed_ms)
                 latency_constrained |= correction_worker.note_decode(elapsed_ms, len(pending) / 16, inbox.qsize())
@@ -304,6 +347,7 @@ async def session(ws, events, start, config):
         if corrector:
             await corrector.stop()
         await finish_chunk()
+        latency_constrained |= correction_worker.realtime_limited
         raw_text = language_guard.accept(committed)
         # Always publish the completed streaming hypothesis before slower
         # accuracy passes. Pausing mid-utterance must not stall the next words.
@@ -320,10 +364,17 @@ async def session(ws, events, start, config):
             began = time.monotonic()
             refinement_audio.seek(offset)
             audio = await asyncio.to_thread(np.load, refinement_audio, allow_pickle=False)
+            if accuracy_cancelled.is_set():
+                latency_constrained |= correction_worker.realtime_limited
+                refinement_skipped_for_latency = True
+                break
             try:
-                refined = await compute(models.transcribe, audio, context, refinement_deadline, cancelled)
+                refined = await compute(models.transcribe, audio, context, refinement_deadline, accuracy_cancelled)
             except DecodeBudgetExceeded:
-                refinement_budget_exhausted = True
+                if correction_worker.realtime_limited:
+                    latency_constrained = refinement_skipped_for_latency = True
+                else:
+                    refinement_budget_exhausted = True
                 break
             except Exception:
                 # An optional accuracy pass must not discard a completed live
@@ -332,6 +383,10 @@ async def session(ws, events, start, config):
                 continue
             finally:
                 second_pass_ms += (time.monotonic() - began) * 1000
+            if accuracy_cancelled.is_set():
+                latency_constrained |= correction_worker.realtime_limited
+                refinement_skipped_for_latency = True
+                break
             if not supported(refined):
                 language_guard.accept(refined)
                 refinement_failures += 1
@@ -347,18 +402,34 @@ async def session(ws, events, start, config):
         if corrector:
             committed = corrector.apply(committed)
         committed = language_guard.accept(committed)
-        if config.get("cleanup_enabled") and committed and not latency_constrained:
+        latency_constrained |= correction_worker.realtime_limited
+        if cancelled.is_set():
+            return
+        cleanup_deferred = bool(config.get('cleanup_enabled') and committed and
+            (latency_constrained or models.active_llm not in models.loaded))
+        if config.get("cleanup_enabled") and committed and not cleanup_deferred:
             from .llm import tidy
             try:
-                committed = language_guard.accept(await tidy(committed, cancelled))
+                cleaned = await tidy(committed, accuracy_cancelled)
+                if not accuracy_cancelled.is_set():
+                    committed = language_guard.accept(cleaned)
+                else:
+                    cleanup_deferred = True
             except Exception:
-                cleanup_failed = True
+                if accuracy_cancelled.is_set():
+                    cleanup_deferred = True
+                else:
+                    cleanup_failed = True
+        latency_constrained |= correction_worker.realtime_limited
+        if cancelled.is_set():
+            return
         tail_ms = (time.monotonic() - then) * 1000
         before_cleanup = len(committed)
         if remove_fillers: committed = clean_disfluencies(committed)
         await events.send("final", text=committed, raw_text=raw_text, cache_metrics=metrics,
                           latency_ms=dict(tail=tail_ms, second_pass=second_pass_ms),
                           refinement_failures=refinement_failures, cleanup_failed=cleanup_failed,
+                          cleanup_deferred=cleanup_deferred,
                           refinement_budget_exhausted=refinement_budget_exhausted,
                           realtime_priority_active=latency_constrained,
                           refinement_skipped_for_latency=refinement_skipped_for_latency or (latency_constrained and start.get('two_pass',True)),
@@ -366,7 +437,9 @@ async def session(ws, events, start, config):
                           filler_cleanup_enabled=remove_fillers,
                           filler_cleanup_updates=cleaned_updates,
                           filler_removed_characters=before_cleanup-len(committed),
-                          performance=dict(max_decode_ms=max_decode_ms,max_inbox_packets=max_inbox_packets),
+                          performance=dict(max_decode_ms=max_decode_ms,max_inbox_packets=max_inbox_packets,
+                              max_finish_ms=max_finish_ms,max_decoder_init_ms=max_decoder_init_ms,max_owner_wait_ms=max_owner_wait_ms,
+                              speech_residency_mb=speech_memory.limit/1048576),
                           language_policy=dict(allowed=["zh","en"],rejected_updates=language_guard.rejected+sum(m.get("language_rejected_updates",0) for m in metrics)),
                           context_corrections=corrector.accepted if corrector else 0,
                           context_review=corrector.metrics() if corrector else None)
@@ -385,6 +458,16 @@ async def session(ws, events, start, config):
         decoder = None
         audio_parts.clear()
         pending = np.empty(0, dtype=np.float32)
+        if residency_acquired:
+            loop = asyncio.get_running_loop()
+            def release_residency():
+                generation = speech_memory.release()
+                if generation is not None:
+                    def arm_restore():
+                        loop.call_later(15, lambda: asyncio.create_task(
+                            compute(speech_memory.restore_if_idle, generation)))
+                    loop.call_soon_threadsafe(arm_restore)
+            await compute(release_residency)
         # Decoder/audio references are released above and Metal's reusable
         # cache is already bounded. A full gc/cache sweep after every hold can
         # block the next utterance on the single Metal owner thread.

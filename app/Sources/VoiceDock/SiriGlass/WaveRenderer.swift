@@ -12,21 +12,46 @@ final class WaveFrameMetrics: @unchecked Sendable {
         var clearFrames = 0
         var maximumIntervalMS = 0.0
         var maximumCPUMS = 0.0
+        var intervalBuckets = [Int](repeating: 0, count: 128)
+        var latestClearBeganAt = 0.0
+        func intervalPercentile(_ fraction: Double) -> Double {
+            let total = intervalBuckets.reduce(0, +)
+            guard total > 0 else { return 0 }
+            let target = max(1, Int(ceil(Double(total) * min(1, max(0, fraction)))))
+            var count = 0
+            for (index, value) in intervalBuckets.enumerated() {
+                count += value
+                if count >= target { return Double(index + 1) }
+            }
+            return 128
+        }
     }
     private let lock = NSLock()
     private var value = Snapshot()
     private var lastFrame: Double?
+    private var lastFrameWasClear = false
     func record(start: Double, end: Double, cleared: Bool = false) {
         lock.lock(); defer { lock.unlock() }
         value.frames += 1
         if !Thread.isMainThread { value.backgroundFrames += 1 }
-        if cleared { value.clearFrames += 1 }
-        if let lastFrame { value.maximumIntervalMS = max(value.maximumIntervalMS, (start - lastFrame) * 1000) }
+        if cleared {
+            value.clearFrames += 1
+            if !lastFrameWasClear { value.latestClearBeganAt = start }
+        }
+        lastFrameWasClear = cleared
+        if let lastFrame {
+            let interval = max(0, (start - lastFrame) * 1000)
+            value.maximumIntervalMS = max(value.maximumIntervalMS, interval)
+            value.intervalBuckets[min(127, Int(interval))] += 1
+        }
         value.maximumCPUMS = max(value.maximumCPUMS, (end - start) * 1000)
         lastFrame = start
     }
     func snapshot() -> Snapshot { lock.lock(); defer { lock.unlock() }; return value }
     func resetInterval() { lock.lock(); lastFrame = nil; lock.unlock() }
+    func resetMeasurement() {
+        lock.lock(); value = Snapshot(); lastFrame = nil; lastFrameWasClear = false; lock.unlock()
+    }
 }
 
 struct WaveUniforms {

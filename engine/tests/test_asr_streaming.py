@@ -74,7 +74,33 @@ def install_fakes(monkeypatch, fail=False):
     monkeypatch.setattr(asr, 'compute', direct)
     monkeypatch.setattr(asr.models, 'transcribe', transcribe)
     monkeypatch.setattr(asr.tempfile, 'TemporaryFile', open_temporary)
+    monkeypatch.setattr(asr.correction_worker,'check_memory_budget',lambda **kwargs:None)
+    class Residency:
+        limit=0
+        def acquire(self):pass
+        def release(self):return None
+    monkeypatch.setattr(asr,'speech_memory',Residency())
     return calls, temporary
+
+
+def test_cancellation_during_residency_acquisition_still_releases_lease(monkeypatch):
+    _,temporary=install_fakes(monkeypatch)
+    calls=[]
+    class Residency:
+        limit=0
+        def acquire(self):calls.append('acquire')
+        def release(self):calls.append('release');return None
+    monkeypatch.setattr(asr,'speech_memory',Residency())
+    async def cancelled_owner(fn,*args):
+        result=fn(*args)
+        if fn==asr.speech_memory.acquire:raise asyncio.CancelledError()
+        return result
+    monkeypatch.setattr(asr,'voice_compute',cancelled_owner)
+    async def run():
+        with pytest.raises(asyncio.CancelledError):
+            await asr.session(Socket(),Events(),{},dict(history_enabled=False))
+    asyncio.run(run())
+    assert calls==['acquire','release'] and all(f.closed for f in temporary)
 
 
 def test_pressure_skips_optional_passes_but_keeps_every_word_and_final(monkeypatch):
@@ -94,6 +120,27 @@ def test_pressure_skips_optional_passes_but_keeps_every_word_and_final(monkeypat
         assert all(f.closed for f in temporary)
     asyncio.run(run())
 
+
+def test_pressure_arriving_in_final_decoder_flush_cannot_start_cleanup(monkeypatch):
+    calls,temporary=install_fakes(monkeypatch)
+    monkeypatch.setattr(asr.correction_worker,'memory_pressure',False)
+    def finish(self):
+        asr.correction_worker.memory_pressure=True
+        return '这一段已经完整识别。',{}
+    monkeypatch.setattr(Decoder,'finish',finish)
+    from voicedock import llm
+    async def forbidden_cleanup(*args):raise AssertionError('Late pressure must win over optional cleanup')
+    monkeypatch.setattr(llm,'tidy',forbidden_cleanup)
+    async def run():
+        ws,events=Socket(),Events()
+        await ws.queue.put({'bytes':(np.ones(8000)*4000).astype('<i2').tobytes()})
+        await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws,events,{'two_pass':True},dict(history_enabled=False,cleanup_enabled=True))
+        final=next(v for k,v in events.items if k=='final')
+        assert final['text']=='这一段已经完整识别。' and not calls
+        assert final['realtime_priority_active'] and not final['cleanup_failed']
+        assert all(f.closed for f in temporary)
+    asyncio.run(run())
 
 async def utterance(ws):
     for pcm in [(np.ones(8000) * 4000).astype('<i2').tobytes(), bytes(19200)]:
@@ -119,6 +166,58 @@ def test_endpoint_words_are_published_before_recording_stops(monkeypatch, two_pa
         assert all(f.closed for f in temporary)
     asyncio.run(run())
 
+
+def test_pressure_during_second_pass_preserves_complete_streaming_text(monkeypatch):
+    calls,temporary=install_fakes(monkeypatch)
+    monkeypatch.setattr(asr.correction_worker,'memory_pressure',False)
+    def pressured_transcribe(audio,context,deadline,cancelled):
+        asr.correction_worker.memory_pressure=True
+        assert cancelled.is_set()
+        return '未完成的后台重算不得替换实时整句'
+    monkeypatch.setattr(asr.models,'transcribe',pressured_transcribe)
+    async def run():
+        ws,events=Socket(),Events()
+        await utterance(ws);await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws,events,{'two_pass':True},dict(history_enabled=False))
+        final=next(v for k,v in events.items if k=='final')
+        assert final['text']=='语音。' and final['realtime_priority_active']
+        assert final['refinement_skipped_for_latency'] and all(f.closed for f in temporary)
+    asyncio.run(run())
+
+
+def test_pressure_during_hot_cleanup_keeps_original_final_and_cancels_work(monkeypatch):
+    install_fakes(monkeypatch)
+    monkeypatch.setattr(asr.correction_worker,'memory_pressure',False)
+    monkeypatch.setitem(asr.models.loaded,asr.models.active_llm,object())
+    from voicedock import llm
+    async def pressured_cleanup(text,cancelled):
+        asr.correction_worker.memory_pressure=True
+        assert cancelled.is_set()
+        return '不得采用已经被取消的后台文本'
+    monkeypatch.setattr(llm,'tidy',pressured_cleanup)
+    async def run():
+        ws,events=Socket(),Events()
+        await utterance(ws);await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws,events,{'two_pass':False},dict(history_enabled=False,cleanup_enabled=True))
+        final=next(v for k,v in events.items if k=='final')
+        assert final['text']=='语音。' and final['realtime_priority_active']
+        assert final['cleanup_deferred'] and not final['cleanup_failed']
+    asyncio.run(run())
+
+
+def test_optional_cleanup_cannot_cold_load_a_large_model_between_holds(monkeypatch):
+    install_fakes(monkeypatch)
+    monkeypatch.setattr(asr.models,'loaded',{})
+    from voicedock import llm
+    async def forbidden_cleanup(*args):raise AssertionError('Cold cleanup would block the next Fn')
+    monkeypatch.setattr(llm,'tidy',forbidden_cleanup)
+    async def run():
+        ws,events=Socket(),Events()
+        await utterance(ws);await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws,events,{'two_pass':False},dict(history_enabled=False,cleanup_enabled=True))
+        final=next(v for k,v in events.items if k=='final')
+        assert final['text']=='语音。' and final['cleanup_deferred'] and not final['cleanup_failed']
+    asyncio.run(run())
 
 def test_cancel_discards_deferred_accuracy_work_and_closes_audio(monkeypatch):
     calls, temporary = install_fakes(monkeypatch)
@@ -153,6 +252,7 @@ def test_refinement_error_keeps_completed_stream_and_closes_private_audio(monkey
 def test_optional_cleanup_failure_preserves_all_completed_segments(monkeypatch):
     from voicedock import llm
     install_fakes(monkeypatch)
+    monkeypatch.setitem(asr.models.loaded,asr.models.active_llm,object())
     async def unavailable(*args): raise RuntimeError('optional cleanup unavailable')
     monkeypatch.setattr(llm, 'tidy', unavailable)
     async def run():
@@ -284,9 +384,14 @@ def test_long_uninterrupted_speech_uses_internal_rolling_decoder(monkeypatch):
     asyncio.run(run())
 
 
-def test_long_decode_pacing_preserves_partial_batches_and_fast_session_start(monkeypatch):
+@pytest.mark.parametrize('pressure',[False,True])
+def test_long_decode_pacing_preserves_partial_batches_and_fast_session_start(monkeypatch,pressure):
     import sys
     from types import SimpleNamespace
+    monkeypatch.setattr(asr.correction_worker,'memory_pressure',pressure)
+    monkeypatch.setattr(asr.correction_worker,'memory_budget_limited',False)
+    monkeypatch.setattr(asr.correction_worker,'latency_limited',False)
+    monkeypatch.setattr(asr.correction_worker,'cooldown_until',0)
     decoded = []
     def initialize(**kwargs):
         return SimpleNamespace(chunk_id=0, chunk_size_samples=5120,
@@ -305,10 +410,11 @@ def test_long_decode_pacing_preserves_partial_batches_and_fast_session_start(mon
     monkeypatch.setitem(asr.models.loaded, asr.models.active_asr, object())
     decoder = asr.Decoder({})
     for _ in range(13): decoder.feed(np.zeros(5120, dtype=np.float32))
-    assert decoded[:8] == [5120] * 8
-    assert decoded[8:] == [10240] * 2
+    fast = 1 if pressure else 8
+    assert decoded[:fast] == [5120] * fast
+    assert decoded[fast:] == [10240] * (6 if pressure else 2)
     assert sum(decoded) + decoder.state.buffered == 13 * 5120
-    assert decoder.state.buffered == 5120, 'Finalization must still receive the pending half-batch'
+    assert decoder.state.buffered == (0 if pressure else 5120), 'Finalization must still receive every pending sample'
     assert asr.Decoder({}).state.chunk_size_samples == 5120, 'New utterances retain fast first words'
 
 
@@ -398,6 +504,7 @@ def test_context_layer_keeps_fast_acoustic_batching_unchanged(monkeypatch):
 def test_foreign_second_pass_and_cleanup_never_reach_final_or_partial(monkeypatch):
     from voicedock import llm
     install_fakes(monkeypatch)
+    monkeypatch.setitem(asr.models.loaded,asr.models.active_llm,object())
     monkeypatch.setattr(asr.models,'transcribe',lambda *args:'ภาษาไทย')
     async def tidy(*args):return '语音。こんにちは'
     monkeypatch.setattr(llm,'tidy',tidy)

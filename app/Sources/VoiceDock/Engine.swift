@@ -6,6 +6,7 @@ import Security
   @Published var state = "正在启动"
   @Published var health: Health?
   var onDebugEvent: ((String, [String: Int]) -> Void)?
+  var onConnected: (() async -> Void)?
   var port = 0
   var token = ""
   private(set) var process: Process?
@@ -117,6 +118,7 @@ import Security
           health=result
           state = "本地引擎已连接"
           onDebugEvent?("engine_connected", [:])
+          await onConnected?()
           return
         } catch {
           guard generation == attempt, process === p, !intentionalStop else { return }

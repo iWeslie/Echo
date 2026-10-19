@@ -112,6 +112,7 @@ import SwiftUI
   var conversationAcceptAudio = false
   var conversationTurnID = ""
   private var memoryPressure: DispatchSourceMemoryPressure?
+  private var systemPressure = DictationSystemPressure()
   @AppStorage("hotwords") var hotwords = ""
   @AppStorage("readContext") var readContext = true
   @AppStorage("twoPass") var twoPass = true
@@ -134,16 +135,19 @@ import SwiftUI
     let pressure = DispatchSource.makeMemoryPressureSource(
       eventMask: [.normal, .warning, .critical], queue: .main)
     pressure.setEventHandler { [weak self] in
-      Task { @MainActor in
-        guard let self, self.engine.port > 0 else { return }
-        let pressure = self.memoryPressure?.data ?? []
-        let level = pressure.contains(.critical) ? "critical" : pressure.contains(.warning) ? "warning" : "normal"
-        _ = try? await self.engine.raw("/v1/system/memory-pressure", body: ["level": level])
+      // Snapshot on the source's main queue, before deferring network work.
+      MainActor.assumeIsolated {
+        guard let self else { return }
+        self.systemPressure.record(self.memoryPressure?.data ?? [])
+        guard let level = self.systemPressure.level else { return }
         self.memoryPressureNotice = level == "normal" ? nil : "优先保证实时语音输入，后台纠错暂缓。"
+        self.debug.record("system_memory_pressure", values: ["level": level == "critical" ? 2 : level == "warning" ? 1 : 0])
+        Task { @MainActor [weak self] in await self?.syncMemoryPressure() }
       }
     }
     pressure.resume()
     memoryPressure = pressure
+    engine.onConnected = { [weak self] in await self?.syncMemoryPressure() }
     hotkey.onPress = { [weak self] in
       guard let self else { return }
       if self.usesHeldFn {
@@ -201,6 +205,13 @@ import SwiftUI
         self.hud.state.rms = level
       }
     }
+  }
+  private func syncMemoryPressure() async {
+    guard engine.port > 0 else { return }
+    systemPressure.refresh()
+    guard let level = systemPressure.level else { return }
+    memoryPressureNotice = level == "normal" ? nil : "优先保证实时语音输入，后台纠错暂缓。"
+    _ = try? await engine.raw("/v1/system/memory-pressure", body: ["level": level])
   }
   func boot() async {
     let defaults = UserDefaults.standard

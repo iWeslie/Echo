@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 from .models import models
@@ -26,19 +27,39 @@ class CorrectionWorker:
         self.latency_limited = False
         self.healthy_decodes = 0
         self.pause_task = None
+        self.memory_budget_limited = False
+        self.last_memory_check = 0
+        self.main_cancellations = set()
 
     @property
     def realtime_limited(self):
-        return self.memory_pressure or self.latency_limited or time.monotonic() < self.cooldown_until
+        return self.memory_pressure or self.memory_budget_limited or self.latency_limited or time.monotonic() < self.cooldown_until
+
+    def pause_review(self):
+        if self.pause_task is None or self.pause_task.done():
+            self.pause_task = asyncio.create_task(self.close())
+
+    def check_memory_budget(self, force=False):
+        now = time.monotonic()
+        if not force and now - self.last_memory_check < 1:
+            return
+        self.last_memory_check = now
+        available = available_memory_mb()
+        if available is not None and available < 3072:
+            self.memory_budget_limited = True
+            self.cooldown_until = max(self.cooldown_until, now + 30)
+            self.pause_review()
+        elif available is not None and available >= 6144 and now >= self.cooldown_until:
+            self.memory_budget_limited = False
 
     def note_decode(self, elapsed_ms, audio_ms, backlog_packets):
+        self.check_memory_budget()
         # Optional review cannot compete with an ASR stream falling behind.
         if elapsed_ms > max(450, audio_ms * 1.2) and backlog_packets >= 16:
             self.latency_limited = True
             self.healthy_decodes = 0
             self.cooldown_until = max(self.cooldown_until, time.monotonic() + 30)
-            if self.pause_task is None or self.pause_task.done():
-                self.pause_task = asyncio.create_task(self.close())
+            self.pause_review()
             return True
         if elapsed_ms < max(160, audio_ms * .7) and backlog_packets < 8:
             self.healthy_decodes += 1
@@ -49,31 +70,39 @@ class CorrectionWorker:
         return self.realtime_limited
 
     async def set_memory_pressure(self, elevated):
+        was_pressured = self.memory_pressure
         self.memory_pressure = elevated
         if elevated:
             self.healthy_decodes = 0
             await self.close()
-        else:
+        elif was_pressured:
             # A normal notification is not permission to immediately compete
             # with the next first word: wait for a short quiet recovery period.
             self.cooldown_until = max(self.cooldown_until, time.monotonic() + 15)
 
     async def prepare(self):
+        self.check_memory_budget()
         if not self.enabled or self.realtime_limited:
             return False
         self.last_request = time.monotonic()
         while models.main_llm_loading:
+            if not self.enabled or self.realtime_limited:
+                return False
             await asyncio.sleep(0.01)
+        if not self.enabled or self.realtime_limited:
+            return False
         if models.active_llm in models.loaded:
             if self.process or (self.start_task and not self.start_task.done()):
                 await self.close()
             return True
         if self.process and self.model_id != models.active_llm:
             await self.close()
+        if not self.enabled or self.realtime_limited:
+            return False
         if self.ready and self.process and self.process.returncode is None:
             return True
         available = available_memory_mb()
-        if available is not None and available < 4096:
+        if available is not None and available < 6144:
             self.cooldown_until = max(self.cooldown_until,time.monotonic()+15)
             return False
         if self.start_task is None or self.start_task.done():
@@ -82,7 +111,7 @@ class CorrectionWorker:
 
     async def start(self):
         from .context_correction import cached_model_available
-        if not cached_model_available():
+        if not self.enabled or self.realtime_limited or not cached_model_available():
             return False
         self.model_id = models.active_llm
         self.idle_released = False
@@ -117,13 +146,13 @@ class CorrectionWorker:
 
     async def request(self, text):
         self.last_request = time.monotonic()
-        if not await self.prepare():
+        if not await self.prepare() or self.realtime_limited or not self.enabled:
             raise RuntimeError('Local correction model is not ready')
         if models.active_llm in models.loaded:
             from . import llm, context_correction
-            import threading
             result = ''
             cancelled = threading.Event()
+            self.main_cancellations.add(cancelled)
             try:
                 async for delta in llm.stream_reply(
                     [dict(role='user',content=json.dumps({'transcript':text[-900:]},ensure_ascii=False))],
@@ -131,6 +160,7 @@ class CorrectionWorker:
                     result += delta
             finally:
                 cancelled.set()
+                self.main_cancellations.discard(cancelled)
             return result
         async with self.lock:
             process = self.process
@@ -163,6 +193,8 @@ class CorrectionWorker:
             return '{"edits":[]}'
 
     async def close(self):
+        for token in self.main_cancellations:
+            token.set()
         self.ready = False
         self.memory_mb = 0
         self.model_id = None

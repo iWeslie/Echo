@@ -446,6 +446,31 @@ enum DictationEditorSnapshot: Sendable {
   case value(String), focusChanged, unavailable
 }
 
+struct DictationSystemPressure {
+  private(set) var level: String?
+  static func level(forSystemFlags value: UInt32) -> String? {
+    // memorystatus exposes dispatch flags, not XNU's internal ordinal levels.
+    switch value {
+    case 1: return "normal"
+    case 2: return "warning"
+    case 4: return "critical"
+    default: return nil
+    }
+  }
+  mutating func refresh() {
+    var flags: UInt32 = 0
+    var size = MemoryLayout<UInt32>.size
+    if sysctlbyname("kern.memorystatus_vm_pressure_level", &flags, &size, nil, 0) == 0,
+      size == MemoryLayout<UInt32>.size, let current = Self.level(forSystemFlags: flags) {
+      level = current
+    }
+  }
+  mutating func record(_ event: DispatchSource.MemoryPressureEvent) {
+    guard !event.isEmpty else { return }
+    level = event.contains(.critical) ? "critical" : event.contains(.warning) ? "warning" : "normal"
+  }
+}
+
 /// Some custom text fields expose their placeholder as AXValue while empty.
 /// It is not document text and disappears after the first actual insertion.
 enum EditorTextValue {

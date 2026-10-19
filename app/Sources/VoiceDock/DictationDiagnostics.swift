@@ -195,12 +195,12 @@ final class PhysicalDictationTrace: @unchecked Sendable {
     self.peak = peak
   }
   func processingSummary(_ event: [String: Any]) {
-    for key in ["refinement_failures", "cleanup_failed", "refinement_budget_exhausted",
+    for key in ["refinement_failures", "cleanup_failed", "cleanup_deferred", "refinement_budget_exhausted",
                 "filler_cleanup_enabled", "filler_cleanup_updates", "filler_removed_characters", "speech_detected",
                 "realtime_priority_active", "refinement_skipped_for_latency"] {
       if let value = event[key] as? NSNumber { state[key] = value }
     }
-    for (group, keys) in ["performance": ["max_decode_ms", "max_inbox_packets"],
+    for (group, keys) in ["performance": ["max_decode_ms", "max_inbox_packets", "max_finish_ms", "max_decoder_init_ms", "max_owner_wait_ms", "speech_residency_mb"],
                           "latency_ms": ["tail", "second_pass"]] {
       guard let values = event[group] as? [String: Any] else { continue }
       for key in keys {

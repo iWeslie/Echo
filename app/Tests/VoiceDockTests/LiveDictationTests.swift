@@ -4,6 +4,28 @@ import AppKit
 @testable import VoiceDock
 
 final class LiveDictationTests: XCTestCase {
+  func testSystemPressureFlagsUseExportedDispatchValues() {
+    XCTAssertEqual(DictationSystemPressure.level(forSystemFlags: 1), "normal")
+    XCTAssertEqual(DictationSystemPressure.level(forSystemFlags: 2), "warning")
+    XCTAssertEqual(DictationSystemPressure.level(forSystemFlags: 4), "critical")
+    for unknown in [UInt32(0), 3, 5, 999] {
+      XCTAssertNil(DictationSystemPressure.level(forSystemFlags: unknown))
+    }
+  }
+
+  func testSystemPressureIsRetainedUntilEngineCanReceiveIt() {
+    var pressure = DictationSystemPressure()
+    XCTAssertNil(pressure.level)
+    pressure.record(.warning)
+    XCTAssertEqual(pressure.level, "warning")
+    pressure.record([])
+    XCTAssertEqual(pressure.level, "warning")
+    pressure.record([.normal, .warning, .critical])
+    XCTAssertEqual(pressure.level, "critical")
+    pressure.record(.normal)
+    XCTAssertEqual(pressure.level, "normal")
+  }
+
   func testDirectUnicodeEventsCarryIdenticalTextOnDownAndUpWithoutModifiers() {
     let text = String(repeating: "中", count: 19) + "😀，Hello QQ。🇨🇳e\u{301}\n末尾"
     var events: [CGEvent] = []

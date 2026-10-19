@@ -41,6 +41,8 @@ def test_allocator_limit_and_trim_keep_model_arrays_alive(monkeypatch):
     fake=SimpleNamespace(set_cache_limit=lambda size:calls.append(('limit',size)),
                          clear_cache=lambda:calls.append(('clear',None)))
     monkeypatch.setitem(sys.modules,'mlx.core',fake)
+    if 'mlx' in sys.modules:
+        monkeypatch.setattr(sys.modules['mlx'],'core',fake,raising=False)
     monkeypatch.delenv('VOICEDOCK_CORRECTION_MODEL',raising=False)
     m.configure_cache();m.trim_cache()
     monkeypatch.setenv('VOICEDOCK_CORRECTION_MODEL','llm-local');m.configure_cache()
@@ -65,6 +67,25 @@ def test_real_process_footprint_includes_system_peak():
     stats=m.process_memory(os.getpid())
     assert stats and stats['footprint_mb']>0 and stats['resident_mb']>0
     assert stats['peak_mb']>=stats['footprint_mb']-1
+
+
+@pytest.mark.parametrize('during_handoff',[False,True])
+def test_cancelled_generation_cannot_start_cold_model_loading(monkeypatch,during_handoff):
+    from voicedock import llm
+    from voicedock.context_worker_client import worker
+    import threading
+    cancelled=threading.Event()
+    if not during_handoff:cancelled.set()
+    monkeypatch.setattr(llm.models,'loaded',{})
+    monkeypatch.delenv('VOICEDOCK_CORRECTION_MODEL',raising=False)
+    async def close():cancelled.set()
+    async def forbidden_compute(*args):raise AssertionError('Cancelled work cannot load model weights')
+    monkeypatch.setattr(worker,'close',close)
+    monkeypatch.setattr(llm,'compute',forbidden_compute)
+    async def run():
+        values=[x async for x in llm.stream_reply([],'',cancelled)]
+        assert not values and not llm.models.main_llm_loading
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize('fail',[False,True])

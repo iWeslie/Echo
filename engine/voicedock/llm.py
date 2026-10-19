@@ -88,6 +88,8 @@ def _end(iterator, state):
 
 async def stream_reply(messages, system, cancelled, max_tokens=256, cache=None):
     async with _generation_lock:
+        if cancelled.is_set():
+            return
         state = cache or ReplyCache()
         # Hand ownership to the foreground engine before loading the same LLM.
         # A later correction reuses this instance instead of duplicating weights.
@@ -96,6 +98,8 @@ async def stream_reply(messages, system, cancelled, max_tokens=256, cache=None):
             models.main_llm_loading = True
             try:
                 await worker.close()
+                if cancelled.is_set():
+                    return
                 iterator = await compute(_begin, messages, system, max_tokens, state)
             finally: models.main_llm_loading = False
         else:

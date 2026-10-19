@@ -2,6 +2,26 @@ import XCTest
 @testable import VoiceDock
 
 final class EngineLifecycleTests:XCTestCase {
+  @MainActor func testCurrentPressureIsReplayedBeforeEachConnectionReturns() async throws {
+    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("voicedock-pressure-reconnect-"+UUID().uuidString)
+    let client = EngineClient(); client.dataDirectory = temporary
+    var pressure = DictationSystemPressure(); pressure.record(.warning)
+    var connections = 0
+    client.onConnected = { [weak client] in
+      guard let client, let level = pressure.level else { return }
+      _ = try? await client.raw("/v1/system/memory-pressure", body: ["level": level])
+      connections += 1
+    }
+    defer { client.stop(); try? FileManager.default.removeItem(at: temporary) }
+    for expected in 1...2 {
+      await client.start()
+      XCTAssertEqual(connections, expected)
+      let health: Health = try await client.get("/v1/health")
+      XCTAssertEqual(health.context_correction?.paused, true)
+      client.stop()
+    }
+  }
+
   @MainActor func testLateOldProcessExitCannotDisconnectReplacement() async throws {
     let temporary=FileManager.default.temporaryDirectory.appendingPathComponent("voicedock-engine-race-"+UUID().uuidString)
     let client=EngineClient();client.dataDirectory=temporary
