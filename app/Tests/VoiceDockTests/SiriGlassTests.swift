@@ -4,6 +4,86 @@ import MetalKit
 
 @available(macOS 15.0, *)
 final class SiriGlassTests: XCTestCase {
+  @MainActor func testOrdinaryAppleDisplayDoesNotRequestEDREvenWithPotentialHeadroom() throws {
+    // This MacBook Air reports potential=2 and reference=0. The ordinary
+    // panel must not reserve SDR brightness for a decorative HDR effect.
+    let range = WaveDynamicRange(potential: 2, current: 1.8, reference: 0, hdrTransferFunction: false)
+    let view = try XCTUnwrap(WaveRenderer.makeView())
+    let layer = try XCTUnwrap(view.layer as? CAMetalLayer)
+    range.apply(to: layer)
+    XCTAssertFalse(layer.wantsExtendedDynamicRangeContent)
+    XCTAssertEqual(layer.colorspace?.name, CGColorSpace.linearSRGB)
+    XCTAssertEqual(range.headroom, 1)
+    if #available(macOS 26.0, *) {
+      XCTAssertEqual(layer.preferredDynamicRange, .standard)
+      XCTAssertEqual(layer.contentsHeadroom, 1)
+    }
+  }
+  @MainActor func testHDRToSDRTransitionClearsEveryHighBrightnessOptIn() throws {
+    let view = try XCTUnwrap(WaveRenderer.makeView())
+    let layer = try XCTUnwrap(view.layer as? CAMetalLayer)
+    let xdr = WaveDynamicRange(potential: 16, current: 4, reference: 16, hdrTransferFunction: false)
+    xdr.apply(to: layer)
+    XCTAssertTrue(layer.wantsExtendedDynamicRangeContent)
+    XCTAssertEqual(xdr.headroom, 4)
+    XCTAssertEqual(layer.colorspace?.name, CGColorSpace.extendedLinearSRGB)
+    WaveDynamicRange.sdr.apply(to: layer)
+    XCTAssertFalse(layer.wantsExtendedDynamicRangeContent)
+    XCTAssertEqual(layer.colorspace?.name, CGColorSpace.linearSRGB)
+    XCTAssertNil(layer.edrMetadata)
+    if #available(macOS 26.0, *) {
+      XCTAssertEqual(layer.preferredDynamicRange, .standard)
+      XCTAssertEqual(layer.contentsHeadroom, 1)
+    }
+    // Re-entering a capable display must not latch SDR or use stale headroom.
+    let waitingXDR = WaveDynamicRange(potential: 16, current: 1, reference: 16, hdrTransferFunction: false)
+    waitingXDR.apply(to: layer)
+    XCTAssertTrue(layer.wantsExtendedDynamicRangeContent)
+    XCTAssertEqual(waitingXDR.headroom, 1)
+    if #available(macOS 26.0, *) { XCTAssertEqual(layer.contentsHeadroom, 0) }
+  }
+  func testActiveHDRModeWorksWithoutReferenceRenderingAndUnknownDisplaysStaySDR() {
+    let hdr = WaveDynamicRange(potential: 2, current: 1.5, reference: 0, hdrTransferFunction: true)
+    XCTAssertTrue(hdr.allowsEDR)
+    XCTAssertEqual(hdr.headroom, 1.5)
+    for potential: CGFloat in [0, 1, .nan, .infinity] {
+      let unsupported = WaveDynamicRange(potential: potential, current: 4, reference: 16, hdrTransferFunction: true)
+      XCTAssertFalse(unsupported.allowsEDR)
+      XCTAssertEqual(unsupported.headroom, 1)
+    }
+    let invalidCurrent = WaveDynamicRange(potential: 16, current: .nan, reference: 16, hdrTransferFunction: false)
+    XCTAssertEqual(invalidCurrent.headroom, 1)
+  }
+  @MainActor func testActualAttachedDisplayConfigurationUsesTheSameSDRPolicyAsItsLayer() throws {
+    let view = try XCTUnwrap(WaveRenderer.makeView())
+    let panel = NSPanel(contentRect: NSRect(x: 30, y: 30, width: 640, height: 168),
+      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    panel.isReleasedWhenClosed = false
+    defer { panel.contentView = nil; panel.close() }
+    panel.contentView = view
+    var configuration = WaveDisplayConfiguration()
+    view.displayConfigurationChanged = { configuration = $0 }
+    view.publishConfiguration()
+    let layer = try XCTUnwrap(view.layer as? CAMetalLayer)
+    let expected = WaveDynamicRange.forScreen(panel.screen)
+    XCTAssertEqual(layer.wantsExtendedDynamicRangeContent, expected.allowsEDR)
+    XCTAssertEqual(configuration.headroom, expected.headroom)
+    panel.contentView = nil
+    view.publishConfiguration()
+    XCTAssertFalse(layer.wantsExtendedDynamicRangeContent, "Detached surfaces cannot opt in using another display")
+    XCTAssertEqual(configuration.headroom, 1)
+    let screen = panel.screen
+    let report: [String: Any] = ["potential_headroom": screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1,
+      "reference_headroom": screen?.maximumReferenceExtendedDynamicRangeColorComponentValue ?? 0,
+      "current_headroom": screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1,
+      "attached_edr_requested": expected.allowsEDR, "attached_shader_headroom": expected.headroom,
+      "detached_edr_requested": layer.wantsExtendedDynamicRangeContent,
+      "desktop_brightness_measured": false, "original_glow_and_blur_unchanged": true]
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
+      .write(to: root.appendingPathComponent("outputs/qa/siri-display-range.json"))
+  }
   /// Reproduces a slow synchronous editor call without touching another app.
   private nonisolated func blockCallingThread(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
@@ -180,7 +260,8 @@ final class SiriGlassTests: XCTestCase {
     renderer.isPaused = true
     XCTAssertEqual(view.colorPixelFormat, .rgba16Float)
     XCTAssertFalse(view.layer!.isOpaque)
-    XCTAssertTrue((view.layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent ?? false)
+    XCTAssertFalse((view.layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent ?? true,
+      "An unattached view must start SDR instead of activating EDR on the main display")
     XCTAssertTrue(renderer.isPaused)
   }
   @MainActor func testBlurStartsClearAndCannotReceiveLateFramesAfterRelease() throws {
@@ -253,7 +334,8 @@ final class SiriGlassTests: XCTestCase {
       }
     }
     try JSONSerialization.data(withJSONObject: ["offscreen_gpu_readback": true,
-      "desktop_screenshot": false, "edr_enabled": true, "original_shader_byte_identical": true,
+      "desktop_screenshot": false, "layer_edr_requested": (view.layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent ?? false,
+      "offscreen_raw_linear_headroom": 1, "original_shader_byte_identical": true,
       "cases": results], options: [.prettyPrinted, .sortedKeys])
       .write(to: root.appendingPathComponent("outputs/qa/siri-original-visual-pixels.json"))
   }

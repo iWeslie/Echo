@@ -50,6 +50,45 @@ struct WaveDisplayConfiguration: Sendable {
     var reduceMotion = false
 }
 
+/// Some ordinary Apple panels report EDR headroom by reserving part of their
+/// SDR brightness. Headroom alone is therefore not an opt-in for this HUD.
+/// Require reference HDR capability or an active PQ/HLG display color space;
+/// an unknown/unattached display always stays SDR.
+struct WaveDynamicRange: Equatable, Sendable {
+    let allowsEDR: Bool
+    let headroom: Float
+    static let sdr = Self(potential: 1, current: 1, reference: 0, hdrTransferFunction: false)
+    init(potential: CGFloat, current: CGFloat, reference: CGFloat, hdrTransferFunction: Bool) {
+        allowsEDR = potential.isFinite && potential > 1
+            && ((reference.isFinite && reference > 1) || hdrTransferFunction)
+        headroom = allowsEDR && current.isFinite
+            ? Float(min(max(current, 1), potential, CGFloat(Float.greatestFiniteMagnitude))) : 1
+    }
+    @MainActor static func forScreen(_ screen: NSScreen?) -> Self {
+        guard let screen else { return .sdr }
+        let colorSpace = screen.colorSpace?.cgColorSpace
+        let hdrColorSpace = colorSpace.map { CGColorSpaceUsesITUR_2100TF($0) } ?? false
+        return Self(potential: screen.maximumPotentialExtendedDynamicRangeColorComponentValue,
+            current: screen.maximumExtendedDynamicRangeColorComponentValue,
+            reference: screen.maximumReferenceExtendedDynamicRangeColorComponentValue,
+            hdrTransferFunction: hdrColorSpace)
+    }
+    @MainActor func apply(to layer: CAMetalLayer) {
+        if layer.wantsExtendedDynamicRangeContent != allowsEDR {
+            layer.wantsExtendedDynamicRangeContent = allowsEDR
+        }
+        let name = allowsEDR ? CGColorSpace.extendedLinearSRGB : CGColorSpace.linearSRGB
+        if layer.colorspace?.name != name { layer.colorspace = CGColorSpace(name: name) }
+        if !allowsEDR { layer.edrMetadata = nil }
+        if #available(macOS 26.0, *) {
+            let preferred: CALayer.DynamicRange = allowsEDR ? .high : .standard
+            if layer.preferredDynamicRange != preferred { layer.preferredDynamicRange = preferred }
+            let contentHeadroom: CGFloat = allowsEDR ? 0 : 1
+            if layer.contentsHeadroom != contentHeadroom { layer.contentsHeadroom = contentHeadroom }
+        }
+    }
+}
+
 final class WaveMTKView: NSView {
     let device: MTLDevice?
     var colorPixelFormat: MTLPixelFormat { (layer as? CAMetalLayer)?.pixelFormat ?? .rgba16Float }
@@ -70,8 +109,8 @@ final class WaveMTKView: NSView {
     override var mouseDownCanMoveWindow: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     var displayConfigurationChanged: ((WaveDisplayConfiguration) -> Void)?
-    private var screenObserver: NSObjectProtocol?
-    isolated deinit { if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) } }
+    private var screenObservers: [NSObjectProtocol] = []
+    isolated deinit { for observer in screenObservers { NotificationCenter.default.removeObserver(observer) } }
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         publishConfiguration()
@@ -79,17 +118,26 @@ final class WaveMTKView: NSView {
     override func layout() { super.layout(); publishConfiguration() }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
-        screenObserver = window.map {
-            NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification,
-                object: $0, queue: .main) { [weak self] _ in
+        for observer in screenObservers { NotificationCenter.default.removeObserver(observer) }
+        screenObservers.removeAll()
+        if let window {
+            let notifications: [(Notification.Name, AnyObject?)] = [
+                (NSWindow.didChangeScreenNotification, window),
+                (NSApplication.didChangeScreenParametersNotification, nil),
+                (NSScreen.colorSpaceDidChangeNotification, nil)]
+            screenObservers = notifications.map { name, object in
+                NotificationCenter.default.addObserver(forName: name,
+                object: object, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated { self?.publishConfiguration() }
                 }
+            }
         }
         publishConfiguration()
     }
     func publishConfiguration() {
-        let screen = window?.screen ?? NSScreen.main
+        let screen = window?.screen
+        let dynamicRange = WaveDynamicRange.forScreen(screen)
+        if let metalLayer = layer as? CAMetalLayer { dynamicRange.apply(to: metalLayer) }
         let scale = window?.backingScaleFactor ?? 2
         layer?.contentsScale = scale
         if bounds.width > 0, bounds.height > 0 {
@@ -99,7 +147,7 @@ final class WaveMTKView: NSView {
             height: Float(bounds.height), scale: Float(window?.backingScaleFactor ?? 2),
             isDark: effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
             maxFPS: max(screen?.maximumFramesPerSecond ?? 60, 30),
-            headroom: Float(screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1),
+            headroom: dynamicRange.headroom,
             reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
     }
 }
@@ -130,9 +178,8 @@ final class WaveMTKView: NSView {
             layer.device = device
             layer.framebufferOnly = true
             layer.isOpaque = false
-            layer.wantsExtendedDynamicRangeContent = true
-            layer.colorspace = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)
             layer.pixelFormat = .rgba16Float
+            WaveDynamicRange.sdr.apply(to: layer)
         }
         return view
     }

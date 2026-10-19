@@ -432,3 +432,11 @@ c6719ee 已完成 Release 构建与固定证书签名；39 个可执行段与构
 用户在已安装的 987cb70 上明确回复“整句持续出现”。对应本地 17:15:51／UTC 15:15:51 开始的 capture `25BEB384-94A7-43F6-AAAA-331C542F3FC7`、文字 session `1111751F-402A-4981-9310-B7B861C76128`：240 个 20ms 音频帧、人声检出、无收音失败，15 字最终结果。新增目标准备记录实际读回初始选区 location=0／length=1、auto、caret_owned_keyboard=1，确认新兼容分支在 QQ 生效，也直接证实先前只允许初始折叠选区的条件会漏掉这种目标。7 次发出、6 次回读确认，首个确认从物理按下计约 2322 ms；持续追加的确认记录支持本人所见的实时出字。
 
 本轮本人可见整句上屏验收通过，关闭 QQ 初始准备导致完全无字这一已复现场景。机器最后确认的稿为 13 字，末次发出的 15 字与最终识别稿完全一致，但最后一次回读因 `caret_or_focus_changed` 中止；没有记录具体物理交互原因，不把中止擅自解释为用户主动切换，也不将最后两字改记为机器确认。完整收尾确认、所有编辑器兼容性、长时间／低内存压力等仍不作为全量通过项目。原始诊断保留；证据为 `outputs/qa/qq-initial-selection-physical-acceptance.json`。本次只读本地日志，没有操作 QQ／其他聊天界面，没有代发消息、检索输入框结构或改动剪贴板。
+
+## 普通屏幕的 SiriGlass 高亮请求修复（2026-10-19）
+
+用户报告 MacBook Air 普通屏幕在听写激活动画时似乎短暂变暗，要求普通 SDR 屏幕不申请 HDR／XDR 高亮。代码核对发现渲染图层始终 `wantsExtendedDynamicRangeContent=true`，仅给着色器传当前余量；这没有阻止系统级 EDR 请求。只读检测本机屏幕为 Built-in Retina Display，potential=2、current=1、reference=0。因此仅按 potential>1 判定也会让本机普通屏幕进入高亮路径。参考 Apple 的 EDR／reference-rendering 文档及本机 SDK；reference=0 只表示不支持参考渲染，并不等于所有这类屏幕都无法显示 HDR。
+
+采用保守 HUD 策略：有限 potential>1，同时有 reference>1 或当前屏幕色彩空间明确使用 PQ／HLG 才允许 EDR。其他及未知情况始终 SDR，包含报告有限 EDR 余量的普通 Apple 屏幕；无法明确识别的 HDR 配置也保持 SDR。图层创建即使用标准 linear-sRGB、关闭 EDR、清除 EDR metadata、着色器余量=1，macOS 26+ 还明确 standard 动态范围和 content headroom=1。HDR 路径保留 extended-linear 渲染。检测使用光效所在窗口的屏幕；未挂载视图不借用主屏幕能力。挂载、换屏、屏幕参数／色彩配置通知及已有定时快照都会更新图层和着色器，避免从 HDR 屏移回 SDR 后残留高亮标志。不修改系统亮度、显示预设或全局 HDR 设置。
+
+原 Metal shader 与用户压缩包仍逐字一致，rgba16Float 精度、波形模型、辉光和完整模糊均未更改；语音识别和输入路径没有变化。14 项 SiriGlass 原生测试通过，包括普通屏幕 potential=2／reference=0、HDR→SDR→HDR、未知／无效余量、实际本机窗口配置、脱离窗口后强制 SDR、背景绘制／松手清理、12 组 GPU 画面读回及原模糊覆盖。实际本机图层 EDR=false、shader headroom=1；主线程阻塞 0.75 秒仍有后台 45 帧、46 次模糊更新。上述结果不冒充物理亮度计测量或全部外接 HDR 显示器实测。证据见 `outputs/sdr-display-native-tests.log`、`outputs/qa/siri-display-range.json`、`outputs/qa/siri-render-main-stall.json`。正式构建、签名与安装随后读回。
