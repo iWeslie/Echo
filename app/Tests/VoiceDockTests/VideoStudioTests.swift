@@ -38,4 +38,55 @@ final class VideoStudioTests: XCTestCase {
     XCTAssertEqual(player.currentTime().seconds,3,accuracy:0.05)
     player.pause()
   }
+  func testMultipleRangesReplaceOverlapWithoutDuplicatingSourceAudio() {
+    let initial=StudioTimelineState().adding(start:1,end:8).adding(start:12,end:17)
+    XCTAssertEqual(initial.selected.count,2)
+    let next=initial.adding(start:4,end:14)
+    XCTAssertEqual(next.ranges.map(\.start),[1,4,14])
+    XCTAssertEqual(next.ranges.map(\.end),[4,14,17])
+    XCTAssertEqual(next.ranges.reduce(0) { $0+$1.duration },16,accuracy:0.001)
+  }
+  func testBladeSplitsSourceAndPreservesReferenceSelection() {
+    var source=StudioTimelineState().cutting(at:5,duration:20)
+    XCTAssertEqual(source.ranges.map(\.duration),[5,15])
+    XCTAssertTrue(source.selected.isEmpty)
+    source.ranges[1].selected=true
+    let cut=source.cutting(at:10,duration:20)
+    XCTAssertEqual(cut.ranges.map(\.duration),[5,5,10])
+    XCTAssertEqual(cut.selected.count,2)
+    XCTAssertEqual(cut.cutting(at:10.01,duration:20),cut)
+  }
+  func testTimelineEditsRoundTripWithoutLosingSelections() throws {
+    let state=StudioTimelineState().adding(start:1.25,end:6.75).adding(start:10,end:14)
+    XCTAssertEqual(try JSONDecoder().decode(StudioTimelineState.self,from:JSONEncoder().encode(state)),state)
+  }
+
+  @MainActor func testPassiveVideoLayerCanContinuouslyResizeWithoutWindowConstraintChanges() {
+    let view=StudioVideoSurfaceView()
+    view.videoLayer.player=AVPlayer()
+    XCTAssertEqual(view.intrinsicContentSize.width,NSView.noIntrinsicMetric)
+    for index in 0..<250 {
+      view.frame=NSRect(x:0,y:0,width:720+index%5,height:210+index%180)
+      view.needsLayout=true;view.layoutSubtreeIfNeeded()
+      XCTAssertEqual(view.videoLayer.frame,view.bounds)
+      XCTAssertTrue(view.constraints.isEmpty)
+    }
+    view.videoLayer.player=nil
+  }
+
+  @MainActor func testActualVideoEmitsCompletionAtReviewClipBoundary() async throws {
+    let url=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("outputs/qa/video-studio-fixtures/episode-01.mp4")
+    guard FileManager.default.fileExists(atPath:url.path) else { throw XCTSkip("Video acceptance fixture required") }
+    let item=AVPlayerItem(url:url)
+    item.forwardPlaybackEndTime=CMTime(seconds:0.5,preferredTimescale:16000)
+    let player=AVPlayer(playerItem:item);player.isMuted=true;player.automaticallyWaitsToMinimizeStalling=false
+    let ended=expectation(forNotification:.AVPlayerItemDidPlayToEndTime,object:item)
+    player.play()
+    await fulfillment(of:[ended],timeout:8)
+    XCTAssertEqual(player.currentTime().seconds,0.5,accuracy:0.04)
+    player.pause();player.replaceCurrentItem(with:nil)
+  }
+
 }

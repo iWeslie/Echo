@@ -391,3 +391,250 @@ struct TimelineEditor: View {
     }
   }
 }
+
+/// Source-time edits are independent of recognition. Selecting a reference never loads a model.
+struct StudioRange: Codable, Identifiable, Equatable, Sendable {
+  var id = UUID().uuidString
+  var start: Double
+  var end: Double
+  var selected = true
+  var duration: Double { end-start }
+}
+struct StudioTimelineState: Codable, Equatable, Sendable {
+  var ranges: [StudioRange] = []
+  var selected: [StudioRange] { ranges.filter(\.selected) }
+  func adding(start: Double, end: Double) -> Self {
+    guard end-start >= 0.1 else { return self }
+    var next: [StudioRange] = []
+    for r in ranges {
+      if r.end <= start || r.start >= end { next.append(r);continue }
+      if start-r.start >= 0.1 { next.append(StudioRange(start:r.start,end:start,selected:r.selected)) }
+      if r.end-end >= 0.1 { next.append(StudioRange(start:end,end:r.end,selected:r.selected)) }
+    }
+    next.append(StudioRange(start:start,end:end))
+    return Self(ranges:next.sorted { $0.start < $1.start })
+  }
+  func cutting(at time: Double, duration: Double) -> Self {
+    let containing=ranges.first { $0.start < time && $0.end > time }
+    let a=containing?.start ?? ranges.filter { $0.end <= time }.map(\.end).max() ?? 0
+    let b=containing?.end ?? ranges.filter { $0.start >= time }.map(\.start).min() ?? duration
+    guard time-a >= 0.1, b-time >= 0.1 else { return self }
+    var next=ranges.filter { $0.id != containing?.id }
+    next += [StudioRange(start:a,end:time,selected:containing?.selected ?? false),
+             StudioRange(start:time,end:b,selected:containing?.selected ?? false)]
+    return Self(ranges:next.sorted { $0.start < $1.start })
+  }
+}
+
+struct StudioSourceTimeline: View {
+  @EnvironmentObject private var store: AppState
+  let projectID: String
+  let mediaID: String
+  let source: URL
+  let duration: Double
+  let player: AVPlayer
+  let clips: [Clip]
+  @Binding var state: StudioTimelineState
+  @Binding var selection: String?
+  var busy = false
+  var review = false
+  var matched: Set<String> = []
+  var waveRevision = 0
+  var onPlay: (Clip) -> Void
+  @State private var tool = "range"
+  @State private var zoom = 1.0
+  @State private var start = 0.0
+  @State private var cursor = 0.0
+  @State private var dragStart: Double?
+  @State private var dragEnd: Double?
+  @State private var trimID: String?
+  @State private var trimEdge = ""
+  @State private var original: StudioTimelineState?
+  @State private var wave: WaveWindow?
+  @State private var error: String?
+  @State private var inputStart = 0.0
+  @State private var inputEnd = 5.0
+  @State private var precision = false
+  @State private var focusedRange: String?
+  private var span: Double { max(0.1,duration/max(1,zoom)) }
+  private var finish: Double { min(duration,start+span) }
+  private var windowID: String { "\(mediaID)-\(start)-\(finish)-\(waveRevision)" }
+  var body: some View {
+    VStack(spacing:0) {
+      HStack(spacing:12) {
+        Picker("时间线工具",selection:$tool) {
+          Label("选择",systemImage:"cursorarrow").tag("select")
+          Label("范围",systemImage:"selection.pin.in.out").tag("range")
+          Label("切分",systemImage:"scissors").tag("blade")
+        }.pickerStyle(.segmented).labelsHidden().frame(width:210).disabled(busy)
+        Button { precision.toggle() } label: { Image(systemName:"clock") }
+          .help("输入精确入点和出点").popover(isPresented:$precision) {
+            VStack(alignment:.leading,spacing:14) {
+              Text("新建参考选区").font(.headline)
+              TextField("入点（秒）",value:$inputStart,format:.number).accessibilityLabel("选区入点秒")
+              TextField("出点（秒）",value:$inputEnd,format:.number).accessibilityLabel("选区出点秒")
+              Button("添加选区") {
+                state=state.adding(start:inputStart,end:inputEnd);precision=false
+                seek(inputStart)
+              }.disabled(busy || inputStart < 0 || inputEnd > duration || inputEnd-inputStart < 0.1)
+            }.textFieldStyle(.roundedBorder).padding(20).frame(width:250)
+          }
+        Button("删除选区",systemImage:"trash") {
+          state.ranges.removeAll { $0.id == focusedRange };focusedRange=nil
+        }.labelStyle(.iconOnly).disabled(busy || focusedRange == nil).help("删除当前选区")
+        Spacer(minLength:4)
+        Text(timecode(cursor)).font(.system(.caption,design:.monospaced)).monospacedDigit()
+        Image(systemName:"minus.magnifyingglass").foregroundStyle(.secondary)
+        Slider(value:$zoom,in:1...max(2,min(256,duration/2))).frame(width:100)
+          .accessibilityLabel("时间线缩放")
+        Button("全片") { zoom=1;start=0 }.controlSize(.small)
+      }.controlSize(.small).padding(.horizontal,16).padding(.vertical,10)
+      Divider()
+      GeometryReader { geo in
+        ZStack(alignment:.topLeading) {
+          AppSurface.content
+          StudioFilmstrip(source:source,player:player,start:start,end:finish)
+            .frame(height:44).padding(.top,28).allowsHitTesting(false)
+          timelineCanvas(size:geo.size)
+        }.clipped().contentShape(Rectangle())
+          .gesture(DragGesture(minimumDistance:0).onChanged { value in
+            guard !busy else { return }
+            let a=seconds(value.startLocation.x,width:geo.size.width)
+            let b=seconds(value.location.x,width:geo.size.width)
+            if original == nil {
+              original=state;player.pause()
+              if tool == "select",value.startLocation.y >= 94,value.startLocation.y < 141,
+                 let range=state.ranges.first(where: { a >= $0.start-8/geo.size.width*span && a <= $0.end+8/geo.size.width*span }) {
+                if abs(a-range.start)/span*geo.size.width < 8 { trimID=range.id;trimEdge="start" }
+                else if abs(a-range.end)/span*geo.size.width < 8 { trimID=range.id;trimEdge="end" }
+              }
+            }
+            if let id=trimID,let index=state.ranges.firstIndex(where: { $0.id == id }) {
+              let sorted=state.ranges.sorted { $0.start < $1.start }
+              let before=sorted.filter { $0.end <= state.ranges[index].start && $0.id != id }.map(\.end).max() ?? 0
+              let after=sorted.filter { $0.start >= state.ranges[index].end && $0.id != id }.map(\.start).min() ?? duration
+              if trimEdge == "start" { state.ranges[index].start=max(before,min(state.ranges[index].end-0.1,b)) }
+              else { state.ranges[index].end=min(after,max(state.ranges[index].start+0.1,b)) }
+            } else if tool == "range" { dragStart=min(a,b);dragEnd=max(a,b) }
+            cursor=b
+          }.onEnded { value in
+            defer { original=nil;trimID=nil;trimEdge="";dragStart=nil;dragEnd=nil }
+            guard !busy else { return }
+            let time=seconds(value.location.x,width:geo.size.width)
+            if trimID != nil { return }
+            if tool == "blade" {
+              state=state.cutting(at:time,duration:duration)
+            } else if tool == "range",let a=dragStart,let b=dragEnd,b-a>=0.1 {
+              state=state.adding(start:a,end:b);focusedRange=state.ranges.first { abs($0.start-a)<0.001 }?.id
+            } else if value.location.y >= 147,
+                      let clip=clips.first(where: { Double($0.start_ms)/1000 <= time && Double($0.end_ms)/1000 >= time }) {
+              selection=clip.id
+            } else if tool == "select",let index=state.ranges.firstIndex(where: { $0.start<=time && $0.end>=time }) {
+              state.ranges[index].selected.toggle();focusedRange=state.ranges[index].id
+            }
+            seek(time)
+          })
+          .accessibilityLabel("视频与声音时间线，范围工具拖动圈选，切分工具点击分割，选择工具点击高亮参考片段")
+      }.frame(minHeight:205,idealHeight:220,maxHeight:240)
+      if zoom > 1 {
+        Slider(value:$start,in:0...max(0.001,duration-span)).accessibilityLabel("时间线可见起点")
+          .controlSize(.mini).padding(.horizontal,16)
+      }
+      HStack(spacing:14) {
+        Text(review ? "点选候选片段，在上方核对原声与字幕" : tool == "blade" ? "点击切分；切换选择工具高亮目标声音" : tool == "select" ? "点击切换参考片段 · 拖动边缘裁剪" : "在画面或波形上拖动，圈选多段目标声音（每段 3–15 秒）")
+          .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        Spacer(minLength:0)
+        legend("参考",.accentColor);legend("候选",.blue);legend("已接受",.green);legend("排除",.gray)
+      }.padding(.horizontal,16).padding(.vertical,8)
+      if let error { Text(error).font(.caption).foregroundStyle(.orange).padding(.horizontal,16) }
+      ScrollView(.horizontal) {
+        HStack(spacing:6) {
+          ForEach(Array(state.ranges.enumerated()),id:\.element.id) { index,range in
+            Button {
+              guard !busy,let i=state.ranges.firstIndex(where: { $0.id == range.id }) else { return }
+              state.ranges[i].selected.toggle();focusedRange=range.id
+              if range.start < start || range.end > finish { start=min(max(0,duration-span),max(0,range.start-1)) }
+              seek(range.start)
+            } label: {
+              Label("\(index+1) · \(timecode(range.start))–\(timecode(range.end))",systemImage:range.selected ? "checkmark.circle.fill" : "circle")
+                .font(.system(.caption2,design:.monospaced))
+            }.tint(range.selected ? .accentColor : .secondary)
+              .help(range.duration < 3 || range.duration > 15 ? "需要裁剪到 3–15 秒后匹配" : "点击切换是否作为目标声音")
+              .contextMenu {
+                Button("删除选区",role:.destructive) { state.ranges.removeAll { $0.id == range.id } }
+                  .disabled(busy)
+              }
+          }
+        }.padding(.horizontal,16).padding(.bottom,9)
+      }.frame(height:state.ranges.isEmpty ? 0 : 30)
+    }.background(AppSurface.content)
+      .onAppear { if review { tool="select" } }
+      .onChange(of:review) { _,value in tool=value ? "select" : "range" }
+      .task(id:windowID) {
+        do {
+          try await Task.sleep(for:.milliseconds(150))
+          let next:WaveWindow=try await store.engine.get("/v1/projects/\(projectID)/media/\(mediaID)/waveform?start=\(start)&end=\(finish)&width=1400")
+          guard !Task.isCancelled else { return };wave=next;error=nil
+        } catch is CancellationError {} catch { self.error="正在准备波形；现在也可在画面轨上圈选。" }
+      }
+      .onChange(of:zoom) { _,_ in start=min(start,max(0,duration-span)) }
+      .onReceive(Timer.publish(every:0.1,on:.main,in:.common).autoconnect()) { _ in
+        let time=player.currentTime().seconds
+        if original == nil,time.isFinite { cursor=time }
+      }
+  }
+  private func legend(_ title:String,_ color:Color) -> some View {
+    HStack(spacing:4) { Circle().fill(color).frame(width:5,height:5);Text(title) }.font(.caption2).foregroundStyle(.secondary)
+  }
+  private func seconds(_ x:Double,width:Double) -> Double { max(0,min(duration,start+max(0,min(1,x/width))*(finish-start))) }
+  private func seek(_ time:Double) { player.pause();player.seek(to:CMTime(seconds:time,preferredTimescale:16000),toleranceBefore:.zero,toleranceAfter:.zero) }
+  private func timecode(_ t:Double) -> String { String(format:"%02d:%02d.%01d",Int(max(0,t))/60,Int(max(0,t))%60,Int(max(0,t)*10)%10) }
+  private func timelineCanvas(size:CGSize) -> some View {
+    Canvas { context,size in
+      func x(_ t:Double) -> Double { (t-start)/max(0.001,finish-start)*size.width }
+      func box(_ a:Double,_ b:Double,_ y:Double,_ h:Double) -> CGRect {
+        CGRect(x:max(0,x(a)),y:y,width:max(1,min(size.width,x(b))-max(0,x(a))),height:h)
+      }
+      let interval=max(0.1,pow(10,floor(log10(max(1,span/8)))))
+      let step=span/interval>18 ? interval*5 : interval
+      for t in stride(from:ceil(start/step)*step,through:finish,by:step) {
+        let px=x(t);var p=Path();p.move(to:CGPoint(x:px,y:19));p.addLine(to:CGPoint(x:px,y:size.height))
+        context.stroke(p,with:.color(.secondary.opacity(0.12)),lineWidth:1)
+        context.draw(Text(timecode(t)).font(.system(size:9,design:.monospaced)).foregroundStyle(.secondary),at:CGPoint(x:px+3,y:10),anchor:.leading)
+      }
+      if let wave, abs(wave.start-start)<0.01,abs(wave.end-finish)<0.05 {
+        var p=Path()
+        for (i,pair) in wave.peaks.enumerated() where pair.count == 2 {
+          let px=Double(i)/Double(max(1,wave.peaks.count-1))*size.width
+          p.move(to:CGPoint(x:px,y:83-pair[0]*10));p.addLine(to:CGPoint(x:px,y:83-pair[1]*10))
+        };context.stroke(p,with:.color(.secondary.opacity(0.7)),lineWidth:1)
+      }
+      for (index,r) in state.ranges.enumerated() where r.end>=start && r.start<=finish {
+        let rect=box(r.start,r.end,99,36)
+        context.fill(Path(roundedRect:rect,cornerRadius:4),with:.color(r.selected ? .accentColor.opacity(0.3) : .secondary.opacity(0.12)))
+        context.stroke(Path(roundedRect:rect,cornerRadius:4),with:.color(r.selected ? .accentColor : .secondary.opacity(0.4)),lineWidth:r.selected ? 2 : 1)
+        context.draw(Text("\(r.selected ? "✓ " : "")\(index+1)").font(.system(size:10,weight:.semibold)),at:CGPoint(x:rect.minX+5,y:rect.midY),anchor:.leading)
+        if r.id == focusedRange {
+          context.fill(Path(CGRect(x:rect.minX+2,y:rect.minY+10,width:2,height:16)),with:.color(.accentColor))
+          context.fill(Path(CGRect(x:rect.maxX-4,y:rect.minY+10,width:2,height:16)),with:.color(.accentColor))
+        }
+      }
+      for c in clips where Double(c.end_ms)/1000>=start && Double(c.start_ms)/1000<=finish {
+        let excluded = !(c.quality_issues ?? []).isEmpty || c.status == "rejected"
+        let color:Color=excluded ? .gray : c.status == "accepted" ? .green : matched.contains(c.id) ? .blue : .secondary
+        let rect=box(Double(c.start_ms)/1000,Double(c.end_ms)/1000,151,40)
+        context.fill(Path(roundedRect:rect,cornerRadius:4),with:.color(color.opacity(c.id == selection ? 0.55 : 0.25)))
+        context.stroke(Path(roundedRect:rect,cornerRadius:4),with:.color(c.id == selection ? .primary : color.opacity(0.6)),lineWidth:c.id == selection ? 2 : 1)
+        if rect.width>30 {
+          context.draw(Text(excluded ? "× \((c.quality_issues ?? []).first ?? "已拒绝")" : String(c.text.prefix(max(1,Int(rect.width/11))))).font(.system(size:10)),at:CGPoint(x:rect.minX+5,y:rect.midY),anchor:.leading)
+        }
+      }
+      if let a=dragStart,let b=dragEnd {
+        let rect=box(a,b,28,111)
+        context.fill(Path(rect),with:.color(.accentColor.opacity(0.2)));context.stroke(Path(rect),with:.color(.accentColor),lineWidth:1)
+      }
+      var p=Path();p.move(to:CGPoint(x:x(cursor),y:22));p.addLine(to:CGPoint(x:x(cursor),y:194))
+      context.stroke(p,with:.color(.red),lineWidth:1)
+    }.allowsHitTesting(false)
+  }
+}

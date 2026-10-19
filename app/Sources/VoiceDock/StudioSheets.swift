@@ -10,7 +10,7 @@ struct MediaImport: Identifiable {
   var tracks: [String] = []
   var subtitles: [Subtitle] = []
   var stream = 0
-  var subtitle = -2
+  var subtitle = -1
   var error: String?
   var imported = false
 }
@@ -33,7 +33,7 @@ struct MediaImportSheet: View {
   }
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "导入素材", subtitle: "逐个选择音轨与字幕，原始文件保留在原处。")
+      SheetHeader(title: "导入素材", subtitle: "导入一个系列的视频，原始文件保留在原处。")
       HSplitView {
         List(entries, selection: $selection) { item in
           Label {
@@ -62,11 +62,9 @@ struct MediaImportSheet: View {
                     Text(track).tag(index)
                   }
                 }
-                Picker("参考字幕", selection: $entries[index].subtitle) {
-                  Text("自动选择文字字幕或同名 SRT").tag(-2)
-                  Text("不使用").tag(-1)
-                  ForEach(entries[index].subtitles) { Text($0.name).tag($0.id) }
-                }
+                LabeledContent("字幕来源",value:"画面内嵌字幕")
+                Text("选片完成后，在本机识别画面中的文字，并与语音转写核对。")
+                  .font(.caption).foregroundStyle(.secondary)
               }
             }
           }.formStyle(.grouped).disabled(busy || entries[index].imported)

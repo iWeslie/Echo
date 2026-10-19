@@ -178,15 +178,17 @@ struct StudioClipBrowser: View {
 /// Direct AppKit ownership avoids the SwiftUI VideoPlayer subclass bridge during window recreation.
 struct NativeVideoPlayer: NSViewRepresentable {
   let player: AVPlayer
+  var showsControls = true
   func makeNSView(context:Context) -> AVPlayerView {
     let view=AVPlayerView()
-    view.controlsStyle = .floating
+    view.controlsStyle = showsControls ? .floating : .none
     view.videoGravity = .resizeAspect
     view.player=player
     return view
   }
   func updateNSView(_ view:AVPlayerView,context:Context) {
     if view.player !== player { view.player=player }
+    view.controlsStyle = showsControls ? .floating : .none
   }
   static func dismantleNSView(_ view:AVPlayerView,coordinator:()) { view.player=nil }
 }

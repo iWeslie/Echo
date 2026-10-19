@@ -127,3 +127,115 @@ def test_matching_and_ocr_changes_reuse_acoustic_cache_but_audio_options_do_not(
     assert studio.pipeline_signature(info,dict(roi=[0,0,1,1],match=dict(threshold=.9),action='analyze',ocr=True),'asr-standard')==base
     assert studio.pipeline_signature(info,dict(single_speaker=True),'asr-standard')!=base
     assert studio.pipeline_signature(info,{},'asr-quality')!=base
+
+
+def test_timeline_is_durable_and_selection_never_loads_models(monkeypatch):
+    pid,mid,folder=registered()
+    monkeypatch.setattr(studio.models,'transcribe',lambda *_:pytest.fail('selection must not transcribe'))
+    value=dict(ranges=[dict(id='a',start=1,end=5,selected=True),dict(id='b',start=10,end=16,selected=False)])
+    assert video.timeline(pid,mid,value)==value
+    assert video.timeline(pid,mid)==value
+    assert video.validate_references(pid,[mid])==[(mid,value['ranges'][0])]
+    assert (folder/'timeline.json').is_file()
+
+
+@pytest.mark.parametrize('ranges',[
+    [dict(id='a',start=-1,end=5,selected=True)],
+    [dict(id='a',start=30,end=40,selected=True)],
+    [dict(id='a',start=float('nan'),end=5)],
+    [dict(id='a',start=1,end=5),dict(id='a',start=7,end=10)],
+    [dict(id='a',start=1,end=5),dict(id='b',start=4,end=10)],
+    [dict(id='../bad',start=1,end=5)],
+    [dict(id='a',start=1,end=5,selected='true')],
+])
+def test_timeline_rejects_invalid_edits_without_overwriting_saved_state(ranges):
+    pid,mid,_=registered()
+    saved=video.timeline(pid,mid,dict(ranges=[dict(id='good',start=1,end=5,selected=True)]))
+    with pytest.raises(ValueError): video.timeline(pid,mid,dict(ranges=ranges))
+    assert video.timeline(pid,mid)==saved
+
+
+def test_reference_duration_validated_before_expensive_analysis():
+    pid,mid,_=registered()
+    with pytest.raises(ValueError,match='至少一段'): video.validate_references(pid,[mid])
+    video.timeline(pid,mid,dict(ranges=[dict(id='short',start=0,end=1,selected=True)]))
+    with pytest.raises(ValueError,match='3–15'): video.validate_references(pid,[mid])
+
+
+def test_unsuitable_material_keeps_reasons_and_cannot_enter_training_dataset():
+    pid,mid,_=registered()
+    with store.project_db(pid) as db:
+        for cid,seed,music in [('seed',1,0),('good',0,0),('music',0,.9)]:
+            db.execute("INSERT INTO candidates(id,media_id,start_ms,end_ms,text,dur_s,seed,embedding,snr_db,accomp_ratio) VALUES(?,?,0,4000,'真实转写',4,?,'[1,0]',20,?)",(cid,mid,seed,music))
+    matches=video.match_candidates(pid,dict(max_accomp=.2,min_snr=10,reference_only=True))
+    assert {r['id'] for r in matches}=={'seed','good'}
+    assert video.exclusions(pid)=={'music':['背景音乐偏高']}
+    with pytest.raises(ValueError,match='不适合训练'): video.ensure_training_quality(pid,[dict(id='music')])
+    video.ensure_training_quality(pid,[dict(id='good')])
+
+
+def test_frame_only_workflow_never_falls_back_to_sidecar_subtitles():
+    from voicedock.subtitles import reference_cues
+    pid,mid,folder=registered()
+    (folder/'subtitles.json').write_text(json.dumps([dict(start=0,end=3,text='sidecar')]))
+    assert reference_cues(folder,frame_only=True)==[]
+    (folder/'ocr-subtitles.json').write_text(json.dumps(dict(cues=[dict(start=0,end=3,text='画面字幕')])))
+    assert reference_cues(folder,frame_only=True)[0]['text']=='画面字幕'
+
+
+def test_matching_reference_only_does_not_use_other_accepted_speakers():
+    pid,mid,_=registered()
+    with store.project_db(pid) as db:
+        for cid,seed,status,embedding in [('seed',1,'pending','[1,0]'),('unrelated',0,'accepted','[0,1]'),('target',0,'pending','[0,1]')]:
+            db.execute("INSERT INTO candidates(id,media_id,start_ms,end_ms,text,dur_s,seed,status,embedding) VALUES(?,?,0,4000,'voice',4,?,?,?)",(cid,mid,seed,status,embedding))
+    assert {r['id'] for r in video.match_candidates(pid,dict(reference_only=True))}=={'seed'}
+
+
+def test_quality_exclusions_cannot_be_bypassed_by_accept_button_or_voice_api():
+    from fastapi.testclient import TestClient
+    from voicedock.server import app,TOKEN
+    pid,mid,_=registered()
+    with store.project_db(pid) as db:
+        db.execute("INSERT INTO candidates(id,media_id,start_ms,end_ms,text,dur_s) VALUES('bad_clip',?,0,4000,'speech',4)",(mid,))
+    video.atomic(store.ROOT/'projects'/pid/'review-queue.json',dict(clip_ids=[],excluded={'bad_clip':['背景音乐偏高']}))
+    client=TestClient(app,headers={'Authorization':'Bearer '+TOKEN})
+    assert client.patch('/v1/clips/bad_clip',json=dict(project_id=pid,status='accepted')).status_code==400
+    listed=client.get(f'/v1/projects/{pid}/candidates').json()
+    assert listed[0]['quality_issues']==['背景音乐偏高']
+    assert client.post('/v1/voices',json=dict(project_id=pid,clip_id='bad_clip',name='bad')).status_code==400
+
+
+def test_measured_accompaniment_energy_excludes_training_material(monkeypatch):
+    import numpy as np
+    import soundfile as sf
+    from voicedock import analysis
+    pid,mid,folder=registered(duration=4)
+    t=np.arange(64000,dtype=np.float32)/16000
+    sf.write(folder/'analysis.flac',.1*np.sin(t*2*np.pi*180),16000)
+    sf.write(folder/'accomp.wav',.3*np.sin(t*2*np.pi*440),16000)
+    monkeypatch.setattr(analysis,'embedding',lambda *_:np.ones(192,dtype=np.float32))
+    monkeypatch.setattr(analysis,'overlap_ratio',lambda *_:0)
+    row=dict(media_id=mid,start_ms=0,end_ms=4000,text='voice',dur_s=4)
+    metrics=studio.measure_clip(pid,row)
+    assert metrics['accomp_ratio']>8
+    assert '背景音乐偏高' in video.quality_issues(dict(row,**metrics),dict(max_accomp=.2))
+
+
+def test_reference_audio_cache_invalidates_after_pipeline_changes(monkeypatch):
+    import numpy as np
+    import soundfile as sf
+    pid,mid,folder=registered(duration=4)
+    sf.write(folder/'analysis.flac',np.ones(64000,dtype=np.float32)*.05,16000)
+    video.timeline(pid,mid,dict(ranges=[dict(id='reference',start=0,end=4,selected=True)]))
+    (folder/'stage-10.done').write_text('signature-one')
+    calls=[]
+    def recognize(audio): calls.append(len(audio));return 'recognized '+str(len(calls))
+    monkeypatch.setattr(studio.models,'transcribe',recognize)
+    monkeypatch.setattr(studio,'measure_clip',lambda *args:dict(embedding='[1,0]',snr_db=30,overlap=0,accomp_ratio=0,clip_ratio=0))
+    video.create_references(pid,[mid],dict(log=[]))
+    video.create_references(pid,[mid],dict(log=[]))
+    assert calls==[64000]
+    (folder/'stage-10.done').write_text('signature-two')
+    video.create_references(pid,[mid],dict(log=[]))
+    assert calls==[64000,64000]
+    with store.project_db(pid) as db: assert db.execute('SELECT text FROM candidates').fetchone()[0]=='recognized 2'

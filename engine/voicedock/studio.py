@@ -172,7 +172,7 @@ def measure_clip(pid, row):
 def pipeline_signature(info,options,asr):
     defaults=dict(clean_recording=False,single_speaker=False,
         separator_model="model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt",
-        min_duration=3,pyannote=False,cluster_threshold=0.65,word_alignment=True)
+        min_duration=3,pyannote=False,cluster_threshold=0.65,word_alignment=True,frame_subtitles_only=False)
     # OCR region and matching thresholds do not change acoustic inference.
     settings={key:options.get(key,value) for key,value in defaults.items()}
     return hashlib.sha256(json.dumps(dict(pipeline_version=7,source=info.get('fingerprint'),
@@ -229,7 +229,7 @@ def pipeline(pid, mid, options, jid):
     def inspect():
         from .subtitles import extract
         probe(source)
-        cues=extract(source,info,folder,FFMPEG,run)
+        cues=[] if options.get('frame_subtitles_only') else extract(source,info,folder,FFMPEG,run)
         (folder/"subtitles.json").write_text(json.dumps(cues,ensure_ascii=False))
         if cues: job["log"].append(f"提取 {len(cues)} 条本地字幕用于核对")
     stage(1, "探测素材与字幕", inspect)
@@ -374,7 +374,7 @@ def pipeline(pid, mid, options, jid):
         from .subtitles import compare
         stamps=json.loads((folder/"diarization.json").read_text())
         from .subtitles import reference_cues
-        cues=reference_cues(folder)
+        cues=reference_cues(folder,frame_only=options.get("frame_subtitles_only",False))
         results=[]
         cache=folder/("transcription-"+signature[:12]);cache.mkdir(exist_ok=True)
         with sf.SoundFile(folder/("vocals16.flac" if (folder/"vocals16.flac").exists() else "analysis.flac")) as stream:
@@ -547,8 +547,10 @@ def export_clip(pid, cid, path=None):
 def dataset(pid):
     with store.project_db(pid) as db:
         clips = store.rows(
-            db, "SELECT * FROM candidates WHERE status='accepted' AND deleted=0 ORDER BY id"
+            db, "SELECT * FROM candidates WHERE status='accepted' AND deleted=0 AND id NOT LIKE 'reference_%' ORDER BY id"
         )
+    from .video_studio import ensure_training_quality
+    ensure_training_quality(pid,clips)
     if len(clips) < 2:
         raise ValueError("至少需要两条已接受片段才能划分训练集和验证集")
     root = store.ROOT / "projects" / pid / "datasets" / store.uid("dataset")
@@ -586,6 +588,10 @@ def dataset(pid):
         (root / f"{name}.jsonl").write_text(
             "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in group)
         )
+    manifest=dict(project_id=pid,created_at=store.now(),sample_rate=24000,
+        clips=[{key:clip.get(key) for key in ('id','media_id','start_ms','end_ms','text','subtitle_text',
+                'subtitle_difference','snr_db','accomp_ratio','overlap','clip_ratio')} for clip in clips])
+    (root/'review-manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2))
     return dict(path=str(root), train=split, val=len(records) - split)
 
 
@@ -597,6 +603,8 @@ def create_voice(payload):
     root = store.ROOT / "voices" / vid
     (root / "ref").mkdir(parents=True)
     if payload.get("clip_id"):
+        from .video_studio import ensure_training_quality
+        ensure_training_quality(payload['project_id'],[dict(id=payload['clip_id'])])
         path, clip = export_clip(
             payload["project_id"], payload["clip_id"], root / "ref/calm.wav"
         )

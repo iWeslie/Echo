@@ -55,6 +55,8 @@ struct StudioVideoPane: View {
   var visibleEnd: Double? = nil
   var preferredHeight: CGFloat = 260
   var showsFilmstrip = true
+  var fillsAvailableHeight = false
+  var showsControls = false
   @State private var aspect = 16.0/9
   @State private var moveOrigin: SubtitleRegion?
   @State private var resizeOrigin: SubtitleRegion?
@@ -69,7 +71,7 @@ struct StudioVideoPane: View {
         let video = SubtitleRegion.videoRect(in: geometry.size, aspect: aspect)
         ZStack {
           Color.black
-          NativeVideoPlayer(player: player)
+          StudioVideoSurface(player:player)
           if editingRegion {
             Rectangle().fill(.black.opacity(0.15)).allowsHitTesting(false)
             Rectangle().strokeBorder(.yellow, style: StrokeStyle(lineWidth: 2, dash: [6,3]))
@@ -105,7 +107,8 @@ struct StudioVideoPane: View {
               .padding().background(.regularMaterial,in:RoundedRectangle(cornerRadius:8))
           }
         }.clipShape(RoundedRectangle(cornerRadius:8))
-      }.frame(height:preferredHeight)
+      }.frame(minHeight:fillsAvailableHeight ? 120 : preferredHeight,
+              maxHeight:fillsAvailableHeight ? .infinity : preferredHeight)
       if editingRegion {
         HStack {
           Label("只显示一个识别框 · 拖动移动，右下角缩放",systemImage:"viewfinder")
@@ -190,5 +193,37 @@ struct StudioFilmstrip: View {
           }
         }
       }
+  }
+}
+
+
+/// A passive video layer has no controls, intrinsic-size KVO or Auto Layout dependencies.
+/// Its layer follows the hosting view without invalidating window constraints during resize.
+struct StudioVideoSurface: NSViewRepresentable {
+  let player:AVPlayer
+  func makeNSView(context:Context) -> StudioVideoSurfaceView {
+    let view=StudioVideoSurfaceView();view.videoLayer.player=player;return view
+  }
+  func updateNSView(_ view:StudioVideoSurfaceView,context:Context) {
+    if view.videoLayer.player !== player { view.videoLayer.player=player }
+  }
+  static func dismantleNSView(_ view:StudioVideoSurfaceView,coordinator:()) { view.videoLayer.player=nil }
+}
+final class StudioVideoSurfaceView:NSView {
+  let videoLayer=AVPlayerLayer()
+  override init(frame:NSRect) {
+    super.init(frame:frame)
+    wantsLayer=true
+    videoLayer.videoGravity = .resizeAspect
+    layer?.addSublayer(videoLayer)
+  }
+  convenience init() { self.init(frame:.zero) }
+  required init?(coder:NSCoder) { fatalError("init(coder:) has not been implemented") }
+  override var intrinsicContentSize:NSSize { NSSize(width:NSView.noIntrinsicMetric,height:NSView.noIntrinsicMetric) }
+  override func layout() {
+    super.layout()
+    CATransaction.begin();CATransaction.setDisableActions(true)
+    if videoLayer.frame != bounds { videoLayer.frame=bounds }
+    CATransaction.commit()
   }
 }

@@ -100,7 +100,7 @@ def coalesce(samples, interval=0.5, end=None):
 def refresh_comparisons(pid, mid):
     from .subtitles import compare, reference_cues
     _,folder=media(pid,mid)
-    cues=reference_cues(folder)
+    cues=reference_cues(folder,frame_only=True)
     with store.project_db(pid) as db:
         for row in db.execute('SELECT * FROM candidates WHERE media_id=?', (mid,)).fetchall():
             value=compare(cues,row['start_ms']/1000,row['end_ms']/1000,row['text'])
@@ -156,18 +156,19 @@ def series(pid, mids, options, jid):
     action=options.get('action','prepare')
     if action not in ['prepare','ocr','analyze']: raise ValueError('无效的视频工作流')
     roi=region(options.get('roi',DEFAULT_ROI))
+    if options.get('timeline_references'): validate_references(pid,mids)
     failures=[]
     for index,mid in enumerate(mids):
         check(job)
         job.update(media_id=mid,series_index=index,series_total=len(mids),progress=index/len(mids),message=f'处理视频 {index+1}/{len(mids)}')
         try:
             if action=='prepare': prepare(pid,mid,job)
-            elif action=='ocr': ocr(pid,mid,roi,job)
+            elif action=='ocr': ocr(pid,mid,(json.loads((media(pid,mid)[1]/'subtitle-region.json').read_text())['roi'] if (media(pid,mid)[1]/'subtitle-region.json').exists() else roi),job)
             else:
                 if options.get('ocr',True):
                     row,_=media(pid,mid)
                     if any(s.get('codec_type')=='video' for s in json.loads(row['data']).get('streams',[])):
-                        ocr(pid,mid,roi,job)
+                        ocr(pid,mid,(json.loads((media(pid,mid)[1]/'subtitle-region.json').read_text())['roi'] if (media(pid,mid)[1]/'subtitle-region.json').exists() else roi),job)
                 studio.pipeline(pid,mid,options,jid)
                 # pipeline completes a file; the series remains running until every file is done.
                 job['state']='running'
@@ -178,6 +179,7 @@ def series(pid, mids, options, jid):
             job['log'].append(f'视频 {index+1}/{len(mids)} 失败：{exc}')
         job['progress']=(index+1)/len(mids)
     if action=='analyze' and not failures and options.get('auto_collect',True):
+        if options.get('timeline_references'): create_references(pid,mids,job)
         with store.project_db(pid) as db:
             has_seed=db.execute("SELECT 1 FROM candidates WHERE seed=1 AND deleted=0 AND status!='rejected' LIMIT 1").fetchone()
         if has_seed:
@@ -214,9 +216,12 @@ def status(pid,mid,include_cues=False):
 def match_candidates(pid: str, payload: dict):
     with store.project_db(pid) as db:
         clips = store.rows(db, "SELECT * FROM candidates WHERE deleted=0")
-        positives = [r for r in clips if (r["seed"] and r['status'] != 'rejected') or r["status"] == "accepted"]
+        positives = [r for r in clips if (r["seed"] and r['status'] != 'rejected') or (not payload.get("reference_only") and r["status"] == "accepted")]
         if not positives:
             raise ValueError("请先标记目标人物种子")
+        if payload.get('reference_only'):
+            positives=[r for r in positives if not quality_issues(r,payload)]
+            if not positives: raise ValueError('高亮参考片段质量不达标，请选择更清晰、没有音乐或重叠说话的片段')
         if not all(json.loads(r["embedding"]) for r in clips):
             from fastapi import HTTPException
             raise HTTPException(
@@ -225,19 +230,12 @@ def match_candidates(pid: str, payload: dict):
             )
         neg = [json.loads(r["embedding"]) for r in clips if r["status"] == "rejected"]
         result = []
+        excluded = {}
         for r in clips:
-            if (
-                r["status"] != "pending"
-                or not payload.get("min_duration", 3)
-                <= r["dur_s"]
-                <= payload.get("max_duration", 15)
-                or (payload.get("exclude_overlap", True) and r["overlap"])
-                or r["snr_db"] < float(payload.get("min_snr", 0))
-                or r["accomp_ratio"] > float(payload.get("max_accomp", 1))
-                or r["clip_ratio"] > float(payload.get("max_clip", 1))
-                or (payload.get("media_id") and r["media_id"] != payload["media_id"])
-            ):
-                continue
+            if payload.get('media_id') and r['media_id'] != payload['media_id']: continue
+            issues=quality_issues(r,payload)
+            if issues: excluded[r['id']]=issues
+            if r['status'] != 'pending' or issues: continue
             score = studio.match_score(
                 json.loads(r["embedding"]),
                 [json.loads(p["embedding"]) for p in positives],
@@ -246,9 +244,109 @@ def match_candidates(pid: str, payload: dict):
                 bool(r["speaker_cluster"]) and r["speaker_cluster"] in [p["speaker_cluster"] for p in positives],
             )
             db.execute("UPDATE candidates SET score=? WHERE id=?", (score, r["id"]))
-            if score >= payload.get("threshold", 0.65):
+            if score >= payload.get("threshold", 0.65) and not (payload.get('reference_only') and r['id'].startswith('reference_')):
                 result.append(dict(r, score=score))
     result=sorted(result, key=lambda r: -r["score"])
     atomic(store.ROOT/'projects'/pid/'review-queue.json',dict(
-        matched=True,clip_ids=[row['id'] for row in result],options=payload,created_at=store.now()))
+        matched=True,clip_ids=[row['id'] for row in result],excluded=excluded,options=payload,created_at=store.now()))
     return result
+
+
+def timeline(pid, mid, value=None):
+    """Non-destructive edits in source seconds; no ASR or model loading while selecting."""
+    row, folder = media(pid, mid)
+    path = folder/'timeline.json'
+    if value is None:
+        return json.loads(path.read_text()) if path.exists() else dict(ranges=[])
+    duration = float(json.loads(row['data'])['format']['duration'])
+    ranges = value.get('ranges')
+    if not isinstance(ranges, list) or len(ranges) > 1000:
+        raise ValueError('时间线最多保存 1000 个选区')
+    clean = []
+    ids = set()
+    for item in ranges:
+        cid = item.get('id')
+        if not isinstance(cid,str) or not cid or len(cid)>80 or not all(c.isalnum() or c in '-_' for c in cid) or cid in ids:
+            raise ValueError('选区标识无效或重复')
+        a,b = float(item['start']),float(item['end'])
+        if not math.isfinite(a+b) or a<0 or b>duration+0.001 or b-a<0.099:
+            raise ValueError('选区必须位于原视频内且至少 0.1 秒')
+        if not isinstance(item.get('selected',False),bool): raise ValueError('无效的选区状态')
+        clean.append(dict(id=cid,start=round(a,6),end=round(min(b,duration),6),selected=item.get('selected',False)))
+        ids.add(cid)
+    clean.sort(key=lambda x:(x['start'],x['end']))
+    if any(a['end']>b['start']+0.001 for a,b in zip(clean,clean[1:])):
+        raise ValueError('选区不能重叠，请先调整边界或删除旧选区')
+    result=dict(ranges=clean)
+    atomic(path,result)
+    return result
+
+
+def validate_references(pid,mids):
+    references=[(mid,item) for mid in mids for item in timeline(pid,mid)['ranges'] if item['selected']]
+    if not references: raise ValueError('请在时间线上选择至少一段目标声音')
+    if any(not 3<=item['end']-item['start']<=15.001 for _,item in references):
+        raise ValueError('每段目标声音需要 3–15 秒，请裁剪或切分高亮选区')
+    return references
+
+
+def create_references(pid,mids,job):
+    from .subtitles import compare, reference_cues
+    import soundfile as sf
+    for mid,item in validate_references(pid,mids):
+        check(job)
+        _,folder=media(pid,mid)
+        cid='reference_'+mid+'_'+item['id']
+        start,end=round(item['start']*16000),round(item['end']*16000)
+        marker=folder/'stage-10.done'
+        signature=marker.read_text() if marker.exists() else str((folder/'analysis.flac').stat().st_mtime_ns)
+        cache_path=folder/'reference-cache.json'
+        cache=json.loads(cache_path.read_text()) if cache_path.exists() else {}
+        identity=dict(start=start,end=end,signature=signature)
+        with store.project_db(pid) as db:
+            old=db.execute('SELECT * FROM candidates WHERE id=?',(cid,)).fetchone()
+        if old and cache.get(cid)==identity and old['start_sample']==start and old['end_sample']==end:
+            with store.project_db(pid) as db: db.execute("UPDATE candidates SET seed=1,deleted=0,status=CASE WHEN status='rejected' THEN 'pending' ELSE status END WHERE id=?",(cid,))
+            continue
+        with sf.SoundFile(folder/('vocals16.flac' if (folder/'vocals16.flac').exists() else 'analysis.flac')) as stream:
+            stream.seek(start);audio=stream.read(end-start,dtype='float32')
+        text=studio.EXECUTOR.submit(studio.models.transcribe,audio).result()
+        row=dict(id=cid,media_id=mid,start_ms=round(start/16),end_ms=round(end/16),start_sample=start,end_sample=end,
+                 text=text,dur_s=(end-start)/16000,seed=1,status='pending',tags='["reference"]')
+        row.update(studio.measure_clip(pid,row))
+        row.update(compare(reference_cues(folder,frame_only=True),start/16000,end/16000,text))
+        with store.project_db(pid) as db:
+            if old:
+                values={k:v for k,v in row.items() if k!='id'}
+                db.execute('UPDATE candidates SET '+','.join(k+'=?' for k in values)+',deleted=0 WHERE id=?',(*values.values(),cid))
+            else:
+                db.execute('INSERT INTO candidates('+','.join(row)+') VALUES('+','.join('?' for _ in row)+')',tuple(row.values()))
+        cache[cid]=identity
+        atomic(cache_path,cache)
+    # Only the highlighted timeline references participate in this workflow.
+    active={'reference_'+mid+'_'+item['id'] for mid,item in validate_references(pid,mids)}
+    with store.project_db(pid) as db:
+        for row in db.execute('SELECT id FROM candidates WHERE seed=1').fetchall():
+            if row['id'] not in active: db.execute('UPDATE candidates SET seed=0 WHERE id=?',(row['id'],))
+
+
+def quality_issues(row,options):
+    issues=[]
+    if not options.get('min_duration',3)<=row['dur_s']<=options.get('max_duration',15): issues.append('时长不符')
+    if options.get('exclude_overlap',True) and row.get('overlap'): issues.append('重叠说话')
+    if (row.get('snr_db') or 0)<float(options.get('min_snr',0)): issues.append('疑似噪声偏高')
+    if (row.get('accomp_ratio') or 0)>float(options.get('max_accomp',1)): issues.append('背景音乐偏高')
+    if (row.get('clip_ratio') or 0)>float(options.get('max_clip',1)): issues.append('音频削波')
+    if not str(row.get('text','')).strip(): issues.append('无有效转写')
+    return issues
+
+
+def exclusions(pid):
+    path=store.ROOT/'projects'/pid/'review-queue.json'
+    return json.loads(path.read_text()).get('excluded',{}) if path.exists() else {}
+
+
+def ensure_training_quality(pid,clips):
+    excluded=exclusions(pid)
+    invalid=[c['id'] for c in clips if excluded.get(c['id'])]
+    if invalid: raise ValueError('存在已标记为不适合训练的片段，请先拒绝或重新处理这些片段：'+', '.join(invalid[:5]))

@@ -76,6 +76,7 @@ struct Clip: Codable, Identifiable, Sendable {
   let subtitle_text: String?
   let subtitle_difference: Double?
   let tags: String?
+  var quality_issues: [String]? = nil
 }
 extension Clip {
   var parsedTags: [String] {

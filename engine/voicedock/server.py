@@ -374,9 +374,24 @@ async def run_pipeline(pid: str, payload: dict):
 async def series_run(pid: str, payload: dict):
     from .video_studio import series, validate_series
     mids=validate_series(pid,payload)
+    if payload.get("timeline_references"):
+        from .video_studio import validate_references
+        validate_references(pid,mids)
     jid,work=studio.start_job('series',series,pid,mids,payload)
     asyncio.create_task(asyncio.to_thread(work))
     return studio.JOBS[jid]
+
+
+@app.get('/v1/projects/{pid}/media/{mid}/timeline')
+async def get_timeline(pid: str,mid: str):
+    from .video_studio import timeline
+    return await asyncio.to_thread(timeline,pid,mid)
+
+
+@app.post('/v1/projects/{pid}/media/{mid}/timeline')
+async def save_timeline(pid: str,mid: str,payload: dict):
+    from .video_studio import timeline
+    return await asyncio.to_thread(timeline,pid,mid,payload)
 
 
 @app.get("/v1/projects/{pid}/media/{mid}/video")
@@ -416,12 +431,12 @@ def pause(jid: str):
 
 @app.get("/v1/projects/{pid}/candidates")
 def candidates(pid: str, status: str = "", limit: int = 200, offset: int = 0):
+    from .video_studio import exclusions
+    excluded=exclusions(pid)
     with store.project_db(pid) as db:
-        return store.rows(
-            db,
-            "SELECT * FROM candidates WHERE deleted=0 AND (?='' OR status=?) ORDER BY score DESC,start_ms LIMIT ? OFFSET ?",
-            (status, status, min(500, max(1, limit)), max(0, offset)),
-        )
+        result=store.rows(db,"SELECT * FROM candidates WHERE deleted=0 AND (?='' OR status=?) ORDER BY score DESC,start_ms LIMIT ? OFFSET ?",
+                          (status,status,min(500,max(1,limit)),max(0,offset)))
+    return [dict(row,quality_issues=excluded.get(row['id'],[])) for row in result]
 
 
 @app.patch("/v1/clips/{cid}")
@@ -432,6 +447,9 @@ def update_clip(cid: str, payload: dict):
     if 'seed' in values and values['seed'] not in [0,1]: raise ValueError('无效的种子状态')
     if values.get("status","pending") not in ["pending","accepted","rejected"]: raise ValueError("无效状态")
     if values.get("status") == "rejected": values["seed"] = 0
+    if values.get('status') == 'accepted':
+        from .video_studio import exclusions
+        if exclusions(pid).get(cid): raise ValueError('此片段已被质量检查排除，请先重新处理或调整匹配条件')
     if "deleted" in values and values["deleted"] not in [0,1]: raise ValueError("无效片段可见状态")
     if "tags" in values:
         tags=values["tags"]
