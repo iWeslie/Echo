@@ -4,6 +4,23 @@ import AppKit
 @testable import VoiceDock
 
 final class LiveDictationTests: XCTestCase {
+  func testInitialCaretCanSettleWithoutValueChangeButSharesTheSameBoundedBudget() throws {
+    let value = "前文\n\n"
+    let before = try XCTUnwrap(TrackedTextRevision(value: value, range: NSRange(location: 4, length: 0)))
+    var preparation = InitialDictationPreparation()
+    let settled = try XCTUnwrap(preparation.refresh(before, value: value,
+      selection: NSRange(location: 2, length: 0), writesIssued: false, sameTarget: true))
+    XCTAssertEqual(settled.mutation(currentValue: value, replacement: "完整语音")?.resultingValue, "前文完整语音\n\n")
+    XCTAssertNil(preparation.refresh(settled, value: value, selection: NSRange(location: 0, length: 2),
+      writesIssued: false, sameTarget: true))
+    XCTAssertNil(preparation.refresh(settled, value: value, selection: NSRange(location: 2, length: 0),
+      writesIssued: true, sameTarget: true))
+    XCTAssertNotNil(preparation.refresh(settled, value: value + "\n", selection: NSRange(location: 2, length: 0),
+      writesIssued: false, sameTarget: true))
+    XCTAssertNil(preparation.refresh(settled, value: value, selection: NSRange(location: 2, length: 0),
+      writesIssued: false, sameTarget: true))
+    XCTAssertEqual(preparation.refreshes, 2)
+  }
   func testInitialPreparationRebasesBeforeSendingAndKeepsAllExistingText() throws {
     let before = try XCTUnwrap(TrackedTextRevision(value: "先前文字\n", range: NSRange(location: 4, length: 0)))
     var preparation = InitialDictationPreparation()

@@ -539,7 +539,18 @@ enum VoiceDockInputEvent {
       }
       return blocked("value_changed_before_write", observedValue: preparedValue)
     }
-    guard selectedRange(target) == desiredSelection else {
+    let preparedSelection = selectedRange(target)
+    guard preparedSelection == desiredSelection else {
+      if !cancelling,
+        let refreshed = preparation.refresh(tracked, value: preparedValue, selection: preparedSelection,
+          writesIssued: liveRevisionWritten, sameTarget: stillFocused(target)) {
+        revision = refreshed
+        initialRange = CFRange(location: refreshed.range.location, length: 0)
+        // The editor can settle its caret without changing AXValue. This is
+        // still before the first text/deletion event: prepare again from that
+        // collapsed caret, sharing the same two-refresh budget as value changes.
+        return await reviseLive(text, finalizing: finalizing)
+      }
       return blocked("selection_changed_during_write")
     }
     pendingWrite = PendingDictationWrite(before: tracked, mutation: mutation,
