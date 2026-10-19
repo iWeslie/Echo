@@ -732,3 +732,67 @@ extension LiveDictationTests {
     XCTAssertEqual(editor.value, "太牛太牛了，继续测试")
   }
 }
+
+extension LiveDictationTests {
+  @MainActor func testClaudeFirstWriteWaitsForShorterTransientSnapshotWithoutResending() async throws {
+    try await checkTransientClaudeSnapshot(prefixLength:161,suffix:"tail",transientTail:"中间读数值")
+  }
+  @MainActor func testClaudeFirstWriteWaitsForEqualLengthTransientSnapshotWithoutResending() async throws {
+    try await checkTransientClaudeSnapshot(prefixLength:163,suffix:"end",transientTail:"异值xnd")
+  }
+  @MainActor private func checkTransientClaudeSnapshot(prefixLength:Int,suffix:String,transientTail:String) async throws {
+    let prefix=String(repeating:"x",count:prefixLength)
+    let editor=CaretEditorFixture(prefix:prefix,suffix:suffix)
+    let revision=try XCTUnwrap(TrackedTextRevision(value:editor.value,range:NSRange(location:editor.caret,length:0)))
+    var intermediateReads=0
+    let writer=CaretOwnedDictationWriter(revision:revision,allowed:{ editor.focused },read:{
+      if editor.sends == 1,intermediateReads < 5 { intermediateReads+=1;return .value(prefix+transientTail) }
+      return .value(editor.value)
+    },type:{ editor.type($0) },delete:{ editor.delete($0) },event:{ editor.events.append($0) })
+    let started=await writer.update("嗯。")
+    XCTAssertTrue(started,"A first mismatching AX snapshot must not permanently abort the hold")
+    let finished=await writer.update("你说的这两个改动，主会话已经提交。",finalizing:true)
+    XCTAssertTrue(finished)
+    XCTAssertEqual(editor.value,prefix+"你说的这两个改动，主会话已经提交。"+suffix)
+    XCTAssertEqual(editor.sends,2,"Never resend an input that has already been posted")
+    XCTAssertFalse(editor.events.contains { $0.kind == .blocked })
+    XCTAssertTrue(writer.hasConfirmed)
+  }
+}
+
+extension LiveDictationTests {
+  @MainActor func testPersistentDivergenceRemainsBoundedAndNeverResendsOrDeletes() async throws {
+    let editor=CaretEditorFixture()
+    let revision=try XCTUnwrap(TrackedTextRevision(value:editor.value,range:NSRange(location:editor.caret,length:0)))
+    let writer=CaretOwnedDictationWriter(revision:revision,allowed:{ true },read:{
+      editor.sends == 0 ? .value(editor.value) : .value("应用持续显示另一份内容")
+    },type:{ editor.type($0) },delete:{ editor.delete($0) },event:{ editor.events.append($0) })
+    let live=await writer.update("嗯。")
+    XCTAssertTrue(live)
+    let value=editor.value,started=ProcessInfo.processInfo.systemUptime
+    let final=await writer.update("完整的识别结果",finalizing:true)
+    XCTAssertFalse(final)
+    XCTAssertLessThan(ProcessInfo.processInfo.systemUptime-started,1.8)
+    XCTAssertEqual(writer.status,"target_value_diverged")
+    XCTAssertEqual(editor.value,value)
+    XCTAssertEqual(editor.sends,1);XCTAssertEqual(editor.deletions,0)
+    XCTAssertEqual(editor.events.filter { $0.kind == .blocked }.count,1)
+    XCTAssertFalse(editor.events.contains { $0.kind == .confirmed })
+    let retry=await writer.update("后续也不能重发",finalizing:true)
+    XCTAssertFalse(retry);XCTAssertEqual(editor.sends,1)
+  }
+  @MainActor func testPhysicalInteractionWhileReadbackIsSettlingPreventsFurtherEdits() async throws {
+    let editor=CaretEditorFixture();let generation=editor.interactions.generation
+    let revision=try XCTUnwrap(TrackedTextRevision(value:editor.value,range:NSRange(location:editor.caret,length:0)))
+    let writer=CaretOwnedDictationWriter(revision:revision,allowed:{ editor.interactions.generation == generation },read:{
+      editor.sends == 0 ? .value(editor.value) : .value("临时读数")
+    },type:{ editor.type($0) },delete:{ editor.delete($0) },event:{ editor.events.append($0) })
+    let live=await writer.update("已经发送")
+    XCTAssertTrue(live)
+    editor.interactions.invalidate()
+    let before=editor.value
+    let final=await writer.update("禁止覆盖用户正在输入的内容",finalizing:true)
+    XCTAssertFalse(final);XCTAssertEqual(writer.status,"caret_or_focus_changed")
+    XCTAssertEqual(editor.value,before);XCTAssertEqual(editor.sends,1);XCTAssertEqual(editor.deletions,0)
+  }
+}

@@ -543,7 +543,7 @@ private final class FocusedEditorReader: @unchecked Sendable {
       liveRevisionWritten = writer.hasSent; liveRevisionConfirmed = writer.hasConfirmed
       insertedUTF16 = writer.revision.range.length
       liveRevisionStatus = writer.status
-      if writeObservation.isEmpty { writeObservation = writer.observation }
+      writeObservation = writer.observation
       return updated ? .updated : .blocked
     }
     let epoch = revisionEpoch

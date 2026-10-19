@@ -506,6 +506,9 @@ final class DictationCaretInteractions: @unchecked Sendable {
   private var pending: PendingDictationWrite?
   private var pendingTrace = true
   private var failed = false
+  private var pendingDiverged = false
+  private var divergentReads = 0
+  private var recoveredWrites = 0
   private let allowed: () -> Bool
   private let read: () async -> DictationEditorSnapshot
   private let type: (String) -> Bool
@@ -518,6 +521,7 @@ final class DictationCaretInteractions: @unchecked Sendable {
     self.type = type; self.delete = delete; self.event = event
   }
   private func block(_ reason: String, actual: String? = nil) -> Bool {
+    let firstFailure = !failed
     status = reason; failed = true
     if observation.isEmpty {
       observation = ["write_issued": hasSent ? 1 : 0, "caret_owned_keyboard": 1]
@@ -525,13 +529,26 @@ final class DictationCaretInteractions: @unchecked Sendable {
         observation.merge(DictationWriteObservation.counts(
           expected: pending?.mutation.resultingValue ?? revision.expectedValue, actual: actual, selection: nil)) { _, new in new }
       }
-      event(.blocked(reason))
     }
+    if firstFailure { event(.blocked(reason)) }
     return false
+  }
+  private func noteDivergence(_ value:String,pending:PendingDictationWrite) {
+    divergentReads += 1; pendingDiverged = true
+    if observation.isEmpty {
+      observation=DictationWriteObservation.counts(expected:pending.mutation.resultingValue,actual:value,selection:nil)
+      observation["write_issued"]=1;observation["caret_owned_keyboard"]=1
+      observation["before_utf16"]=pending.before.expectedValue.utf16.count
+      observation["owned_utf16"]=pending.mutation.replacement.utf16.count
+      observation["actual_contains_owned_text"]=pending.mutation.replacement.isEmpty ? 0 : (value.range(of:pending.mutation.replacement,options:.literal) == nil ? 0 : 1)
+    }
+    observation["divergent_readbacks"]=divergentReads
+    observation["confirmation_wait_ms"]=Int(max(0,ProcessInfo.processInfo.systemUptime-pending.issuedAt)*1000)
   }
   private func settle(attempts: Int) async -> Bool {
     guard let pending else { return true }
     let deadline = ProcessInfo.processInfo.systemUptime + (attempts >= 20 ? 1.2 : 0.12)
+    var lastDivergentValue:String?
     for attempt in 0..<attempts {
       if attempt > 0 && ProcessInfo.processInfo.systemUptime >= deadline { break }
       if attempt > 0 { try? await Task.sleep(for: .milliseconds(25)) }
@@ -543,13 +560,26 @@ final class DictationCaretInteractions: @unchecked Sendable {
       switch pending.acknowledge(value) {
       case .applied(let confirmed):
         revision = confirmed; self.pending = nil; hasConfirmed = true
+        if pendingDiverged {
+          recoveredWrites += 1;observation["recovered_writes"]=recoveredWrites
+          observation["confirmation_wait_ms"]=Int(max(0,ProcessInfo.processInfo.systemUptime-pending.issuedAt)*1000)
+          pendingDiverged=false
+        }
         status = "keyboard_revision_verified"
         if pendingTrace { event(.confirmed(pending, method: "caret_owned_keyboard_readback")) }
         return true
       case .waiting: continue
-      case .diverged: return block("target_value_diverged", actual: value)
+      case .diverged:
+        noteDivergence(value,pending:pending);lastDivergentValue=value
+        // Contenteditable AX snapshots can expose an intermediate document
+        // during a single Unicode write. Observe until it settles; never post
+        // another edit or adopt a mismatching span while this send is pending.
+        if ProcessInfo.processInfo.systemUptime-pending.issuedAt >= 1.2 {
+          return block("target_value_diverged",actual:value)
+        }
       }
     }
+    if attempts >= 20,let lastDivergentValue { return block("target_value_diverged",actual:lastDivergentValue) }
     status = "waiting_for_editor"
     return false
   }
@@ -557,7 +587,7 @@ final class DictationCaretInteractions: @unchecked Sendable {
     guard !failed else { return false }
     guard !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
     let settlingWrite = pending != nil
-    guard await settle(attempts: finalizing || cancelling ? 20 : 1) else {
+    guard await settle(attempts: finalizing || cancelling ? 48 : 1) else {
       if !failed && (finalizing || cancelling) { return block("editor_write_timeout") }
       return !failed
     }
@@ -607,7 +637,7 @@ final class DictationCaretInteractions: @unchecked Sendable {
     if count > 0, !delete(count) { return block("keyboard_delete_failed") }
     guard !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
     if !mutation.editReplacement.isEmpty, !type(mutation.editReplacement) { return block("keyboard_write_failed") }
-    guard await settle(attempts: finalizing || cancelling ? 20 : 3) else {
+    guard await settle(attempts: finalizing || cancelling ? 48 : 3) else {
       if !failed && (finalizing || cancelling) { return block("editor_write_timeout") }
       return !failed
     }
