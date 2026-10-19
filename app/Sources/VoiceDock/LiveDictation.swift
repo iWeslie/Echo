@@ -315,7 +315,7 @@ struct PendingDictationWrite {
   let issuedAt: TimeInterval
   var allowsInitialValueRefresh = false
   var allowsIntermediateKeyboardInput = false
-  var allowsFirstCaretRelocation = false
+  var allowsOwnedCaretRelocation = false
   enum Acknowledgement {
     case applied(TrackedTextRevision)
     case waiting
@@ -356,8 +356,8 @@ struct PendingDictationWrite {
           String(newTail.prefix(middle.count)).utf16.elementsEqual(middle.utf16) { return .waiting }
       }
     }
-    if allowsFirstCaretRelocation, before.range.length == 0,
-      let relocated = firstInsertion(in: value) { return relocated }
+    if allowsOwnedCaretRelocation,
+      let relocated = ownedInsertion(in: value) { return relocated }
     // A first edit can replace an editor's stale, presentation-only AX value.
     // Adopt only when the ENTIRE observed field is exactly our newly inserted
     // text (optionally its terminal newline). No other text can be overwritten.
@@ -374,8 +374,13 @@ struct PendingDictationWrite {
     }
     return .diverged
   }
-  private func firstInsertion(in value: String) -> Acknowledgement? {
-    let old = before.expectedValue
+  private func ownedInsertion(in value: String) -> Acknowledgement? {
+    // The editor may have reported an ambiguous first caret inside repeated
+    // text. Remove only our logical previous span, then require the complete
+    // original document to survive around the newly observed owned text.
+    guard let span = Range(before.range, in: before.expectedValue) else { return nil }
+    var old = before.expectedValue
+    old.removeSubrange(span)
     let added = value.utf16.count - old.utf16.count
     let full = mutation.replacement
     guard added > 0, added <= full.utf16.count else { return nil }
@@ -505,7 +510,7 @@ final class DictationCaretInteractions: @unchecked Sendable {
     guard count <= 4096, !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
     pending = PendingDictationWrite(before: revision, mutation: mutation,
       issuedAt: ProcessInfo.processInfo.systemUptime, allowsInitialValueRefresh: !hasConfirmed,
-      allowsIntermediateKeyboardInput: true, allowsFirstCaretRelocation: !hasSent)
+      allowsIntermediateKeyboardInput: true, allowsOwnedCaretRelocation: true)
     pendingTrace = !cancelling
     hasSent = true
     if !cancelling { event(.issued(text, method: "caret_owned_keyboard")) }

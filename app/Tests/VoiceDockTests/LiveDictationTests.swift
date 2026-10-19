@@ -531,8 +531,26 @@ extension LiveDictationTests {
     let before = try XCTUnwrap(TrackedTextRevision(value: "baaa", range: NSRange(location: 0, length: 0)))
     let mutation = try XCTUnwrap(before.mutation(currentValue: before.expectedValue, replacement: "a"))
     let pending = PendingDictationWrite(before: before, mutation: mutation, issuedAt: 0,
-      allowsFirstCaretRelocation: true)
+      allowsOwnedCaretRelocation: true)
     if case .diverged = pending.acknowledge("baaaa") {} else { XCTFail("More than one matching insertion span must not be adopted") }
     if case .diverged = pending.acknowledge("bcaaa") {} else { XCTFail("Foreign edits must remain blocked") }
+  }
+}
+
+
+extension LiveDictationTests {
+  @MainActor func testQQCaretWriterKeepsUpdatingAfterFirstWordMatchesRepeatedExistingText() async throws {
+    let editor = CaretEditorFixture(prefix: "太牛", suffix: "")
+    let writer = try editor.writer(predictedCaret: 0)
+    let first = await writer.update("太牛")
+    XCTAssertTrue(first)
+    XCTAssertEqual(editor.value, "太牛太牛")
+    let second = await writer.update("太牛逼了，简直！")
+    XCTAssertTrue(second)
+    XCTAssertEqual(editor.value, "太牛太牛逼了，简直！")
+    XCTAssertEqual(writer.revision.range.location, 2)
+    let third = await writer.update("太牛了，继续测试", finalizing: true)
+    XCTAssertTrue(third)
+    XCTAssertEqual(editor.value, "太牛太牛了，继续测试")
   }
 }
