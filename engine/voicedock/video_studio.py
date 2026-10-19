@@ -182,7 +182,7 @@ def series(pid, mids, options, jid):
     if action=='analyze' and not failures and options.get('auto_collect',True):
         if options.get('timeline_references'): create_references(pid,mids,job)
         with store.project_db(pid) as db:
-            has_seed=db.execute("SELECT 1 FROM candidates WHERE seed=1 AND deleted=0 AND status!='rejected' LIMIT 1").fetchone()
+            has_seed=db.execute("SELECT 1 FROM candidates WHERE seed=1 AND deleted=0 AND status!='rejected' AND "+studio.ACTIVE_CANDIDATES+" LIMIT 1").fetchone()
         if has_seed:
             check(job)
             found=match_candidates(pid,options.get('match',{}))
