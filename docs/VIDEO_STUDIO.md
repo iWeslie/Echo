@@ -30,7 +30,7 @@
 
 ## 最终候选交付读回
 
-- Release 核心源码：`d9b880e`。完整 App、DMG 和源代码归档已生成；采用与现有安装版一致的固定本机签名身份。
+- Release 核心源码：`237fca2`。完整 App、DMG 和源代码归档已生成；采用与现有安装版一致的固定本机签名身份。
 - 最终引擎 414 项、非实屏原生 78 项通过。实际安装包内置 Python、FFmpeg、Vision 组件再次跑通两集视频、自动收集、数据集／音色创建和 31 秒视频 OCR 暂停恢复。证据 `outputs/qa/video-studio-bundled-acceptance.json`。
 - 交付版 OCR worker 处理 60 张 1280×720 测试画面耗时 3.324 秒，记录物理内存峰值 95.52 MiB，处理后正常退出。这只衡量 OCR worker，不代表整 App 或长视频／多人准确率。证据 `outputs/qa/video-studio-ocr-memory.json`。
 - 最新显示检查仍为锁屏。`/Applications/VoiceDock.app` 保持原 `b3df120` 运行版本，未用替换正在运行的 App 来冒充安装完成。用户解锁后需正常退出旧版、安装候选、启动读回，然后实际验收视频画面、字幕框拖动／缩放、时间线选片与核对页。
