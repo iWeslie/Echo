@@ -463,6 +463,10 @@ struct StudioSourceTimeline: View {
   @State private var selectionOrigin:Set<String> = []
   @State private var marquee: CGRect?
   @State private var additiveSelection=false
+  @State private var dragUpdates=0
+  @State private var dragPreviewChanges=0
+  @State private var dragSeekStart=0
+  @State private var dragPreviewTime=0.0
   @State private var markIn:Double?
   @State private var frameClock=StudioFrameClock()
   @State private var scrubber=StudioScrubber()
@@ -546,7 +550,7 @@ struct StudioSourceTimeline: View {
               guard !busy,let i=state.ranges.firstIndex(where: { $0.id == range.id }) else { return }
               inputController.focus()
               if review { seek(range.start);return }
-              chooseRange(at:i,additive:NSEvent.modifierFlags.contains(.command) || NSEvent.modifierFlags.contains(.shift))
+              chooseRange(at:i,additive:inputController.isAdditiveSelection)
               if range.start < start || range.end > finish { start=min(max(0,duration-span),max(0,range.start-1)) }
               seek(range.start)
             } label: {
@@ -631,13 +635,17 @@ struct StudioSourceTimeline: View {
     let b=frameClock.position(seconds(value.location.x,width:size.width),duration:duration)
     if original == nil {
       inputController.focus();onInteract();player.pause();original=state
-      selectionOrigin=focusedRanges;additiveSelection=NSEvent.modifierFlags.contains(.command) || NSEvent.modifierFlags.contains(.shift)
+      dragUpdates=0;dragPreviewChanges=0;dragSeekStart=scrubber.issuedSeeks;dragPreviewTime=player.currentTime().seconds
+      selectionOrigin=focusedRanges;additiveSelection=inputController.isAdditiveSelection
       if !review,tool == "select",value.startLocation.y >= 99,value.startLocation.y<135,
          let r=state.ranges.first(where:{ a >= $0.start-8/size.width*span && a <= $0.end+8/size.width*span }) {
         if abs(a-r.start)/span*size.width<8 { trimID=r.id;trimEdge="start" }
         else if abs(a-r.end)/span*size.width<8 { trimID=r.id;trimEdge="end" }
       }
     }
+    dragUpdates+=1
+    let previewTime=player.currentTime().seconds
+    if previewTime.isFinite,abs(previewTime-dragPreviewTime)>0.000001 { dragPreviewChanges+=1;dragPreviewTime=previewTime }
     cursor=b;scrubber.seek(player,to:frameClock.time(b),exact:false)
     if review { return }
     if let id=trimID,let index=state.ranges.firstIndex(where:{ $0.id == id }) {
@@ -658,6 +666,10 @@ struct StudioSourceTimeline: View {
   }
   private func finishGesture(_ value:DragGesture.Value,size:CGSize) {
     guard original != nil else { return }
+    if abs(value.translation.width)+abs(value.translation.height)>3 {
+      store.debug.record("studio_drag_complete",values:["updates":dragUpdates,"preview_changes_during_drag":dragPreviewChanges,
+        "seeks_started":scrubber.issuedSeeks-dragSeekStart,"additive":additiveSelection ? 1 : 0])
+    }
     defer { original=nil;trimID=nil;trimEdge="";dragStart=nil;dragEnd=nil;marquee=nil }
     guard !busy else { return }
     let time=frameClock.position(seconds(value.location.x,width:size.width),duration:duration)
@@ -792,6 +804,7 @@ final class StudioTimelineInputView:NSView {
   var onInputTrace:([String:Int])->Void = { _ in }
   var onCommand:(String)->Bool = { _ in false }
   var keyboardActive=true
+  var selectionModifiers:NSEvent.ModifierFlags=[]
   override var acceptsFirstResponder:Bool { true }
   private var lastInputTrace=0.0
   private var monitor:Any?
@@ -823,10 +836,12 @@ final class StudioTimelineInputView:NSView {
     let matchesWindow=event.window === window
     guard matchesWindow || (event.window == nil && NSApp.keyWindow === window && event.type != .keyDown) else { return event }
     if event.type == .leftMouseDown {
+      selectionModifiers=event.modifierFlags
       keyboardActive=bounds.contains(convert(event.locationInWindow,from:nil))
       if keyboardActive { window.makeFirstResponder(self) };return event
     }
     if event.type == .keyDown {
+      selectionModifiers=event.modifierFlags
       let editing=window.firstResponder is NSTextView || window.firstResponder is NSTextField
       guard let command=Self.keyCommand(event,editingText:editing) else { return event }
       if command != "play",(!keyboardActive || window.firstResponder is NSTableView) { return event }
@@ -939,5 +954,9 @@ enum StudioTimelineSelection {
 
 @MainActor final class StudioTimelineInputController {
   weak var view:StudioTimelineInputView?
+  var isAdditiveSelection:Bool {
+    let flags=view?.selectionModifiers ?? []
+    return flags.contains(.command) || flags.contains(.shift)
+  }
   func focus() { view?.keyboardActive=true;if let view { view.window?.makeFirstResponder(view) } }
 }

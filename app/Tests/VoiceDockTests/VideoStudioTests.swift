@@ -250,6 +250,11 @@ final class VideoStudioTests: XCTestCase {
     let delete=try key(51,"\u{7f}")
     XCTAssertTrue(view.handle(delete) === delete);XCTAssertEqual(deletes,0)
     controller.focus();XCTAssertNil(view.handle(delete));XCTAssertEqual(deletes,1)
+    for flags:NSEvent.ModifierFlags in [.command,.shift,[]] {
+      let pointer=try XCTUnwrap(NSEvent.mouseEvent(with:.leftMouseDown,location:NSPoint(x:20,y:100),modifierFlags:flags,timestamp:0,windowNumber:window.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1))
+      XCTAssertTrue(view.handle(pointer) === pointer)
+      XCTAssertEqual(controller.isAdditiveSelection,!flags.isEmpty)
+    }
     let table=NSTableView(frame:NSRect(x:0,y:210,width:200,height:100));table.addTableColumn(NSTableColumn(identifier:NSUserInterfaceItemIdentifier("media")));window.contentView?.addSubview(table)
     XCTAssertTrue(window.makeFirstResponder(table));XCTAssertTrue(window.firstResponder === table,"Actual responder: \(String(describing:window.firstResponder))")
     XCTAssertTrue(view.handle(delete) === delete)
