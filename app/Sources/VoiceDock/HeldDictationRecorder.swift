@@ -7,6 +7,7 @@ import Foundation
 final class HeldDictationSession: @unchecked Sendable {
   let id = UUID()
   let began: Double
+  let caretGeneration = DictationCaretInteractions.shared.generation
   let window = HeldAudioWindow()
   let audio = BufferedDictationAudio()
   private let lock = NSLock()

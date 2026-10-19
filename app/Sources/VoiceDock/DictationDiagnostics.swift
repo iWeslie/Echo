@@ -64,7 +64,7 @@ struct DictationWriteEvent: Sendable {
 
 /// Disk work never runs on the input/animation actor. One scheduled drain and at
 /// most 64 bounded events prevent a slow disk from building an unbounded queue.
-private final class DictationTraceWriter: @unchecked Sendable {
+fileprivate final class DictationTraceWriter: @unchecked Sendable {
   private let directory: URL
   private let limit: Int
   private let name: String
@@ -122,6 +122,26 @@ private final class DictationTraceWriter: @unchecked Sendable {
     await withCheckedContinuation { continuation in
       queue.async { continuation.resume() }
     }
+  }
+}
+
+/// Installed only at real app boot (or with isolated test defaults). The C
+/// event tap can report Fn edges without waiting for the UI actor or probing apps.
+final class PhysicalDictationTrace: @unchecked Sendable {
+  private let lock = NSLock()
+  private var writer: DictationTraceWriter?
+  private var defaults: UserDefaults?
+  fileprivate func configure(writer: DictationTraceWriter, defaults: UserDefaults) {
+    lock.lock(); self.writer = writer; self.defaults = defaults; lock.unlock()
+  }
+  func record(_ stage: String, session: HeldDictationSession?, timestamp: Double, pending: Int) {
+    lock.lock(); let writer = writer; let defaults = defaults; lock.unlock()
+    guard let writer, let defaults, DebugModePreferences.enabled(defaults) else { return }
+    var row: [String: Any] = ["event": stage, "unix_time": Date().timeIntervalSince1970, "event_uptime": timestamp,
+      "recorded_uptime": ProcessInfo.processInfo.systemUptime, "pending_holds": pending]
+    if let session { row["capture_id"] = session.id.uuidString }
+    guard var bytes = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]) else { return }
+    bytes.append(10); writer.append(bytes)
   }
 }
 
@@ -387,9 +407,14 @@ enum DebugModePreferences {
     }
     append(row, to: performance)
   }
-  func record(_ event: String, values: [String: Int] = [:]) {
-    guard DebugModePreferences.enabled(defaults) else { return }
-    append(["event": event, "timestamp": ISO8601DateFormatter().string(from: Date()), "metrics": values], to: events)
+  func attach(to hotkey: HotkeyService) {
+    hotkey.physicalTrace.configure(writer: events, defaults: defaults)
+  }
+  func record(_ event: String, values: [String: Int] = [:], capture: UUID? = nil) {
+    guard activeRun, DebugModePreferences.enabled(defaults) else { return }
+    var row: [String: Any] = ["event": event, "timestamp": ISO8601DateFormatter().string(from: Date()), "metrics": values]
+    if let capture { row["capture_id"] = capture.uuidString }
+    append(row, to: events)
   }
   private func append(_ row: [String: Any], to writer: DictationTraceWriter) {
     guard var data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]) else { return }

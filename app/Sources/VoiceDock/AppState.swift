@@ -145,6 +145,9 @@ import SwiftUI
     hotkey.onPress = { [weak self] in
       guard let self else { return }
       if self.usesHeldFn {
+        self.debug.record("fn_actor_press", values: ["recording": self.recording ? 1 : 0,
+          "queued": self.queuedDictations.count, "physical_pending": self.hotkey.fnRecorder.pendingCount],
+          capture: self.hotkey.eventSession?.id)
         if let session = self.hotkey.eventSession { self.queueHeldDictation(session) }
         else if self.hotkey.fnRecorder.pendingCount >= 32 {
           self.dictationQueueNotice = "已有 32 段等待处理，请等前面的听写完成。"
@@ -204,6 +207,7 @@ import SwiftUI
     hotkey.holdMs = shortcut == "fn" ? 0 :
       defaults.object(forKey: "holdThreshold") == nil ? 250 : defaults.integer(forKey: "holdThreshold")
     debug.start(engine: engine)
+    debug.attach(to: hotkey)
     await engine.start()
     guard engine.port > 0 else { return }
     startPlaybackRelay()
@@ -294,7 +298,8 @@ import SwiftUI
   }
   private var usesHeldFn: Bool { !hotkey.custom && hotkey.keyCode == 63 && !hotkey.toggle }
   func queueHeldDictation(_ session: HeldDictationSession, target: TextInsertion? = nil, insert: Bool = true) {
-    guard !session.isCancelled else { hotkey.fnRecorder.discard(session); return }
+    debug.record("hold_received", values: ["recording": recording ? 1 : 0, "queued": queuedDictations.count], capture: session.id)
+    guard !session.isCancelled else { debug.record("hold_cancelled_before_queue", capture: session.id); hotkey.fnRecorder.discard(session); return }
     if recording && activeBufferedCapture == nil && !dictationStopRequested { finishActiveDictation() }
     if !remotePlaybackID.isEmpty { cancelRemotePlayback() }
     if conversationMic { setConversationMicrophone(false) }
@@ -307,8 +312,10 @@ import SwiftUI
     queuedDictations.append(pending)
     if session.window.isHeld { queuedCapture = pending }
     // Microphone I/O has already started on its own queue. AX cannot gate it.
-    if target == nil { pending.target.lockTarget(readContext: false) }
+    if target == nil { pending.target.lockTarget(readContext: false, caretGeneration: session.caretGeneration) }
     pending.targetReady = ProcessInfo.processInfo.systemUptime
+    debug.record("hold_target_ready", values: ["secure": pending.target.secure ? 1 : 0,
+      "enabled": pending.target.rule.enabled ? 1 : 0], capture: session.id)
     guard pending.target.rule.enabled, !pending.target.secure else {
       hotkey.fnRecorder.discard(session)
       if queuedCapture === pending { queuedCapture = nil }
@@ -341,9 +348,13 @@ import SwiftUI
     }
   }
   func resumeQueuedDictation() async {
-    guard !recording, !queuedDictations.isEmpty else { return }
+    guard !recording, !queuedDictations.isEmpty else {
+      if !queuedDictations.isEmpty { debug.record("hold_waiting_previous", values: ["queued": queuedDictations.count]) }
+      return
+    }
     let pending = queuedDictations.removeFirst()
     if queuedCapture === pending { queuedCapture = nil }
+    debug.record("hold_dequeued", capture: pending.session.id)
     insertion = pending.target
     await beginDictation(insert: pending.insert, preserveTarget: true, buffered: pending)
   }
@@ -390,6 +401,7 @@ import SwiftUI
     stable = StableText()
     transcript = ""
     hypothesis = DictationHypothesis(text: "", stableScalars: 0)
+    debug.record("recognition_starting", capture: buffered?.session.id)
     dictationDiagnostics.begin(focus: insertion.focusStatus, beganAt: buffered?.began,
       application: insertion.bundleIdentifier)
     insertion.onWriteEvent = { [weak self] event in

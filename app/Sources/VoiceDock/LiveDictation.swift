@@ -315,6 +315,7 @@ struct PendingDictationWrite {
   let issuedAt: TimeInterval
   var allowsInitialValueRefresh = false
   var allowsIntermediateKeyboardInput = false
+  var allowsFirstCaretRelocation = false
   enum Acknowledgement {
     case applied(TrackedTextRevision)
     case waiting
@@ -355,6 +356,8 @@ struct PendingDictationWrite {
           String(newTail.prefix(middle.count)).utf16.elementsEqual(middle.utf16) { return .waiting }
       }
     }
+    if allowsFirstCaretRelocation, before.range.length == 0,
+      let relocated = firstInsertion(in: value) { return relocated }
     // A first edit can replace an editor's stale, presentation-only AX value.
     // Adopt only when the ENTIRE observed field is exactly our newly inserted
     // text (optionally its terminal newline). No other text can be overwritten.
@@ -371,6 +374,37 @@ struct PendingDictationWrite {
     }
     return .diverged
   }
+  private func firstInsertion(in value: String) -> Acknowledgement? {
+    let old = before.expectedValue
+    let added = value.utf16.count - old.utf16.count
+    let full = mutation.replacement
+    guard added > 0, added <= full.utf16.count else { return nil }
+    let fragment = String(decoding: Array(full.utf16.prefix(added)), as: UTF16.self)
+    guard full.utf16.starts(with: fragment.utf16), fragment.utf16.count == added else { return nil }
+    var prefix = 0
+    for (a, b) in zip(old.utf16, value.utf16) { guard a == b else { break }; prefix += 1 }
+    var suffix = 0
+    for (a, b) in zip(old.utf16.reversed(), value.utf16.reversed()) { guard a == b else { break }; suffix += 1 }
+    let minimum = max(0, old.utf16.count - suffix)
+    var candidates: [NSRange] = []
+    var search = value.startIndex..<value.endIndex
+    for _ in 0..<64 {
+      guard let span = value.range(of: fragment, options: .literal, range: search) else { break }
+      let range = NSRange(span, in: value)
+      if range.location >= minimum, range.location <= prefix {
+        candidates.append(range)
+        if candidates.count == 2 { break }
+      }
+      guard span.lowerBound < value.endIndex else { break }
+      search = value.index(after: span.lowerBound)..<value.endIndex
+    }
+    guard !candidates.isEmpty else { return nil }
+    if added < full.utf16.count { return .waiting }
+    guard candidates.count == 1, let own = candidates.first,
+      let revision = TrackedTextRevision(value: value, range: own) else { return nil }
+    return .applied(revision)
+  }
+
 }
 
 /// Some custom text fields expose their placeholder as AXValue while empty.
@@ -382,5 +416,106 @@ enum EditorTextValue {
   }
   static func actual(_ raw: String, placeholder: String?) -> String {
     isPlaceholder(raw, placeholder: placeholder) ? "" : raw
+  }
+}
+
+
+/// A physical click or key invalidates our assumption about the real caret,
+/// synchronously in the event tap before any actor hop. No coordinates or keys
+/// are retained, and our own tagged input does not invalidate the generation.
+final class DictationCaretInteractions: @unchecked Sendable {
+  static let shared = DictationCaretInteractions()
+  private let lock = NSLock()
+  private var version: UInt64 = 0
+  var generation: UInt64 { lock.lock(); defer { lock.unlock() }; return version }
+  func invalidate() { lock.lock(); version &+= 1; lock.unlock() }
+}
+
+/// Keyboard-tail revisions for QQ: no AX range setters or selection polling.
+/// Text is still read back exactly; no ambiguous send is ever retried.
+@MainActor final class CaretOwnedDictationWriter {
+  private(set) var revision: TrackedTextRevision
+  private(set) var status = "not_attempted"
+  private(set) var hasSent = false
+  private(set) var hasConfirmed = false
+  private(set) var observation: [String: Int] = [:]
+  private var pending: PendingDictationWrite?
+  private var pendingTrace = true
+  private var failed = false
+  private let allowed: () -> Bool
+  private let read: () -> String?
+  private let type: (String) -> Bool
+  private let delete: (Int) -> Bool
+  private let event: (DictationWriteEvent) -> Void
+  init(revision: TrackedTextRevision, allowed: @escaping () -> Bool, read: @escaping () -> String?,
+       type: @escaping (String) -> Bool, delete: @escaping (Int) -> Bool,
+       event: @escaping (DictationWriteEvent) -> Void) {
+    self.revision = revision; self.allowed = allowed; self.read = read
+    self.type = type; self.delete = delete; self.event = event
+  }
+  private func block(_ reason: String, actual: String? = nil) -> Bool {
+    status = reason; failed = true
+    if observation.isEmpty {
+      observation = ["write_issued": hasSent ? 1 : 0, "caret_owned_keyboard": 1]
+      if let actual {
+        observation.merge(DictationWriteObservation.counts(
+          expected: pending?.mutation.resultingValue ?? revision.expectedValue, actual: actual, selection: nil)) { _, new in new }
+      }
+      event(.blocked(reason))
+    }
+    return false
+  }
+  private func settle(attempts: Int) async -> Bool {
+    guard let pending else { return true }
+    for attempt in 0..<attempts {
+      if attempt > 0 { try? await Task.sleep(for: .milliseconds(25)) }
+      guard !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
+      guard let value = read() else { return block("target_value_unavailable") }
+      switch pending.acknowledge(value) {
+      case .applied(let confirmed):
+        revision = confirmed; self.pending = nil; hasConfirmed = true
+        status = "keyboard_revision_verified"
+        if pendingTrace { event(.confirmed(pending, method: "caret_owned_keyboard_readback")) }
+        return true
+      case .waiting: continue
+      case .diverged: return block("target_value_diverged", actual: value)
+      }
+    }
+    status = "waiting_for_editor"
+    return false
+  }
+  func update(_ text: String, finalizing: Bool = false, cancelling: Bool = false) async -> Bool {
+    guard !failed else { return false }
+    guard !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
+    guard await settle(attempts: finalizing || cancelling ? 20 : 1) else {
+      if !failed && (finalizing || cancelling) { return block("editor_write_timeout") }
+      return !failed
+    }
+    guard let value = read() else { return block("target_value_unavailable") }
+    if !hasSent, !value.utf16.elementsEqual(revision.expectedValue.utf16),
+      let fresh = TrackedTextRevision(value: value, range: NSRange(location: 0, length: 0)) {
+      revision = fresh
+    }
+    guard let mutation = revision.mutation(currentValue: value, replacement: text, preserveSuffix: false) else {
+      return block("target_value_changed", actual: value)
+    }
+    if mutation.resultingValue.utf16.elementsEqual(value.utf16) { status = "verified_unchanged"; return true }
+    guard let span = Range(mutation.editRange, in: value) else { return block("invalid_edit_span") }
+    let count = value[span].count
+    guard count <= 4096, !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
+    pending = PendingDictationWrite(before: revision, mutation: mutation,
+      issuedAt: ProcessInfo.processInfo.systemUptime, allowsInitialValueRefresh: !hasConfirmed,
+      allowsIntermediateKeyboardInput: true, allowsFirstCaretRelocation: !hasSent)
+    pendingTrace = !cancelling
+    hasSent = true
+    if !cancelling { event(.issued(text, method: "caret_owned_keyboard")) }
+    if count > 0, !delete(count) { return block("keyboard_delete_failed") }
+    guard !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
+    if !mutation.editReplacement.isEmpty, !type(mutation.editReplacement) { return block("keyboard_write_failed") }
+    guard await settle(attempts: finalizing || cancelling ? 20 : 3) else {
+      if !failed && (finalizing || cancelling) { return block("editor_write_timeout") }
+      return !failed
+    }
+    return true
   }
 }

@@ -324,6 +324,8 @@ enum VoiceDockInputEvent {
   private var pendingWrite: PendingDictationWrite?
   private var pendingKeyboard = false
   private var pendingTrace = true
+  private var caretWriter: CaretOwnedDictationWriter?
+  private var targetIdentity = UUID()
   var onWriteEvent: ((DictationWriteEvent) -> Void)?
   private(set) var liveRevisionChosen = false
   private var liveRevisionWritten = false
@@ -463,6 +465,15 @@ enum VoiceDockInputEvent {
       ["auto", "ax", "unicode"].contains(rule.method), !writeFailed else {
       return liveRevisionChosen ? .blocked : .unsupported
     }
+    if let writer = caretWriter {
+      liveRevisionChosen = true
+      let updated = await writer.update(text, finalizing: finalizing, cancelling: cancelling)
+      liveRevisionWritten = writer.hasSent; liveRevisionConfirmed = writer.hasConfirmed
+      insertedUTF16 = writer.revision.range.length
+      liveRevisionStatus = writer.status
+      if writeObservation.isEmpty { writeObservation = writer.observation }
+      return updated ? .updated : .blocked
+    }
     let epoch = revisionEpoch
     var rangeSettable: DarwinBoolean = false
     var textSettable: DarwinBoolean = false
@@ -590,7 +601,10 @@ enum VoiceDockInputEvent {
       _ = await self.reviseLive(original, cancelling: true)
     }
   }
-  func lockTarget(readContext: Bool) {
+  func lockTarget(readContext: Bool, caretGeneration: UInt64? = nil) {
+    let interaction = caretGeneration ?? DictationCaretInteractions.shared.generation
+    targetIdentity = UUID()
+    caretWriter = nil
     revisionEpoch += 1
     liveRevisionConfirmed = false
     observedLiveSelection = nil
@@ -674,6 +688,19 @@ enum VoiceDockInputEvent {
         initialRange = CFRange(location: selection.location, length: selection.length)
         revision = TrackedTextRevision(value: value, range: selection)
         if let span = Range(selection, in: value) { originalSelection = String(value[span]) }
+        if bundleIdentifier == "com.tencent.qq", ["auto", "unicode"].contains(rule.method),
+          selection.length == 0, let revision {
+          let identity = targetIdentity
+          caretWriter = CaretOwnedDictationWriter(revision: revision,
+            allowed: { [weak self] in
+              guard let self, self.targetIdentity == identity,
+                DictationCaretInteractions.shared.generation == interaction else { return false }
+              return self.stillFocused(element)
+            }, read: { [weak self] in self?.textValue(element) },
+            type: { [weak self] in self?.typeUnicode($0) ?? false },
+            delete: { [weak self] in self?.postBackspaces($0) ?? false },
+            event: { [weak self] in self?.onWriteEvent?($0) })
+        }
       }
       if readContext && rule.readContext && !secure {
         let app = AXUIElementCreateApplication(targetPID)
@@ -856,16 +883,26 @@ nonisolated func voiceDockPhysicalEventCallback(
   let code = event.getIntegerValueField(.keyboardEventKeycode)
   let flags = event.flags.rawValue
   let sourceTag = event.getIntegerValueField(.eventSourceUserData)
+  // Unicode/deletion events can be numerous during a correction. They must
+  // neither invalidate caret ownership nor enqueue no-op work on the UI actor.
+  guard sourceTag != VoiceDockInputEvent.tag else { return Unmanaged.passUnretained(event) }
   var heldSession: HeldDictationSession?
   if sourceTag != VoiceDockInputEvent.tag {
     let timestamp = InputAudioClock.seconds(eventTimestamp: event.timestamp)
+    if type == .keyDown || type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown {
+      DictationCaretInteractions.shared.invalidate()
+    }
     if type == .flagsChanged && code == 63 {
       if CGEventFlags(rawValue: flags).contains(.maskSecondaryFn) {
         service.fnAudioWindow.press(at: timestamp)
         heldSession = service.secureInput() ? nil : service.fnRecorder.press(at: timestamp)
+        service.physicalTrace.record("physical_fn_down", session: heldSession,
+          timestamp: timestamp, pending: service.fnRecorder.pendingCount)
       } else {
         service.fnAudioWindow.release(at: timestamp)
         heldSession = service.fnRecorder.release(at: timestamp)
+        service.physicalTrace.record("physical_fn_up", session: heldSession,
+          timestamp: timestamp, pending: service.fnRecorder.pendingCount)
       }
     } else if type == .keyDown {
       service.fnAudioWindow.release(at: timestamp)
@@ -874,6 +911,8 @@ nonisolated func voiceDockPhysicalEventCallback(
       service.fnAudioWindow.release(at: timestamp)
       heldSession = service.fnRecorder.release(at: timestamp)
       heldSession?.fail("input_monitor_interrupted")
+      service.physicalTrace.record("physical_monitor_interrupted", session: heldSession,
+        timestamp: timestamp, pending: service.fnRecorder.pendingCount)
     }
   }
   let physicalSession = heldSession
@@ -901,6 +940,7 @@ nonisolated func voiceDockPhysicalEventCallback(
   var toggle = false
   var holdMs = 0
   nonisolated let fnAudioWindow = HeldAudioWindow()
+  nonisolated let physicalTrace = PhysicalDictationTrace()
   nonisolated let fnRecorder: HeldDictationRecorder
   var eventSession: HeldDictationSession?
   var physicalRecordingEnabled = true
@@ -930,7 +970,8 @@ nonisolated func voiceDockPhysicalEventCallback(
     }
     let mask =
       (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
-      | (1 << CGEventType.keyUp.rawValue)
+      | (1 << CGEventType.keyUp.rawValue) | (1 << CGEventType.leftMouseDown.rawValue)
+      | (1 << CGEventType.rightMouseDown.rawValue) | (1 << CGEventType.otherMouseDown.rawValue)
     let ref = Unmanaged.passUnretained(self).toOpaque()
     tap = CGEvent.tapCreate(
       tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,

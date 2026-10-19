@@ -386,3 +386,153 @@ final class SiriWaveIOS9Tests: XCTestCase {
     XCTAssertEqual(SiriWaveIOS9Simulation.relativeHeight(0, curves: [curve, curve]), 0)
   }
 }
+
+@MainActor private final class CaretEditorFixture {
+  var value: String
+  var caret: Int
+  var focused = true
+  let interactions = DictationCaretInteractions()
+  var sends = 0
+  var deletions = 0
+  var acknowledge = true
+  var delayReads = 0
+  var pendingText = ""
+  var events: [DictationWriteEvent] = []
+  init(prefix: String = "原文：", suffix: String = "。后文") {
+    value = prefix + suffix; caret = prefix.utf16.count
+  }
+  func type(_ text: String) -> Bool {
+    sends += 1
+    guard acknowledge else { return true }
+    if delayReads > 0 {
+      let first = String(text.prefix(2)); pendingText = String(text.dropFirst(2))
+      return insert(first)
+    }
+    return insert(text)
+  }
+  private func insert(_ text: String) -> Bool {
+    guard let range = Range(NSRange(location: caret, length: 0), in: value) else { return false }
+    value.replaceSubrange(range, with: text); caret += text.utf16.count; return true
+  }
+  func delete(_ count: Int) -> Bool {
+    guard let end = Range(NSRange(location: caret, length: 0), in: value)?.lowerBound else { return false }
+    let prefix = String(value[..<end])
+    guard count <= prefix.count else { return false }
+    let removed = prefix.suffix(count)
+    let start = value.index(end, offsetBy: -count)
+    value.removeSubrange(start..<end); caret -= removed.utf16.count; deletions += count; return true
+  }
+  func writer(predictedCaret: Int? = nil) throws -> CaretOwnedDictationWriter {
+    let generation = interactions.generation
+    let revision = try XCTUnwrap(TrackedTextRevision(value: value,
+      range: NSRange(location: predictedCaret ?? caret, length: 0)))
+    return CaretOwnedDictationWriter(revision: revision,
+      allowed: { self.focused && self.interactions.generation == generation },
+      read: {
+        if !self.pendingText.isEmpty {
+          self.delayReads -= 1
+          if self.delayReads <= 0 { let text = self.pendingText; self.pendingText = ""; _ = self.insert(text) }
+        }
+        return self.value
+      }, type: { self.type($0) }, delete: { self.delete($0) }, event: { self.events.append($0) })
+  }
+}
+
+extension LiveDictationTests {
+  @MainActor func testQQCaretWriterWritesWholeSentenceWithoutSelectionAPIsAndReanchorsFirstCaret() async throws {
+    let editor = CaretEditorFixture()
+    let writer = try editor.writer(predictedCaret: 0)
+    let outcome1 = await writer.update("太牛")
+    XCTAssertTrue(outcome1)
+    XCTAssertEqual(editor.value, "原文：太牛。后文")
+    XCTAssertEqual(writer.revision.range.location, 3)
+    let outcome2 = await writer.update("太牛逼了，简直！", finalizing: true)
+    XCTAssertTrue(outcome2)
+    XCTAssertEqual(editor.value, "原文：太牛逼了，简直！。后文")
+    XCTAssertEqual(editor.deletions, 0)
+    XCTAssertEqual(editor.sends, 2)
+    XCTAssertEqual(editor.events.filter { $0.kind == .confirmed }.last?.text, "太牛逼了，简直！")
+  }
+  @MainActor func testQQCaretWriterCorrectsEarlierWordsAndPreservesDocumentAroundItsSpan() async throws {
+    let editor = CaretEditorFixture()
+    let writer = try editor.writer()
+    let outcome3 = await writer.update("分类是classfication，继续说")
+    XCTAssertTrue(outcome3)
+    let outcome4 = await writer.update("分类是classification，继续说完了", finalizing: true)
+    XCTAssertTrue(outcome4)
+    XCTAssertEqual(editor.value, "原文：分类是classification，继续说完了。后文")
+    XCTAssertGreaterThan(editor.deletions, 0)
+    XCTAssertLessThan(editor.deletions, "分类是classfication，继续说".count)
+    XCTAssertTrue(writer.hasConfirmed)
+  }
+  @MainActor func testQQCaretWriterDeletesWholeGraphemesAndPreservesEmojiAndCombiningCharacters() async throws {
+    let editor = CaretEditorFixture()
+    let writer = try editor.writer()
+    let outcome5 = await writer.update("你好👨‍👩‍👧‍👦e\u{301}")
+    XCTAssertTrue(outcome5)
+    let outcome6 = await writer.update("您好👨‍👩‍👧‍👦é English", finalizing: true)
+    XCTAssertTrue(outcome6)
+    XCTAssertEqual(editor.value, "原文：您好👨‍👩‍👧‍👦é English。后文")
+    XCTAssertEqual(editor.deletions, 4)
+  }
+  @MainActor func testQQCaretWriterStopsAfterPhysicalInteractionIncludingCancellationRollback() async throws {
+    let editor = CaretEditorFixture()
+    let writer = try editor.writer()
+    let outcome7 = await writer.update("已经写入")
+    XCTAssertTrue(outcome7)
+    let prior = editor.value
+    editor.interactions.invalidate()
+    let outcome8 = await writer.update("不能继续改写", finalizing: true)
+    XCTAssertFalse(outcome8)
+    let outcome9 = await writer.update("", cancelling: true)
+    XCTAssertFalse(outcome9)
+    XCTAssertEqual(editor.value, prior)
+    XCTAssertEqual(editor.deletions, 0)
+    XCTAssertEqual(writer.status, "caret_or_focus_changed")
+  }
+  @MainActor func testQQCaretWriterStopsOnForeignValueOrFocusChangeWithoutDeletingAnything() async throws {
+    for changeFocus in [false, true] {
+      let editor = CaretEditorFixture(); let writer = try editor.writer()
+      let outcome10 = await writer.update("自己的文字")
+      XCTAssertTrue(outcome10)
+      if changeFocus { editor.focused = false } else { editor.value = "应用另外改变了内容" }
+      let prior = editor.value
+      let outcome11 = await writer.update("新的识别文字", finalizing: true)
+      XCTAssertFalse(outcome11)
+      XCTAssertEqual(editor.value, prior); XCTAssertEqual(editor.deletions, 0); XCTAssertEqual(editor.sends, 1)
+    }
+  }
+  @MainActor func testQQCaretWriterWaitsForChunkedFirstInputAtDifferentCaretWithoutResending() async throws {
+    let editor = CaretEditorFixture(); editor.delayReads = 5
+    let writer = try editor.writer(predictedCaret: 0)
+    let outcome12 = await writer.update("喂喂喂你好一二三四")
+    XCTAssertTrue(outcome12)
+    XCTAssertFalse(writer.hasConfirmed)
+    let outcome13 = await writer.update("喂喂喂你好一二三四", finalizing: true)
+    XCTAssertTrue(outcome13)
+    XCTAssertEqual(editor.value, "原文：喂喂喂你好一二三四。后文")
+    XCTAssertEqual(editor.sends, 1)
+    XCTAssertTrue(writer.hasConfirmed)
+  }
+  @MainActor func testQQCaretWriterNeverResendsUnconfirmedInputAndReportsTimeout() async throws {
+    let editor = CaretEditorFixture(); editor.acknowledge = false
+    let writer = try editor.writer()
+    let outcome14 = await writer.update("暂未确认的内容")
+    XCTAssertTrue(outcome14)
+    let outcome15 = await writer.update("暂未确认的内容", finalizing: true)
+    XCTAssertFalse(outcome15)
+    let outcome16 = await writer.update("后面还有更多", finalizing: true)
+    XCTAssertFalse(outcome16)
+    XCTAssertEqual(editor.sends, 1); XCTAssertEqual(editor.deletions, 0)
+    XCTAssertEqual(writer.status, "editor_write_timeout")
+    XCTAssertFalse(editor.events.contains { $0.kind == .confirmed })
+  }
+  func testQQFirstCaretRelocationDoesNotAcceptForeignEditsOrAmbiguousRepeatedText() throws {
+    let before = try XCTUnwrap(TrackedTextRevision(value: "baaa", range: NSRange(location: 0, length: 0)))
+    let mutation = try XCTUnwrap(before.mutation(currentValue: before.expectedValue, replacement: "a"))
+    let pending = PendingDictationWrite(before: before, mutation: mutation, issuedAt: 0,
+      allowsFirstCaretRelocation: true)
+    if case .diverged = pending.acknowledge("baaaa") {} else { XCTFail("More than one matching insertion span must not be adopted") }
+    if case .diverged = pending.acknowledge("bcaaa") {} else { XCTFail("Foreign edits must remain blocked") }
+  }
+}

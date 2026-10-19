@@ -427,6 +427,7 @@ extension HotkeyTests {
     diagnostic.begin(focus: "test")
     diagnostic.receivedPartial(text: "enabled text")
     diagnostic.note("finished", insertion: "verified_unchanged", characters: 12)
+    debug.applySettings()
     debug.sample(delayMS: 25); debug.record("engine_connected")
     await trace.flush(); await debug.flush()
     let files = [folder.appendingPathComponent("dictation-text.jsonl"), folder.appendingPathComponent("performance.jsonl"),
@@ -445,6 +446,7 @@ extension HotkeyTests {
     diagnostic.note("finished", insertion: "preview_only", characters: 0)
     let history = try String(contentsOf: root.appendingPathComponent("dictation-sessions.json"), encoding: .utf8)
     XCTAssertFalse(history.contains("disabled"), "Do not backfill a hold that started with debugging off")
+    debug.finish(); await debug.flush()
   }
 
   @MainActor func testDebugPerformanceSampleContainsMetricsAndMasterOffDoesNotChangeFiles() async throws {
@@ -535,5 +537,64 @@ extension HotkeyTests {
     let withText = try DebugReportArchive.build(source: source, manifest: Data("{}".utf8), memory: nil,
       includeText: true, crashDirectory: crashes)
     XCTAssertTrue(try unzip(withText, ["-p"]).1.contains("own speech"))
+  }
+}
+
+extension HotkeyTests {
+  @MainActor func testPhysicalFnDiagnosticsWorkBeforeASRStartsAndStopWithDebugMasterSwitch() async throws {
+    let suite = "VoiceDock.physical-trace.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: folder) }
+    DebugModePreferences.configure(defaults)
+    let debug = DebugModeController(defaults: defaults, directory: folder)
+    let hotkey = HotkeyService()
+    debug.attach(to: hotkey)
+    let run = { @Sendable () async in
+      await Task.detached {
+        let callback: CGEventTapCallBack = voiceDockPhysicalEventCallback
+        let ref = Unmanaged.passUnretained(hotkey).toOpaque()
+        for down in [true, false] {
+          let event = CGEvent(keyboardEventSource: nil, virtualKey: 63, keyDown: down)!
+          event.type = .flagsChanged; event.flags = down ? .maskSecondaryFn : []
+          _ = callback(OpaquePointer(bitPattern: 1)!, .flagsChanged, event, ref)
+        }
+      }.value
+    }
+    await run(); await debug.flush()
+    let path = folder.appendingPathComponent("lifecycle.jsonl")
+    let before = try Data(contentsOf: path)
+    let rows = try String(decoding: before, as: UTF8.self).split(separator: "\n").map {
+      try XCTUnwrap(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])
+    }
+    XCTAssertEqual(rows.compactMap { $0["event"] as? String }, ["physical_fn_down", "physical_fn_up"])
+    XCTAssertNil(rows[0]["text"])
+    defaults.set(false, forKey: DebugModePreferences.mode)
+    await run(); await debug.flush()
+    XCTAssertEqual(try Data(contentsOf: path), before)
+  }
+
+  @MainActor func testPhysicalMouseInvalidatesCaretOwnershipWithoutEndingHeldAudioAndOwnKeysDoNot() async {
+    let hotkey = HotkeyService()
+    let result = await Task.detached {
+      let callback: CGEventTapCallBack = voiceDockPhysicalEventCallback
+      let ref = Unmanaged.passUnretained(hotkey).toOpaque()
+      let press = CGEvent(keyboardEventSource: nil, virtualKey: 63, keyDown: true)!
+      press.type = .flagsChanged; press.flags = .maskSecondaryFn
+      _ = callback(OpaquePointer(bitPattern: 1)!, .flagsChanged, press, ref)
+      let before = DictationCaretInteractions.shared.generation
+      let mouse = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
+        mouseCursorPosition: .zero, mouseButton: .left)!
+      _ = callback(OpaquePointer(bitPattern: 1)!, .leftMouseDown, mouse, ref)
+      let afterClick = DictationCaretInteractions.shared.generation
+      let heldAfterClick = hotkey.fnAudioWindow.isHeld
+      let own = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)!
+      own.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
+      _ = callback(OpaquePointer(bitPattern: 1)!, .keyDown, own, ref)
+      return (before, afterClick, DictationCaretInteractions.shared.generation, heldAfterClick, hotkey.fnAudioWindow.isHeld)
+    }.value
+    XCTAssertEqual(result.1, result.0 + 1)
+    XCTAssertEqual(result.2, result.1)
+    XCTAssertTrue(result.3); XCTAssertTrue(result.4)
   }
 }
