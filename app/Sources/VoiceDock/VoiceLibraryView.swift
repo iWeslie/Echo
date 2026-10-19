@@ -5,7 +5,7 @@ struct VoiceLibraryView: View {
   @EnvironmentObject private var store: AppState
   @State private var selection: String?
   @State private var query = ""
-  @State private var inspecting = true
+  @State private var inspecting = false
   @State private var addingReference: Voice?
   @State private var exporting: Voice?
   @State private var confirmExport = false

@@ -40,7 +40,8 @@ struct DashboardView: View {
   }
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 20) {
+      VStack(alignment: .leading, spacing: 22) {
+        DetailHeading(title:"运行概览",subtitle:"查看本机对话的响应时间与处理情况。")
         HStack {
           Picker("延迟测量", selection: $measurement) {
             Text("说完到出声").tag("audible")
@@ -147,7 +148,7 @@ struct DashboardView: View {
     VStack(alignment: .leading, spacing: 8) {
       Text(label).font(.callout).foregroundStyle(.secondary)
       HStack(alignment: .firstTextBaseline, spacing: 5) {
-        Text(value).font(.largeTitle).monospacedDigit()
+        Text(value).font(.system(size:24,weight:.medium)).monospacedDigit()
         Text(unit).foregroundStyle(.secondary)
       }
     }.frame(maxWidth: .infinity, alignment: .leading)

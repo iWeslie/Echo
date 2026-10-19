@@ -53,6 +53,8 @@ struct StudioVideoPane: View {
   var onRegionFinish: () -> Void = {}
   var visibleStart: Double = 0
   var visibleEnd: Double? = nil
+  var preferredHeight: CGFloat = 260
+  var showsFilmstrip = true
   @State private var aspect = 16.0/9
   @State private var moveOrigin: SubtitleRegion?
   @State private var resizeOrigin: SubtitleRegion?
@@ -67,7 +69,7 @@ struct StudioVideoPane: View {
         let video = SubtitleRegion.videoRect(in: geometry.size, aspect: aspect)
         ZStack {
           Color.black
-          VideoPlayer(player: player)
+          NativeVideoPlayer(player: player)
           if editingRegion {
             Rectangle().fill(.black.opacity(0.15)).allowsHitTesting(false)
             Rectangle().strokeBorder(.yellow, style: StrokeStyle(lineWidth: 2, dash: [6,3]))
@@ -103,7 +105,7 @@ struct StudioVideoPane: View {
               .padding().background(.regularMaterial,in:RoundedRectangle(cornerRadius:8))
           }
         }.clipShape(RoundedRectangle(cornerRadius:8))
-      }.frame(minHeight:180,idealHeight:260,maxHeight:340)
+      }.frame(height:preferredHeight)
       if editingRegion {
         HStack {
           Label("只显示一个识别框 · 拖动移动，右下角缩放",systemImage:"viewfinder")
@@ -118,7 +120,7 @@ struct StudioVideoPane: View {
           Spacer(minLength:0)
         }.padding(.horizontal,4)
       }
-      StudioFilmstrip(source: source,player:player,start:visibleStart,end:visibleEnd)
+      if showsFilmstrip { StudioFilmstrip(source:source,player:player,start:visibleStart,end:visibleEnd) }
     }
     .task(id:source) {
       previewError = nil

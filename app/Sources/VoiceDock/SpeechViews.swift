@@ -4,19 +4,31 @@ struct PlaygroundView: View {
   @EnvironmentObject private var store: AppState
   @SceneStorage("playgroundText") private var text = "你好，欢迎来到 VoiceDock。把想说的话写在这里，让每一个句子，自然地发声。"
   @State private var comparing = false
-  @State private var inspecting = true
+  @State private var inspecting = false
   @SceneStorage("playgroundSpeed") private var speed = 1.0
   @SceneStorage("playgroundVolume") private var volume = 0.8
   var body: some View {
     VSplitView {
       VStack(alignment: .leading, spacing: 0) {
         HStack {
-          Text("合成文本").font(.headline)
+          VStack(alignment:.leading,spacing:4) {
+            Text("合成文本").font(.headline)
+            Text("写下想让这个声音说的话。").font(.caption).foregroundStyle(.secondary)
+          }
           Spacer()
-          Text("\(text.count) 字").font(.caption).foregroundStyle(.secondary).monospacedDigit()
-        }.padding(.horizontal, 20).padding(.top, 16)
-        TextEditor(text: $text).font(.system(.body, design: .default)).lineSpacing(7)
-          .scrollContentBackground(.hidden).padding(15).accessibilityLabel("合成文本")
+          VoicePicker().labelsHidden().frame(maxWidth:210)
+        }.padding(.horizontal,24).padding(.top,22).padding(.bottom,16)
+        TextEditor(text:$text).font(.system(size:15)).lineSpacing(6)
+          .scrollContentBackground(.hidden).padding(14)
+          .background(AppSurface.content,in:RoundedRectangle(cornerRadius:10))
+          .overlay { RoundedRectangle(cornerRadius:10).strokeBorder(.separator.opacity(0.3),lineWidth:0.5) }
+          .padding(.horizontal,24).accessibilityLabel("合成文本")
+        HStack {
+          Text("\(text.count) 字").monospacedDigit()
+          Spacer()
+          Button("声音设置",systemImage:"slider.horizontal.3") { inspecting=true }
+            .buttonStyle(.borderless)
+        }.font(.caption).foregroundStyle(.secondary).padding(.horizontal,26).padding(.vertical,12)
       }.frame(minHeight: 180, idealHeight: 310, maxHeight: .infinity)
       VStack(spacing: 0) {
         HStack {
@@ -45,22 +57,29 @@ struct PlaygroundView: View {
         }.listStyle(.inset(alternatesRowBackgrounds: false))
           .overlay {
             if store.segments.isEmpty {
-              ContentUnavailableView(
-                "尚未合成", systemImage: "text.line.first.and.arrowtriangle.forward",
-                description: Text("输入文本并点击播放。合成时会逐句显示。"))
+              HStack(spacing:14) {
+                Image(systemName:"waveform").font(.title2).foregroundStyle(.tertiary)
+                VStack(alignment:.leading,spacing:4) {
+                  Text("尚无合成片段").font(.callout)
+                  Text("生成后，句子与播放进度会显示在这里。").font(.caption).foregroundStyle(.secondary)
+                }
+              }.frame(maxWidth:.infinity,maxHeight:.infinity)
             }
           }
-      }.frame(minHeight: 180, maxHeight: .infinity)
+      }.frame(minHeight:130,idealHeight:180,maxHeight:.infinity)
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       BottomBar {
-        Image(systemName: store.synthesizing ? "speaker.wave.2" : "speaker")
-        Text(
-          store.remotePlaying
-            ? "机器人任务 · \(store.remoteVoiceName)" : store.synthesizing ? "正在播放" : "准备就绪")
+        Image(systemName:store.synthesizing ? "speaker.wave.2" : "speaker").foregroundStyle(.secondary)
+        Text(store.remotePlaying ? "机器人任务 · \(store.remoteVoiceName)" : store.synthesizing ? "正在播放" : "准备就绪")
+          .foregroundStyle(.secondary).lineLimit(1)
         Spacer()
-        if store.duration > 0 { Text("\(store.duration, specifier: "%.1f") 秒").monospacedDigit() }
-        Text("24 kHz · 单声道").foregroundStyle(.secondary)
+        if store.duration > 0 { Text("\(store.duration,specifier:"%.1f") 秒").monospacedDigit().foregroundStyle(.secondary) }
+        Button(store.synthesizing ? "停止" : "生成并播放",systemImage:store.synthesizing ? "stop.fill" : "play.fill") {
+          if store.synthesizing { store.cancelSpeech() }
+          else { Task { await store.synthesize(text,speed:speed,volume:volume) } }
+        }.buttonStyle(.borderedProminent)
+          .disabled(text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || store.conversing)
       }
     }
     .onChange(of: store.compactNavigationExpanded, initial: true) { _, expanded in
@@ -188,14 +207,16 @@ struct ConversationView: View {
       VStack(spacing: 10) {
         HStack(spacing: 10) {
           TextField(store.conversing ? "输入消息" : "开始对话后输入消息", text: $text, axis: .vertical)
-            .textFieldStyle(.roundedBorder).lineLimit(1...5).onSubmit { send() }.disabled(
+            .textFieldStyle(.plain).lineLimit(1...5).padding(.vertical,6).onSubmit { send() }.disabled(
               !store.conversing)
           Button("发送", systemImage: "arrow.up") { send() }.labelStyle(.iconOnly).keyboardShortcut(
             .return, modifiers: .command
           )
+          .buttonStyle(.borderedProminent).buttonBorderShape(.circle)
           .disabled(
             !store.conversing || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
+        }.padding(10).background(AppSurface.content,in:RoundedRectangle(cornerRadius:12))
+          .overlay { RoundedRectangle(cornerRadius:12).strokeBorder(.separator.opacity(0.35),lineWidth:0.5) }
         HStack(spacing: 10) {
           Button(
             store.conversationMic ? "关闭麦克风" : "开启麦克风",

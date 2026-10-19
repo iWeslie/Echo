@@ -17,7 +17,7 @@ struct DictationView: View {
   private var selected: HistoryEntry? { entries.first { $0.id == selection } }
 
   var body: some View {
-    HStack(spacing: 0) {
+    HSplitView {
       List(selection: $selection) {
         ForEach(entries) { entry in
           VStack(alignment: .leading, spacing: 6) {
@@ -40,8 +40,7 @@ struct DictationView: View {
             description: Text(query.isEmpty ? "按住听写快捷键开始说话。" : "试试其他关键词。"))
         }
       }
-      .frame(width: 280)
-      Divider()
+      .frame(minWidth:210,idealWidth:265,maxWidth:340)
       VStack(spacing: 0) {
         if store.recording {
           HStack {
@@ -73,7 +72,8 @@ struct DictationView: View {
                     maxWidth: .infinity, alignment: .leading)
                 }
               }
-            }.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).padding(24)
+            }.frame(minWidth:0,maxWidth:740,alignment:.leading).padding(32)
+              .frame(maxWidth:.infinity,alignment:.top)
           }
         } else {
           ContentUnavailableView {
@@ -136,6 +136,7 @@ struct DictationView: View {
       }
     }
     .sheet(isPresented: $testing) { DictationTestSheet() }
+    .onAppear { if selection == nil { selection=entries.first?.id } }
     .onChange(of: store.history.first?.id) { _, id in if selection == nil { selection = id } }
   }
   private func permission(_ title: String, granted: Bool) -> some View {

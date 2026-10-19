@@ -74,7 +74,7 @@ struct RootView: View {
       }
       .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
       .navigationTitle(store.page.rawValue)
-      .background(.background)
+      .background(AppSurface.canvas)
       .toolbar { ToolbarItem { EngineActivityButton() } }
     }
     .navigationSplitViewStyle(.balanced)
@@ -103,18 +103,16 @@ struct AppSidebar: View {
     }
     .listStyle(.sidebar)
     .navigationTitle("VoiceDock")
-    .navigationSplitViewColumnWidth(min: 180, ideal: 205, max: 260)
+    .navigationSplitViewColumnWidth(min: 175, ideal: 195, max: 240)
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      HStack(spacing: 7) {
-        Image(systemName: engine.health == nil ? "circle.dotted" : "checkmark.circle")
-          .foregroundStyle(engine.health == nil ? Color.secondary : .green)
-        Text(engine.health == nil ? engine.state : "本地引擎已连接")
-          .lineLimit(1)
-        Spacer(minLength: 0)
-        SettingsLink { Image(systemName: "gearshape") }
+      HStack(spacing:9) {
+        Circle().fill(engine.health == nil ? Color.secondary.opacity(0.5) : Color.green)
+          .frame(width:6,height:6).accessibilityHidden(true)
+        Text(engine.health == nil ? engine.state : "本机已就绪").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        Spacer(minLength:0)
+        SettingsLink { Image(systemName:"gearshape") }
           .buttonStyle(.borderless).help("设置… (⌘,)")
-      }
-      .font(.caption).foregroundStyle(.secondary).padding(12)
+      }.padding(.horizontal,16).padding(.vertical,14)
     }
   }
   private func navigationRow(_ page: Page) -> some View {
@@ -167,7 +165,7 @@ struct DetailHeading: View {
   var subtitle = ""
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
-      Text(title).font(.title2.bold()).textSelection(.enabled)
+      Text(title).font(.title2.weight(.semibold)).textSelection(.enabled)
       if !subtitle.isEmpty { Text(subtitle).font(.callout).foregroundStyle(.secondary) }
     }
   }
@@ -178,7 +176,7 @@ struct BottomBar<Content: View>: View {
   var body: some View {
     VStack(spacing: 0) {
       Divider()
-      HStack(spacing: 12) { content }.font(.caption).padding(.horizontal, 16).padding(.vertical, 9)
+      HStack(spacing: 12) { content }.font(.callout).padding(.horizontal, 20).padding(.vertical, 11)
     }.background(.bar)
   }
 }
@@ -198,7 +196,7 @@ struct SheetHeader: View {
   var subtitle = ""
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(title).font(.title2.bold())
+      Text(title).font(.title2.weight(.semibold))
       if !subtitle.isEmpty { Text(subtitle).font(.callout).foregroundStyle(.secondary) }
     }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
   }

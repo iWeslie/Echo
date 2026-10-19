@@ -2,6 +2,7 @@ import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
+  var loadsSettings = true
   @EnvironmentObject private var store: AppState
   @EnvironmentObject private var engine: EngineClient
   @EnvironmentObject private var permissions: PermissionsCenter
@@ -37,24 +38,52 @@ struct SettingsView: View {
   @State private var memoryHistory = false
 
   var body: some View {
-    TabView(selection: $tab) {
-      general.tabItem { Label("通用", systemImage: "gearshape") }.tag("general")
-      dictation.tabItem { Label("听写", systemImage: "waveform") }.tag("dictation")
-      models.tabItem { Label("模型", systemImage: "square.stack.3d.up") }.tag("models")
-      conversation.tabItem { Label("对话", systemImage: "bubble.left.and.bubble.right") }.tag(
-        "conversation")
-      privacy.tabItem { Label("权限", systemImage: "hand.raised") }.tag("privacy")
-      advanced.tabItem { Label("高级", systemImage: "slider.horizontal.3") }.tag("advanced")
+    NavigationSplitView {
+      List(selection:Binding<String?>(get:{ tab },set:{ if let value=$0 { tab=value } })) {
+        Section {
+          ForEach(SettingsCategory.all.prefix(4)) { category in settingsRow(category) }
+        }
+        Section {
+          ForEach(SettingsCategory.all.suffix(2)) { category in settingsRow(category) }
+        }
+      }.listStyle(.sidebar)
+        .navigationSplitViewColumnWidth(min:185,ideal:200,max:240)
+        .safeAreaInset(edge:.bottom) {
+          HStack(spacing:7) {
+            Image(systemName:"desktopcomputer").foregroundStyle(.tertiary)
+            Text("所有处理均在本机完成").font(.caption).foregroundStyle(.secondary)
+            Spacer(minLength:0)
+          }.padding(14)
+        }
+    } detail: {
+      let category=SettingsCategory.all.first { $0.id == tab } ?? SettingsCategory.all[0]
+      VStack(spacing:0) {
+        SettingsPaneHeading(title:category.title,subtitle:category.detail,icon:category.icon,color:category.color)
+        Group {
+          switch tab {
+          case "dictation": dictation
+          case "models": models
+          case "conversation": conversation
+          case "privacy": privacy
+          case "advanced": advanced
+          default: general
+          }
+        }.scrollContentBackground(.hidden)
+      }.frame(maxWidth:720,maxHeight:.infinity)
+        .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
+        .background(AppSurface.canvas)
+        .navigationTitle(category.title)
     }
-    .frame(width: 720, height: 610)
+    .navigationSplitViewStyle(.balanced)
+    .frame(minWidth:800,idealWidth:880,minHeight:570,idealHeight:680)
     .sheet(isPresented: $selfTest) { SelfTestSheet() }
     .sheet(isPresented: $memoryHistory) { MemoryHistorySheet() }
     .sheet(isPresented: $addingRule) {
       AppRulePicker(existing: Set(rules.map(\.id))) { rules.append($0) }
     }
-    .task { await load() }
+    .task { if loadsSettings { await load() } }
     .task(id: tab) {
-      guard tab == "models" else { return }
+      guard loadsSettings,tab == "models" else { return }
       while !Task.isCancelled {
         engine.health = try? await engine.get("/v1/health")
         do { try await Task.sleep(for: .seconds(10)) } catch { return }
@@ -89,6 +118,13 @@ struct SettingsView: View {
     } message: {
       Text(store.error ?? "")
     }
+  }
+
+  private func settingsRow(_ category:SettingsCategory) -> some View {
+    HStack(spacing:10) {
+      SettingsSymbol(name:category.icon,color:category.color)
+      Text(category.title)
+    }.padding(.vertical,3).tag(category.id)
   }
 
   private var general: some View {

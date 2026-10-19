@@ -24,6 +24,7 @@ struct TimelineEditor: View {
   @Binding var selection: String
   var onCreate: () async -> Void
   var sharedPlayer: AVPlayer? = nil
+  var compactControls = false
   var onVisibleWindow: ((Double,Double) -> Void)? = nil
   var onEdit: ((Clip, Clip) -> Void)? = nil
   var onNew: ((Clip) -> Void)? = nil
@@ -59,7 +60,7 @@ struct TimelineEditor: View {
   private var span: Double { max(0.02, duration / pow(2, zoom)) }
   private var speakers: [String] { Array(Set(clips.map(\.speaker_cluster))).sorted() }
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment:.leading,spacing:compactControls ? 10 : 12) {
       HStack(spacing: 10) {
         Label("缩放", systemImage: "plus.magnifyingglass").font(.caption)
         Slider(value: $zoom, in: 0...max(1, log2(duration / 0.02))).frame(
@@ -68,8 +69,12 @@ struct TimelineEditor: View {
         .accessibilityLabel("时间线缩放")
         Text(span < 1 ? String(format: "%.0f ms", span * 1000) : String(format: "%.1f 秒", span))
           .font(.system(.caption, design: .monospaced)).frame(width: 65, alignment: .trailing)
+        if compactControls {
+          Spacer(minLength:4)
+          Toggle("词边界吸附",isOn:$snap).font(.caption).fixedSize()
+        }
       }
-      HStack {
+      if !compactControls { HStack {
         Toggle("吸附词边界", isOn: $snap)
         Spacer()
         if sharedPlayer == nil { Picker("试听轨道", selection: $route) {
@@ -77,8 +82,9 @@ struct TimelineEditor: View {
           Text("分离人声").tag("vocals")
         }
         .labelsHidden().frame(width: 140) }
-      }.controlSize(.small)
+      }.controlSize(.small) }
       if let window {
+        ScrollView(.vertical) {
         GeometryReader { geo in
           Canvas { context, size in
             let a = window.start
@@ -178,19 +184,20 @@ struct TimelineEditor: View {
                 }
               }.padding(.top, 95)
             }
-        }.frame(height: 110 + Double(speakers.count) * 22)
-        HStack {
+        }.frame(height:110+Double(speakers.count)*22)
+        }.frame(height:compactControls ? min(178,110+Double(speakers.count)*22) : 110+Double(speakers.count)*22)
+        if !compactControls { HStack {
           Text(timestamp(window.start))
           Spacer()
           Text(timestamp(window.end))
           Text(
             "· \((window.end - window.start) * Double(window.sample_rate) / Double(max(1, window.peaks.count)) <= 1.01 ? "逐采样" : "分层波形")"
           )
-        }.font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+        }.font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary) }
         if span < duration {
           Slider(value: $start, in: 0...max(0.001, duration - span)).accessibilityLabel("时间线可见起点")
         }
-        if !window.words.isEmpty && span < 60 {
+        if !compactControls && !window.words.isEmpty && span < 60 {
           Text(window.words.map(\.text).joined(separator: " ")).font(.callout)
             .foregroundStyle(.secondary).lineLimit(3)
         }
@@ -203,16 +210,20 @@ struct TimelineEditor: View {
         Button(
           player.rate == 0 ? "播放" : "暂停", systemImage: player.rate == 0 ? "play.fill" : "pause.fill"
         ) { togglePlayback() }
-        Text("J/K/L 回放 · I/O 入出点 · 拖动圈选").font(.caption).foregroundStyle(.secondary)
+        if !compactControls {
+          Text("J/K/L 回放 · I/O 入出点 · 拖动圈选").font(.caption).foregroundStyle(.secondary)
+        } else if outPoint <= inPoint {
+          Text("拖动选择 3–15 秒").font(.caption).foregroundStyle(.secondary)
+        }
         Spacer()
         if outPoint > inPoint {
           Text("\(outPoint-inPoint,specifier:"%.3f") 秒").font(
             .system(size: 10, design: .monospaced))
-          if selected != nil {
+          if selected != nil && !compactControls {
             Button("应用裁剪") { applyTrim() }.disabled(
               busy || outPoint - inPoint < 0.1 || outPoint - inPoint > 30)
           }
-          Button("建立种子片段") { createClip() }.disabled(
+          Button(compactControls ? "设为目标声音" : "建立种子片段") { createClip() }.disabled(
             busy || outPoint - inPoint < 3 || outPoint - inPoint > 15)
           Button {
             inPoint = 0

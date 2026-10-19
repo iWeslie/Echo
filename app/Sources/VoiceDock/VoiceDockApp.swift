@@ -32,7 +32,7 @@ import SwiftUI
         store.prepareMicrophone()
       }
     }
-    .windowStyle(.titleBar).defaultSize(width: 1280, height: 820)
+    .windowStyle(.titleBar).defaultSize(width: 1180, height: 760)
     .commands {
       CommandGroup(after: .appInfo) {
         Button("重新连接引擎") {

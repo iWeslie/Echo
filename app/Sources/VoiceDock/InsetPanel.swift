@@ -8,13 +8,13 @@ struct InsetPanel<Label: View, Content: View>: View {
     self.label = label()
   }
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 14) {
       label.font(.headline)
       content
-    }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-      .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+    }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
+      .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
       .overlay {
-        RoundedRectangle(cornerRadius: 12).strokeBorder(.separator.opacity(0.6), lineWidth: 0.5)
+        RoundedRectangle(cornerRadius: 10).strokeBorder(.separator.opacity(0.35), lineWidth: 0.5)
       }
       .accessibilityElement(children: .contain)
   }
