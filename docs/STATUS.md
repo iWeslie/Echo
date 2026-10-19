@@ -325,3 +325,10 @@ QQ 个案已定位到本地 08:14:58 的记录：ASR 生成 20 字，输入确�
 Electron 上游有范围偏差的历史报告（https://github.com/electron/electron/issues/36337），Chromium 源码中 AXValue 与范围文本使用不同读取路径（https://github.com/chromium/chromium/blob/main/ui/accessibility/platform/browser_accessibility_cocoa.mm）。它们只是排查线索，尚不能证明当前 Claude 的根因。界面工具明确拒绝访问 Claude，未尝试以其他界面通道绕过。VoiceDock 自身界面可读取，并实际确认未写入结果仍在。
 
 证据：`outputs/qa/claude-missing-words-observation.json`、`outputs/claude-diagnostics-before-fix.log`、`outputs/claude-write-diagnostics-tests.log`。本阶段修正诊断的准确性；Claude／QQ 的最终兼容性仍开放，诊断版安装与读回另记。
+
+
+### 832f640 诊断候选交付状态
+
+诊断候选 Release 已构建并以同一固定本机证书签名，39 个可执行文件段与构建结果一致；35 个嵌入引擎文件与源码、当前安装版一致。DMG 已只读挂载，签名和可执行文件与候选包一致。诊断候选源码单独归档为 `outputs/VoiceDock-claude-diagnostics-source.zip`。当前 `/Applications/VoiceDock.app` 仍为 `0b82624`，没有在持续听写时重启。已请求用户提供约 30 秒停止听写的更新空档，尚未收到答复；这个协调请求不涉及再次授权。
+
+这次交付补足诊断，不把 Claude／QQ 写入问题标为已解决。候选新版本的物理 Fn／外部输入复测尚未完成，安装包状态见 `outputs/claude-diagnostics-delivery-verification.json`。校验脚本曾误写源码中的一份公开模型配置，已从本次提交原样恢复，候选包与安装版配置均未受到改动；恢复后的 202 份源码归档及 35 份引擎文件重新核对通过。
