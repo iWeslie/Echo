@@ -7,6 +7,32 @@ import XCTest
 /// Production views rendered with isolated test data. These are content-layout images,
 /// not desktop screenshots, physical interaction tests, or proof of unlocked display timing.
 final class SystemInterfaceLayoutTests: XCTestCase {
+  @MainActor func testRenderDebugSettingsInBothAppearances() async throws {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let evidence = root.appendingPathComponent("outputs/qa/debug-mode-ui")
+    try FileManager.default.createDirectory(at: evidence, withIntermediateDirectories: true)
+    let suite = "VoiceDock.debug-layout." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set("debug", forKey: "settingsTab")
+    DebugModePreferences.configure(defaults)
+    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: temporary) }
+    let debug = DebugModeController(defaults: defaults, directory: temporary)
+    let store = AppState(dictationDiagnostics: DictationDiagnostics(directory: temporary), debug: debug)
+    for dark in [false, true] {
+      try await render(SettingsView(loadsSettings: false), store: store, defaults: defaults,
+        size: CGSize(width: 880, height: 680), dark: dark,
+        path: evidence.appendingPathComponent(dark ? "debug-dark.png" : "debug-light.png"), expected: "调试模式")
+    }
+    defaults.set(false, forKey: DebugModePreferences.mode)
+    try await render(SettingsView(loadsSettings: false), store: store, defaults: defaults,
+      size: CGSize(width: 800, height: 570), dark: false,
+      path: evidence.appendingPathComponent("debug-disabled-minimum.png"), expected: "调试记录已暂停")
+    await debug.flush()
+    XCTAssertFalse(FileManager.default.fileExists(atPath: temporary.path), "Offscreen settings must not start debug writers")
+  }
   @MainActor func testRenderProductionPagesInBothAppearances() async throws {
     let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent()
       .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -34,7 +60,8 @@ final class SystemInterfaceLayoutTests: XCTestCase {
     let suite="com.weslie.voicedock.layout."+UUID().uuidString
     let defaults=try XCTUnwrap(UserDefaults(suiteName:suite))
     defaults.set(true,forKey:"welcomed");defaults.set(pid,forKey:"lastStudioProject")
-    let store=AppState(dictationDiagnostics:DictationDiagnostics(directory:temporary.appendingPathComponent("diagnostics")))
+    let store=AppState(dictationDiagnostics:DictationDiagnostics(directory:temporary.appendingPathComponent("diagnostics")),
+      debug:DebugModeController(defaults:defaults,directory:temporary.appendingPathComponent("debug")))
     store.engine.dataDirectory=data
     await store.engine.start()
     defer {

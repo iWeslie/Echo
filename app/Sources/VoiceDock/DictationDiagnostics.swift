@@ -1,4 +1,6 @@
 import Foundation
+import AppKit
+import Darwin
 
 /// Only VoiceDock's own hypothesis/replacement may cross this boundary. Never
 /// pass a complete editor value, selected text, a title, or clipboard contents.
@@ -18,7 +20,7 @@ struct DictationWriteEvent: Sendable {
 
 /// Explicitly enabled local text tracing, separate from the numeric diagnostics.
 @MainActor final class DictationTextTrace {
-  static let preferenceKey = "dictationTextTraceEnabled"
+  nonisolated static let preferenceKey = "dictationTextTraceEnabled"
   static var folder: URL {
     FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
       .appendingPathComponent("VoiceDock/DictationDebug", isDirectory: true)
@@ -32,9 +34,7 @@ struct DictationWriteEvent: Sendable {
        enableIfUnconfigured: Bool = false, fileLimit: Int = 4 * 1024 * 1024) {
     self.defaults = defaults
     writer = DictationTraceWriter(directory: directory ?? Self.folder, limit: fileLimit)
-    if enableIfUnconfigured && defaults.object(forKey: Self.preferenceKey) == nil {
-      defaults.set(true, forKey: Self.preferenceKey)
-    }
+    if enableIfUnconfigured { DebugModePreferences.configure(defaults) }
   }
   func begin(application: String) {
     session = UUID().uuidString
@@ -43,7 +43,7 @@ struct DictationWriteEvent: Sendable {
     record("session_started")
   }
   func record(_ event: String, text: String? = nil, status: String? = nil) {
-    guard !session.isEmpty, defaults.bool(forKey: Self.preferenceKey) else { return }
+    guard !session.isEmpty, DebugModePreferences.enabled(defaults), defaults.bool(forKey: Self.preferenceKey) else { return }
     var row: [String: Any] = ["session_id": session, "event": event,
       "timestamp": ISO8601DateFormatter().string(from: Date()),
       "elapsed_ms": Int((ProcessInfo.processInfo.systemUptime - started) * 1000),
@@ -67,12 +67,15 @@ struct DictationWriteEvent: Sendable {
 private final class DictationTraceWriter: @unchecked Sendable {
   private let directory: URL
   private let limit: Int
+  private let name: String
   private let queue = DispatchQueue(label: "VoiceDock.dictation-text-trace", qos: .utility)
   private let lock = NSLock()
   private var pending: [Data] = []
   private var scheduled = false
   private var dropped = 0
-  init(directory: URL, limit: Int) { self.directory = directory; self.limit = max(1024, limit) }
+  init(directory: URL, limit: Int, name: String = "dictation-text") {
+    self.directory = directory; self.limit = max(1024, limit); self.name = name
+  }
   func append(_ data: Data) {
     lock.lock()
     if pending.count == 64 { pending.removeFirst(); dropped += 1 }
@@ -95,8 +98,8 @@ private final class DictationTraceWriter: @unchecked Sendable {
   }
   private func write(_ data: Data) {
     let manager = FileManager.default
-    let current = directory.appendingPathComponent("dictation-text.jsonl")
-    let previous = directory.appendingPathComponent("dictation-text.previous.jsonl")
+    let current = directory.appendingPathComponent(name + ".jsonl")
+    let previous = directory.appendingPathComponent(name + ".previous.jsonl")
     do {
       try manager.createDirectory(at: directory, withIntermediateDirectories: true,
         attributes: [.posixPermissions: 0o700])
@@ -126,16 +129,20 @@ private final class DictationTraceWriter: @unchecked Sendable {
 @MainActor final class DictationDiagnostics {
   private let directory: URL?
   private let textTrace: DictationTextTrace?
-  init(directory: URL? = nil, textTrace: DictationTextTrace? = nil) {
+  private let controls: UserDefaults?
+  init(directory: URL? = nil, textTrace: DictationTextTrace? = nil, controls: UserDefaults? = nil) {
     self.directory = directory
     self.textTrace = textTrace
+    self.controls = controls
   }
+  func flush() async { await textTrace?.flush() }
   func writeEvent(_ event: DictationWriteEvent) {
     textTrace?.record(event.kind.rawValue, text: event.text, status: event.status)
   }
   func recognizedFinal(_ text: String) { textTrace?.record("recognized_final", text: text) }
   private var state: [String: Any] = [:]
   private var archived = false
+  private var persistsSession = true
   private var frames = 0
   private var peak = 0.0
   private var started = 0.0
@@ -145,6 +152,7 @@ private final class DictationTraceWriter: @unchecked Sendable {
   func begin(focus: String, beganAt: Double? = nil, application: String = "") {
     archiveSession()
     textTrace?.begin(application: application)
+    persistsSession = controls.map(DebugModePreferences.enabled) != false
     archived = false
     started = beganAt ?? ProcessInfo.processInfo.systemUptime
     finishing = nil
@@ -271,6 +279,7 @@ private final class DictationTraceWriter: @unchecked Sendable {
         if state["first_write_issue"] == nil { state["first_write_issue"] = method }
       }
     }
+    guard persistsSession, controls.map(DebugModePreferences.enabled) != false else { return }
     guard let directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("VoiceDock"),
           let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys])
     else { return }
@@ -282,6 +291,7 @@ private final class DictationTraceWriter: @unchecked Sendable {
     }
   }
   private func archiveSession() {
+    guard persistsSession, controls.map(DebugModePreferences.enabled) != false else { return }
     guard !archived, !state.isEmpty,
       let directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("VoiceDock") else { return }
     let path = directory.appendingPathComponent("dictation-sessions.json")
@@ -292,5 +302,218 @@ private final class DictationTraceWriter: @unchecked Sendable {
     guard let data = try? JSONSerialization.data(withJSONObject: Array(sessions.suffix(100)), options: [.sortedKeys]) else { return }
     try? data.write(to: path, options: .atomic)
     archived = true
+  }
+}
+
+/// One persisted switch controls optional debug writers; no UI-tree probes.
+enum DebugModePreferences {
+  static let mode = "debugModeEnabled"
+  static let performance = "debugPerformanceEnabled"
+  static func enabled(_ defaults: UserDefaults) -> Bool {
+    defaults.object(forKey: mode) == nil || defaults.bool(forKey: mode)
+  }
+  static func configure(_ defaults: UserDefaults) {
+    if defaults.object(forKey: mode) == nil { defaults.set(true, forKey: mode) }
+    if defaults.object(forKey: performance) == nil { defaults.set(true, forKey: performance) }
+    if defaults.object(forKey: DictationTextTrace.preferenceKey) == nil {
+      defaults.set(true, forKey: DictationTextTrace.preferenceKey)
+    }
+  }
+}
+
+@MainActor final class DebugModeController: ObservableObject {
+  @Published private(set) var collecting = false
+  @Published private(set) var residentMB = 0.0
+  @Published private(set) var mainDelayMS = 0.0
+  @Published private(set) var previousUnclean = false
+  private let defaults: UserDefaults
+  let directory: URL
+  private let performance: DictationTraceWriter
+  private let events: DictationTraceWriter
+  private var monitor: Task<Void, Never>?
+  private var terminationObserver: NSObjectProtocol?
+  private var activeRun = false
+  private weak var engine: EngineClient?
+  init(defaults: UserDefaults = .standard, directory: URL = DictationTextTrace.folder) {
+    self.defaults = defaults; self.directory = directory
+    performance = DictationTraceWriter(directory: directory, limit: 2 * 1024 * 1024, name: "performance")
+    events = DictationTraceWriter(directory: directory, limit: 2 * 1024 * 1024, name: "lifecycle")
+  }
+  func start(engine: EngineClient) {
+    self.engine = engine
+    DebugModePreferences.configure(defaults)
+    engine.onDebugEvent = { [weak self] event, values in self?.record(event, values: values) }
+    if terminationObserver == nil {
+      terminationObserver = NotificationCenter.default.addObserver(
+        forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+          MainActor.assumeIsolated { self?.finish() }
+        }
+    }
+    applySettings()
+  }
+  func applySettings() {
+    monitor?.cancel(); monitor = nil
+    collecting = DebugModePreferences.enabled(defaults)
+    guard collecting else { finishRun(); return }
+    if !activeRun {
+      let marker = directory.appendingPathComponent("run-state.json")
+      let previous = (try? Data(contentsOf: marker)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+      previousUnclean = previous?["clean_exit"] as? Bool == false
+      activeRun = true
+      saveRun(clean: false)
+      record(previousUnclean ? "previous_run_unclean" : "debug_started")
+    }
+    guard defaults.bool(forKey: DebugModePreferences.performance) else { return }
+    monitor = Task { [weak self] in
+      var previous = ProcessInfo.processInfo.systemUptime
+      while !Task.isCancelled {
+        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+        guard let self, !Task.isCancelled else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        self.sample(delayMS: max(0, now - previous - 2) * 1000)
+        previous = now
+      }
+    }
+  }
+  func sample(delayMS: Double) {
+    guard DebugModePreferences.enabled(defaults), defaults.bool(forKey: DebugModePreferences.performance) else { return }
+    residentMB = Self.footprintMB()
+    mainDelayMS = delayMS
+    var row: [String: Any] = ["event": "performance", "timestamp": ISO8601DateFormatter().string(from: Date()),
+      "ui_footprint_mb": residentMB, "main_actor_delay_ms": delayMS]
+    if let health = engine?.health {
+      row["engine_memory_mb_cached"] = health.memory_mb
+      row["loaded_model_count_cached"] = health.models.filter { $0.state == "loaded" }.count
+    }
+    append(row, to: performance)
+  }
+  func record(_ event: String, values: [String: Int] = [:]) {
+    guard DebugModePreferences.enabled(defaults) else { return }
+    append(["event": event, "timestamp": ISO8601DateFormatter().string(from: Date()), "metrics": values], to: events)
+  }
+  private func append(_ row: [String: Any], to writer: DictationTraceWriter) {
+    guard var data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]) else { return }
+    data.append(10); writer.append(data)
+  }
+  private static func footprintMB() -> Double {
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    let result = withUnsafeMutablePointer(to: &info) { pointer in
+      pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+        task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+      }
+    }
+    return result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+  }
+  private func saveRun(clean: Bool) {
+    let row: [String: Any] = ["pid": ProcessInfo.processInfo.processIdentifier,
+      "updated_at": ISO8601DateFormatter().string(from: Date()), "clean_exit": clean]
+    guard let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]) else { return }
+    try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    let path = directory.appendingPathComponent("run-state.json")
+    try? data.write(to: path, options: .atomic)
+    try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path.path)
+  }
+  private func finishRun() {
+    guard activeRun else { return }
+    saveRun(clean: true); activeRun = false
+  }
+  func finish() {
+    record("app_normal_exit"); finishRun(); monitor?.cancel(); monitor = nil
+    if let terminationObserver { NotificationCenter.default.removeObserver(terminationObserver) }
+    terminationObserver = nil
+  }
+  func flush() async { await events.flush(); await performance.flush() }
+  func export(includeText: Bool, memory: Data? = nil) async throws -> URL {
+    await flush()
+    var manifest: [String: Any] = ["created_at": ISO8601DateFormatter().string(from: Date()),
+      "app_version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown",
+      "os_version": ProcessInfo.processInfo.operatingSystemVersionString,
+      "debug_mode": DebugModePreferences.enabled(defaults), "includes_dictation_text": includeText,
+      "editor_structure_probes": false, "audio_included": false,
+      "previous_unclean_exit": previousUnclean, "memory_history_included": memory != nil,
+      "unclean_exit_note": "An unclean exit may also be a forced quit or shutdown; it is not proof of a crash."]
+    manifest["models"] = engine?.health?.models.map { ["id": $0.id, "state": $0.state] } ?? []
+    let bytes = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
+    let source = directory
+    return try await Task.detached(priority: .utility) {
+      try DebugReportArchive.build(source: source, manifest: bytes, memory: memory, includeText: includeText)
+    }.value
+  }
+}
+
+enum DebugReportArchive {
+  static func build(source: URL, manifest: Data, memory: Data?, includeText: Bool, crashDirectory: URL? = nil) throws -> URL {
+    let manager = FileManager.default
+    let exports = source.deletingLastPathComponent().appendingPathComponent("DebugExports")
+    try manager.createDirectory(at: exports, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    let id = UUID().uuidString
+    let staging = exports.appendingPathComponent("." + id)
+    try manager.createDirectory(at: staging, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    defer { try? manager.removeItem(at: staging) }
+    try manifest.write(to: staging.appendingPathComponent("manifest.json"))
+    if let memory { try memory.write(to: staging.appendingPathComponent("memory-history.json")) }
+    var names = ["performance.jsonl", "performance.previous.jsonl", "lifecycle.jsonl", "lifecycle.previous.jsonl", "run-state.json"]
+    if includeText { names += ["dictation-text.jsonl", "dictation-text.previous.jsonl"] }
+    for name in names {
+      let file = source.appendingPathComponent(name)
+      guard let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= 4 * 1024 * 1024 else { continue }
+      let snapshot = try Data(contentsOf: file)
+      guard snapshot.count <= 4 * 1024 * 1024 else { continue }
+      if name.hasSuffix(".jsonl") {
+        // Concurrent appends must not leave an incomplete JSON line in a report.
+        guard let end = snapshot.lastIndex(of: 10) else { continue }
+        try snapshot.prefix(through: end).write(to: staging.appendingPathComponent(name))
+      } else {
+        try snapshot.write(to: staging.appendingPathComponent(name))
+      }
+    }
+    for name in ["dictation-status.json", "dictation-sessions.json"] {
+      let file = source.deletingLastPathComponent().appendingPathComponent(name)
+      guard let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= 2 * 1024 * 1024,
+        let bytes = try? Data(contentsOf: file), let object = try? JSONSerialization.jsonObject(with: bytes) else { continue }
+      let filtered = sanitize(object)
+      try JSONSerialization.data(withJSONObject: filtered, options: [.sortedKeys]).write(to: staging.appendingPathComponent(name))
+    }
+    let reports = crashDirectory ?? manager.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/DiagnosticReports")
+    let crashes = crashHeaders(in: reports)
+    try JSONSerialization.data(withJSONObject: crashes, options: [.sortedKeys]).write(to: staging.appendingPathComponent("crash-summary.json"))
+    let destination = exports.appendingPathComponent("VoiceDock-Debug-" + id + ".zip")
+    let process = Process(); process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+    process.arguments = ["-c", "-k", "--norsrc", staging.path, destination.path]
+    process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
+    try process.run(); process.waitUntilExit()
+    guard process.terminationStatus == 0 else { throw CocoaError(.fileWriteUnknown) }
+    try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
+    return destination
+  }
+  static func sanitize(_ object: Any) -> Any {
+    if let rows = object as? [Any] { return rows.map(sanitize) }
+    guard let row = object as? [String: Any] else { return NSNull() }
+    let stringKeys: Set<String> = ["started_at", "stage", "insertion", "capture_id", "capture_failure", "no_text_reason", "first_write_issue", "application_bundle_id", "focus"]
+    var result: [String: Any] = [:]
+    for (key, value) in row {
+      if let value = value as? NSNumber { result[key] = value }
+      else if stringKeys.contains(key), let value = value as? String { result[key] = String(value.prefix(200)) }
+      else if let counts = value as? [String: NSNumber] { result[key] = counts }
+    }
+    return result
+  }
+  static func crashHeaders(in directory: URL) -> [[String: String]] {
+    let files = ((try? FileManager.default.contentsOfDirectory(at: directory,
+      includingPropertiesForKeys: nil)) ?? []).filter { $0.lastPathComponent.hasPrefix("VoiceDock-") && $0.pathExtension == "ips" }
+      .sorted { $0.lastPathComponent > $1.lastPathComponent }.prefix(20)
+    return files.compactMap { file in
+      guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+      defer { try? handle.close() }
+      guard let data = try? handle.read(upToCount: 4096), let first = data.split(separator: 10).first,
+        let header = try? JSONSerialization.jsonObject(with: Data(first)) as? [String: Any],
+        header["app_name"] as? String == "VoiceDock" else { return nil }
+      var row = ["report": file.lastPathComponent]
+      for key in ["timestamp", "app_version", "bug_type", "bundleID"] {
+        if let value = header[key] as? String { row[key] = String(value.prefix(200)) }
+      }
+      return row
+    }
   }
 }

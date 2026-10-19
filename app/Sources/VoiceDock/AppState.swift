@@ -21,6 +21,7 @@ import SwiftUI
 
 @MainActor final class AppState: ObservableObject {
   let engine = EngineClient()
+  let debug: DebugModeController
   let permissions = PermissionsCenter()
   let capture = AudioCapture()
   lazy var playback = AudioPlayback(engine: capture.engine)
@@ -125,8 +126,10 @@ import SwiftUI
     var text: String
   }
   init(dictationDiagnostics: DictationDiagnostics = DictationDiagnostics(
-    textTrace: DictationTextTrace(enableIfUnconfigured: true))) {
+    textTrace: DictationTextTrace(enableIfUnconfigured: true), controls: .standard),
+    debug: DebugModeController = DebugModeController()) {
     self.dictationDiagnostics = dictationDiagnostics
+    self.debug = debug
     DictationHotwords.removeLegacyDemo(from: .standard)
     let pressure = DispatchSource.makeMemoryPressureSource(
       eventMask: [.warning, .critical], queue: .main)
@@ -200,6 +203,7 @@ import SwiftUI
     hotkey.toggle = shortcut != "fn" && defaults.bool(forKey: "hotkeyToggle")
     hotkey.holdMs = shortcut == "fn" ? 0 :
       defaults.object(forKey: "holdThreshold") == nil ? 250 : defaults.integer(forKey: "holdThreshold")
+    debug.start(engine: engine)
     await engine.start()
     guard engine.port > 0 else { return }
     startPlaybackRelay()
@@ -231,6 +235,19 @@ import SwiftUI
         await self?.prepareRecognition()
       }
     } catch { self.error = error.localizedDescription }
+  }
+  func exportDebugReport(includeText: Bool) async throws -> URL {
+    await dictationDiagnostics.flush()
+    var memory: Data?
+    if var request = try? engine.request("/v1/system/memory?limit=720") {
+      request.timeoutInterval = 3
+      if let (data, response) = try? await URLSession.shared.data(for: request), data.count <= 2 * 1024 * 1024,
+        (response as? HTTPURLResponse)?.statusCode == 200,
+        let report = try? JSONDecoder().decode(MemoryHistoryReport.self, from: data) {
+        memory = try? JSONEncoder().encode(report)
+      }
+    }
+    return try await debug.export(includeText: includeText, memory: memory)
   }
   func contextCorrectionStatus(_ health: Health?) -> String {
     guard contextCorrection else { return "已关闭" }

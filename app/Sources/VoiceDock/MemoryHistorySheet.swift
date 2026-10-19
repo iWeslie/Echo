@@ -1,8 +1,8 @@
 import Charts
 import SwiftUI
 
-struct MemoryHistoryReport: Decodable, Sendable {
-  struct ProcessUsage: Decodable, Identifiable, Sendable {
+struct MemoryHistoryReport: Codable, Sendable {
+  struct ProcessUsage: Codable, Identifiable, Sendable {
     let pid: Int
     let role: String
     let footprint_mb: Double
@@ -18,7 +18,7 @@ struct MemoryHistoryReport: Decodable, Sendable {
       }
     }
   }
-  struct Point: Decodable, Identifiable, Sendable {
+  struct Point: Codable, Identifiable, Sendable {
     let time: Double
     let total_mb: Double
     let processes: [ProcessUsage]

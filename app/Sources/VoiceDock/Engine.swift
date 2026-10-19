@@ -5,6 +5,7 @@ import Security
 @MainActor final class EngineClient: ObservableObject {
   @Published var state = "正在启动"
   @Published var health: Health?
+  var onDebugEvent: ((String, [String: Int]) -> Void)?
   var port = 0
   var token = ""
   private(set) var process: Process?
@@ -27,6 +28,7 @@ import Security
     let attempt=generation
     if !recovering { restarts=0 }
     intentionalStop = false
+    onDebugEvent?(recovering ? "engine_restarting" : "engine_starting", ["restart_attempt": restarts])
     let p = Process()
     let stdout = Pipe()
     let stderr = Pipe()
@@ -76,6 +78,7 @@ import Security
       Task { @MainActor in
         guard let self, self.generation == attempt, self.process === finished,
               !self.intentionalStop else { return }
+        self.onDebugEvent?("engine_unexpected_exit", ["exit_status": Int(finished.terminationStatus), "termination_reason": Int(finished.terminationReason.rawValue)])
         self.health=nil;self.port=0;self.token="";self.process=nil
         self.state = "引擎意外退出"
         if self.restarts < 3 {
@@ -113,6 +116,7 @@ import Security
           guard generation == attempt, process === p, !intentionalStop else { return }
           health=result
           state = "本地引擎已连接"
+          onDebugEvent?("engine_connected", [:])
           return
         } catch {
           guard generation == attempt, process === p, !intentionalStop else { return }
@@ -126,9 +130,11 @@ import Security
       if p.isRunning { p.terminate() }
       process=nil;health=nil;port=0;token=""
       state = error.localizedDescription
+      onDebugEvent?("engine_start_failed", ["error_code": (error as NSError).code])
     }
   }
   func stop() {
+    onDebugEvent?("engine_stopped", [:])
     intentionalStop = true
     generation &+= 1
     recovery?.cancel();recovery=nil

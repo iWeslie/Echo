@@ -412,3 +412,128 @@ extension HotkeyTests {
     XCTAssertEqual(try String(contentsOf: path, encoding: .utf8), "existing file")
   }
 }
+
+extension HotkeyTests {
+  @MainActor func testDebugMasterSwitchStopsAllOptionalWritersAndSurvivesRestart() async throws {
+    let suite = "VoiceDock.debug-test.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let folder = root.appendingPathComponent("DictationDebug")
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+    DebugModePreferences.configure(defaults)
+    let trace = DictationTextTrace(directory: folder, defaults: defaults)
+    let diagnostic = DictationDiagnostics(directory: root, textTrace: trace, controls: defaults)
+    let debug = DebugModeController(defaults: defaults, directory: folder)
+    diagnostic.begin(focus: "test")
+    diagnostic.receivedPartial(text: "enabled text")
+    diagnostic.note("finished", insertion: "verified_unchanged", characters: 12)
+    debug.sample(delayMS: 25); debug.record("engine_connected")
+    await trace.flush(); await debug.flush()
+    let files = [folder.appendingPathComponent("dictation-text.jsonl"), folder.appendingPathComponent("performance.jsonl"),
+      folder.appendingPathComponent("lifecycle.jsonl"), root.appendingPathComponent("dictation-status.json"), root.appendingPathComponent("dictation-sessions.json")]
+    let before = try files.map { try Data(contentsOf: $0) }
+    defaults.set(false, forKey: DebugModePreferences.mode)
+    diagnostic.begin(focus: "disabled"); diagnostic.receivedPartial(text: "disabled text")
+    diagnostic.note("finished", insertion: "verified_unchanged", characters: 13)
+    debug.sample(delayMS: 99); debug.record("should_not_be_written")
+    await trace.flush(); await debug.flush()
+    XCTAssertEqual(try files.map { try Data(contentsOf: $0) }, before)
+    DebugModePreferences.configure(defaults)
+    XCTAssertFalse(DebugModePreferences.enabled(defaults))
+    defaults.set(true, forKey: DebugModePreferences.mode)
+    diagnostic.begin(focus: "new enabled")
+    diagnostic.note("finished", insertion: "preview_only", characters: 0)
+    let history = try String(contentsOf: root.appendingPathComponent("dictation-sessions.json"), encoding: .utf8)
+    XCTAssertFalse(history.contains("disabled"), "Do not backfill a hold that started with debugging off")
+  }
+
+  @MainActor func testDebugPerformanceSampleContainsMetricsAndMasterOffDoesNotChangeFiles() async throws {
+    let suite = "VoiceDock.debug-test.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: folder) }
+    DebugModePreferences.configure(defaults)
+    let debug = DebugModeController(defaults: defaults, directory: folder)
+    debug.sample(delayMS: 125)
+    await debug.flush()
+    let data = try Data(contentsOf: folder.appendingPathComponent("performance.jsonl"))
+    let row = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    XCTAssertEqual(row["main_actor_delay_ms"] as? Double, 125)
+    XCTAssertGreaterThan(row["ui_footprint_mb"] as? Double ?? 0, 0)
+    XCTAssertNil(row["text"])
+    defaults.set(false, forKey: DebugModePreferences.performance)
+    debug.sample(delayMS: 500)
+    await debug.flush()
+    XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("performance.jsonl")), data)
+  }
+
+  @MainActor func testDebugRunMarkerDistinguishesUncleanFromNormalExitWithoutCallingItCrash() async throws {
+    let suite = "VoiceDock.debug-test.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: folder) }
+    DebugModePreferences.configure(defaults)
+    defaults.set(false, forKey: DebugModePreferences.performance)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let marker = folder.appendingPathComponent("run-state.json")
+    try Data("{\"clean_exit\":false}".utf8).write(to: marker)
+    let debug = DebugModeController(defaults: defaults, directory: folder)
+    debug.applySettings()
+    XCTAssertTrue(debug.previousUnclean)
+    debug.finish(); await debug.flush()
+    let clean = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: marker)) as? [String: Any])
+    XCTAssertEqual(clean["clean_exit"] as? Bool, true)
+    let next = DebugModeController(defaults: defaults, directory: folder)
+    next.applySettings()
+    XCTAssertFalse(next.previousUnclean)
+    next.finish(); await next.flush()
+  }
+
+  func testDebugCrashSummaryReadsOnlyOwnHeaderAndExcludesPayload() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data("{\"app_name\":\"VoiceDock\",\"timestamp\":\"2026-10-19\",\"app_version\":\"0.1\",\"private\":\"secret\"}\nprivate stack payload".utf8)
+      .write(to: folder.appendingPathComponent("VoiceDock-2026.ips"))
+    try Data("{\"app_name\":\"Other\",\"timestamp\":\"private\"}\n".utf8)
+      .write(to: folder.appendingPathComponent("VoiceDock-foreign.ips"))
+    let summary = DebugReportArchive.crashHeaders(in: folder)
+    XCTAssertEqual(summary.count, 1)
+    XCTAssertEqual(summary.first?["timestamp"], "2026-10-19")
+    XCTAssertNil(summary.first?["private"])
+    XCTAssertFalse(String(decoding: try JSONSerialization.data(withJSONObject: summary), as: UTF8.self).contains("payload"))
+  }
+
+  func testDebugExportDefaultsToMetricsAndTextRequiresExplicitInclusion() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let source = root.appendingPathComponent("DictationDebug")
+    let crashes = root.appendingPathComponent("crashes")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: crashes, withIntermediateDirectories: true)
+    try Data("{\"text\":\"own speech\"}\n".utf8).write(to: source.appendingPathComponent("dictation-text.jsonl"))
+    try Data("{\"ui_footprint_mb\":30}\n".utf8).write(to: source.appendingPathComponent("performance.jsonl"))
+    try Data("do not export".utf8).write(to: source.appendingPathComponent("unknown-secret.txt"))
+    try Data("{\"stage\":\"finished\",\"recognized_characters\":5,\"text\":\"must not escape\",\"token\":\"secret\"}".utf8)
+      .write(to: root.appendingPathComponent("dictation-status.json"))
+    func unzip(_ archive: URL, _ arguments: [String]) throws -> (Int32, String) {
+      let process = Process(); let pipe = Pipe()
+      process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+      process.arguments = arguments + [archive.path]
+      process.standardOutput = pipe; process.standardError = FileHandle.nullDevice
+      try process.run(); let bytes = pipe.fileHandleForReading.readDataToEndOfFile(); process.waitUntilExit()
+      return (process.terminationStatus, String(decoding: bytes, as: UTF8.self))
+    }
+    let metrics = try DebugReportArchive.build(source: source, manifest: Data("{}".utf8), memory: nil,
+      includeText: false, crashDirectory: crashes)
+    let listing = try unzip(metrics, ["-Z1"])
+    XCTAssertEqual(listing.0, 0); XCTAssertTrue(listing.1.contains("performance.jsonl"))
+    XCTAssertFalse(listing.1.contains("dictation-text")); XCTAssertFalse(listing.1.contains("unknown-secret"))
+    let contents = try unzip(metrics, ["-p"])
+    XCTAssertFalse(contents.1.contains("own speech")); XCTAssertFalse(contents.1.contains("must not escape"))
+    XCTAssertFalse(contents.1.contains("secret"))
+    let withText = try DebugReportArchive.build(source: source, manifest: Data("{}".utf8), memory: nil,
+      includeText: true, crashDirectory: crashes)
+    XCTAssertTrue(try unzip(withText, ["-p"]).1.contains("own speech"))
+  }
+}

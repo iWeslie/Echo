@@ -16,6 +16,10 @@ struct SettingsView: View {
   @AppStorage("customKeyCode") private var customKeyCode = 0
   @AppStorage("customKeyFlags") private var customKeyFlags = 0
   @AppStorage("holdThreshold") private var hold = 250.0
+  @AppStorage(DebugModePreferences.mode) private var debugMode = true
+  @AppStorage(DebugModePreferences.performance) private var debugPerformance = true
+  @State private var exportText = false
+  @State private var exportingDebug = false
   @AppStorage(DictationTextTrace.preferenceKey) private var textTrace = false
   @State private var prompt = "你的回答将被直接转成语音。用口语化的短句；先用一句不超过12个字的话直接回应；不要使用Markdown、列表、表情符号或代码块。"
   @State private var rules = AppRules.all
@@ -45,7 +49,7 @@ struct SettingsView: View {
           ForEach(SettingsCategory.all.prefix(4)) { category in settingsRow(category) }
         }
         Section {
-          ForEach(SettingsCategory.all.suffix(2)) { category in settingsRow(category) }
+          ForEach(SettingsCategory.all.dropFirst(4)) { category in settingsRow(category) }
         }
       }.listStyle(.sidebar)
         .navigationSplitViewColumnWidth(min:185,ideal:200,max:240)
@@ -66,6 +70,7 @@ struct SettingsView: View {
           case "models": models
           case "conversation": conversation
           case "privacy": privacy
+          case "debug": debugSettings
           case "advanced": advanced
           default: general
           }
@@ -90,6 +95,8 @@ struct SettingsView: View {
         do { try await Task.sleep(for: .seconds(10)) } catch { return }
       }
     }
+    .onChange(of: debugMode) { _, _ in if loadsSettings { store.debug.applySettings() } }
+    .onChange(of: debugPerformance) { _, _ in if loadsSettings { store.debug.applySettings() } }
     .onChange(of: rules) { _, value in AppRules.all = value }
     .onChange(of: shortcut) { _, _ in applyHotkey() }
     .onChange(of: toggle) { _, _ in applyHotkey() }
@@ -481,8 +488,60 @@ struct SettingsView: View {
         Text("使用 Fn 听写时，将系统的“按下地球键时”设为“不执行任何操作”。").font(.caption).foregroundStyle(.secondary)
       }
       Section("本地数据") {
-        Text("语音、转写、对话和参考音色在本机处理。常规诊断仅含运行指标；开启“听写排查记录”后，另在本机保存本次识别和写入的文字，不保存录音、输入框原有文字或密钥。")
+        Text("语音、转写、对话和参考音色在本机处理。常规诊断仅含运行指标；开启调试模式并记录听写文字后，另在本机保存本次识别和写入的文字，不保存录音、输入框原有文字或密钥。")
         Button("打开数据文件夹…") { openData() }
+      }
+    }.formStyle(.grouped)
+  }
+
+  private var debugSettings: some View {
+    Form {
+      Section {
+        Toggle("调试模式", isOn: $debugMode)
+        Label(debugMode ? "正在记录本机调试信息" : "调试记录已暂停",
+          systemImage: debugMode ? "record.circle.fill" : "pause.circle")
+          .foregroundStyle(debugMode ? Color.orange : Color.secondary)
+        Text("排查完成后关闭此开关，即可停止新增听写调试、性能与运行日志。设置会保留到下次启动。")
+          .font(.caption).foregroundStyle(.secondary)
+      }
+      if debugMode && debugPerformance {
+        Section("当前性能") { DebugPerformanceRows(debug: store.debug) }
+      }
+      Section("记录内容") {
+        Toggle("识别与写入文字", isOn: $textTrace)
+        Text("对应记录每次 Fn 听写的识别稿、发出的文字、确认写入的文字和失败原因。只记录本次内容，不额外探测输入框结构。")
+          .font(.caption).foregroundStyle(.secondary)
+        Toggle("性能采样", isOn: $debugPerformance)
+        Text("每 2 秒记录界面内存和主线程调度延迟，附带最近已知的引擎内存。完整内存趋势可在下方查看。")
+          .font(.caption).foregroundStyle(.secondary)
+        LabeledContent("运行事件", value: "引擎启动、退出与自动重连")
+        LabeledContent("收音与识别", value: "收音边界、排队、首字与收尾耗时")
+      }.disabled(!debugMode)
+      Section("查看与导出") {
+        HStack {
+          Button("查看内存历史…") { memoryHistory = true }
+          Button("打开日志文件夹…") {
+            let folder = DictationTextTrace.folder
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+              attributes: [.posixPermissions: 0o700])
+            NSWorkspace.shared.open(folder)
+          }
+        }
+        Toggle("导出包包含听写文字", isOn: $exportText)
+        Text(exportText ? "导出包会包含本机保留的识别和写入文字。" : "默认导出运行指标、内存趋势与系统崩溃摘要。")
+          .font(.caption).foregroundStyle(.secondary)
+        Button(exportingDebug ? "正在整理…" : "导出调试包…") {
+          exportingDebug = true
+          Task {
+            await store.perform {
+              let file = try await store.exportDebugReport(includeText: exportText)
+              NSWorkspace.shared.activateFileViewerSelecting([file])
+            }
+            exportingDebug = false
+          }
+        }.disabled(exportingDebug)
+        Text("全部保存在本机。日志自动轮换；文字最多 8 MB，性能和运行事件各最多 4 MB。不保存录音或剪贴板。系统崩溃摘要只含 VoiceDock 报告的时间和版本等信息；异常退出标记也可能来自强制退出或关机。")
+          .font(.caption).foregroundStyle(.secondary)
       }
     }.formStyle(.grouped)
   }
@@ -511,17 +570,8 @@ struct SettingsView: View {
           }.disabled(robotEnabled && (robotToken.count < 24 || !(1024...65535).contains(robotPort)))
         }
       }
-      Section("听写排查记录") {
-        Toggle("记录识别与写入文字", isOn: $textTrace)
-        Text("排查漏字时，按每次听写记录识别内容、已发出的文字、确认写入的文字及失败原因。只保存在本机，不额外探测输入框结构，也不记录原有内容。关闭后停止新增记录。")
-          .font(.caption).foregroundStyle(.secondary)
-        LabeledContent("保留上限", value: "最近两份记录，共不超过 8 MB")
-        Button("打开排查记录文件夹…") {
-          let folder = DictationTextTrace.folder
-          try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700])
-          NSWorkspace.shared.open(folder)
-        }
+      Section("调试") {
+        Button("打开调试模式…") { tab = "debug" }
       }
       Section("诊断") {
         LabeledContent("引擎状态", value: engine.state)
@@ -677,5 +727,13 @@ struct SettingsView: View {
         ? "modelscope" : downloadEndpoint == "https://huggingface.co" ? "official" : "custom"
     }
     ready = true
+  }
+}
+
+private struct DebugPerformanceRows: View {
+  @ObservedObject var debug: DebugModeController
+  var body: some View {
+    LabeledContent("界面内存", value: debug.residentMB > 0 ? MemoryHistoryReport.size(debug.residentMB) : "等待采样")
+    LabeledContent("最近主线程延迟", value: String(format: "%.0f ms", debug.mainDelayMS))
   }
 }
