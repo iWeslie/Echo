@@ -36,8 +36,8 @@ struct MetalWaveView: NSViewRepresentable {
 ///
 /// 模糊用的是 iOS 渐变模糊同款的「可变半径」高斯模糊（CABackdropLayer + variableBlur 滤镜）：
 /// 蒙版控制的是**每个像素的模糊半径**，而不是一层固定模糊的透明度，所以没有染色、没有黑影/白影，
-/// 也不会出现「清晰底图 + 半透明糊图」叠在一起的重影。蒙版每帧由波形包络生成，按 ease-in-out
-/// 按到波形轮廓的距离分两层渐隐：轮廓外几 pt 的重模糊核 + 约 36pt 的轻长尾，光像是浮在内容上方。
+/// 半径蒙版与独立透明度蒙版同时约束可见区域，轮廓外 12pt 之外不再合成背景。
+/// 包络缩小时不保留更大一圈旧模糊，避免在光效之外留下雾状补丁。
 /// 这两个类是系统私有 API（只适合自用构建，不能上架 App Store）；不可用时自动退化为纯光效。
 @available(macOS 15.0, *)
 final class WaveContainerView: NSView {
@@ -46,7 +46,8 @@ final class WaveContainerView: NSView {
     weak var renderer: WaveRenderer? {
         didSet { if let window, let renderer { renderer.isPaused = !presentationActive || !window.occlusionState.contains(.visible) } }
     }
-    private var presentationActive = true
+    private var presentationActive = false
+    private let visibilityMask = CALayer()
 
     /// 最大模糊半径（pt）。只是让波形边缘和后面的内容柔和过渡，不是一大片雾
     private let maxRadius: CGFloat = 3
@@ -55,7 +56,7 @@ final class WaveContainerView: NSView {
     private let cols = WaveRenderer.envelopeColumns
     private let rows = 96
     private var pixels: [UInt8]
-    private var held: [Float]           // 时间上快起慢落的包络，避免模糊区域闪烁
+    private var held: [Float]           // 不超过当前光效轮廓，避免残留更大的旧模糊
     private var spread: [Float]
 
     init(waveView: NSView) {
@@ -72,7 +73,16 @@ final class WaveContainerView: NSView {
         layer?.isOpaque = false
         layer?.backgroundColor = NSColor.clear.cgColor
         layer?.shadowOpacity = 0
-        if let backdrop { layer?.addSublayer(backdrop) }
+        visibilityMask.contents = Self.clearMask
+        visibilityMask.isOpaque = false
+        visibilityMask.backgroundColor = NSColor.clear.cgColor
+        visibilityMask.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        if let backdrop {
+            backdrop.isHidden = true
+            backdrop.mask = visibilityMask
+            layer?.addSublayer(backdrop)
+        }
+        waveView.isHidden = true
         addSubview(waveView)
     }
 
@@ -86,6 +96,7 @@ final class WaveContainerView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         backdrop?.frame = bounds
+        visibilityMask.frame = CGRect(origin: .zero, size: bounds.size)
         CATransaction.commit()
     }
 
@@ -123,18 +134,20 @@ final class WaveContainerView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         backdrop?.isHidden = !visible
+        waveView.isHidden = !visible
         if !visible {
             held = [Float](repeating: 0, count: cols)
             builtFrom = [Float](repeating: -1, count: cols)
             lastMaskTime = 0
             backdrop?.setValue(Self.clearMask, forKeyPath: "filters.variableBlur.inputMaskImage")
+            visibilityMask.contents = Self.clearMask
         }
         CATransaction.commit()
     }
 
-    // 蒙版的距离衰减曲线：两层（紧贴轮廓的重模糊核 + 很轻但很长的 ease-out 尾巴），
+    // 蒙版的距离衰减曲线：轮廓附近的核心与局限在 12pt 内的柔和尾巴。
     // 预先按 1/32pt 采样成表，逐像素只做一次查表，不再每次算 exp / pow
-    private static let band: Float = 36                 // 长尾过渡带长度（pt）
+    private static let band: Float = 12                 // 可见光效附近的最大过渡带（pt）
     private static let lutStep: Float = 32              // 每 pt 的采样数
     private static let falloff: [Float] = {
         let coreWidth: Float = 2.5                       // 重模糊只留在轮廓外这么一小圈（pt）
@@ -172,7 +185,7 @@ final class WaveContainerView: NSView {
         var changed: Float = 0
         for c in 0..<n {
             let e = envelope[c]
-            held[c] = e > held[c] ? held[c] + (e - held[c]) * 0.6 : held[c] + (e - held[c]) * 0.08
+            held[c] = min(e, e > held[c] ? held[c] + (e - held[c]) * 0.6 : e)
             changed = max(changed, abs(held[c] - builtFrom[c]))
         }
         // 蒙版是 96×96 的低清图，放大后变化不到 0.05pt 根本看不出：不重建、也不提交给 WindowServer。
@@ -227,7 +240,8 @@ final class WaveContainerView: NSView {
                         if dist >= band { continue }
                         a = max(a, s * lut[Int(dist * lutStep + 0.5)])
                     }
-                    let v = UInt8(min(max(a, 0), 1) * 255)
+                    let outsideCanvas = c == 0 || c == n - 1 || row == 0
+                    let v: UInt8 = outsideCanvas ? 0 : UInt8(min(max(a, 0), 1) * 255)
                     let i = row * rowBytes + c * 4, j = mirror * rowBytes + c * 4
                     px[i] = v; px[i + 1] = v; px[i + 2] = v; px[i + 3] = v
                     px[j] = v; px[j + 1] = v; px[j + 2] = v; px[j + 3] = v
@@ -245,6 +259,9 @@ final class WaveContainerView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         backdrop.setValue(image, forKeyPath: "filters.variableBlur.inputMaskImage")
+        // A blur-radius mask alone can still composite the sampled backdrop.
+        // An actual layer-alpha mask makes the surrounding area transparent.
+        visibilityMask.contents = image
         CATransaction.commit()
     }
     private static let colorSpace = CGColorSpaceCreateDeviceRGB()

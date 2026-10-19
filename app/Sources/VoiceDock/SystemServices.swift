@@ -1074,7 +1074,6 @@ struct HUDView: View {
           return min(max((db + 55) / 43, 0), 1)
         })
       } else {
-        DictationBackdrop()
         SiriWaveIOS9(level: state.rms, active: state.listening, failed: state.error)
       }
     }

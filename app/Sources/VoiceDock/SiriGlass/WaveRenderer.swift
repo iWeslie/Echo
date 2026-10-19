@@ -7,8 +7,7 @@
 //    片元只查表；离波形超过辉光可见范围的像素直接提前返回透明。
 // 2. 在 gamma 空间做加色（等价于 iOS 9 原版 canvas 的 'lighter'），再转线性输出，
 //    三色重叠处才会像原版一样发白。
-// 3. 深色外观：rgba16Float + extendedLinearSRGB + EDR，重叠高光可以超过 SDR 白，
-//    在 XDR / Liquid Retina 屏上真正「发光」；普通屏自动退化为 1.0。
+// 3. 使用标准动态范围与合法的预乘透明度；显示/隐藏不切换桌面的 EDR 合成状态。
 // 4. 浅色外观：保色相软裁切，避免在浅色玻璃上加成纯白而「消失」。
 import AppKit
 import MetalKit
@@ -83,8 +82,6 @@ final class WaveMTKView: MTKView {
     // 每帧都会用、但很少变化的系统状态：缓存起来，变化时再更新
     private var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     private var reduceMotionObserver: NSObjectProtocol?
-    private var headroom: Float = 1
-    private var headroomCheckedAt: CFTimeInterval = 0
 
     /// 波形最大半高（pt），与着色器里的 MAX_HALF 一致
     static let maxHalfPt: Float = 56
@@ -106,7 +103,7 @@ final class WaveMTKView: MTKView {
         view.layer?.isOpaque = false
         if let layer = view.layer as? CAMetalLayer {
             layer.isOpaque = false
-            layer.wantsExtendedDynamicRangeContent = true
+            layer.wantsExtendedDynamicRangeContent = false
             layer.colorspace = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)
             layer.pixelFormat = .rgba16Float
         }
@@ -145,6 +142,7 @@ final class WaveMTKView: MTKView {
 
         let link = CAMetalDisplayLink(metalLayer: layer)
         link.delegate = self
+        link.isPaused = true
         link.add(to: .main, forMode: .common)
         self.link = link
 
@@ -168,7 +166,7 @@ final class WaveMTKView: MTKView {
     }
 
     func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
-        guard let view else { return }
+        guard !isPaused, let view, view.window?.isVisible == true else { return }
         render(view: view, drawable: update.drawable, at: update.targetPresentationTimestamp)
     }
 
@@ -204,35 +202,38 @@ final class WaveMTKView: MTKView {
             onEnvelope(envelope)
         }
 
-        // EDR 余量随屏幕亮度变化，但不需要每帧问一次
-        if now - headroomCheckedAt > 0.5 {
-            headroomCheckedAt = now
-            let screen = view.window?.screen ?? NSScreen.main
-            headroom = Float(screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1)
-        }
         let isDark = view.isDark
         let texture = drawable.texture
         let width = texture.width
 
-        guard width >= 2,
-              let columns = columns(for: view, width: width),
-              let commandBuffer = queue.makeCommandBuffer(),
-              let compute = commandBuffer.makeComputeCommandEncoder()
-        else { return }
-        passDescriptor.colorAttachments[0].texture = texture
-        let pass = passDescriptor
-
+        guard width >= 2, let commandBuffer = queue.makeCommandBuffer() else { return }
         var uniforms = WaveUniforms(
             resolution: SIMD2(Float(width), Float(texture.height)),
             amplitude: Float(amplitude),
             scale: Float(view.window?.backingScaleFactor ?? 2),
             isLight: isDark ? 0 : 1,
-            headroom: max(headroom, 1),
+            headroom: 1,
             level: Float(smoothedLevel),
             time: Float(now - startTime),
             counts: model.counts
         )
 
+        guard encode(texture: texture, uniforms: &uniforms, commandBuffer: commandBuffer) else { return }
+        commandBuffer.present(drawable)
+        if PerfStats.enabled {
+            PerfStats.shared.frame(start: cpuStart, end: CACurrentMediaTime(), wait: 0, level: smoothedLevel,
+                                   fps: currentFPS, commandBuffer: commandBuffer)
+        }
+        commandBuffer.commit()
+    }
+
+    private func encode(texture: MTLTexture, uniforms: inout WaveUniforms,
+                        commandBuffer: MTLCommandBuffer) -> Bool {
+        guard let view, let columns = columns(for: view, width: texture.width),
+              let compute = commandBuffer.makeComputeCommandEncoder() else { return false }
+        let width = texture.width
+        passDescriptor.colorAttachments[0].texture = texture
+        let pass = passDescriptor
         // 1) 每列算一次三条曲线的半高
         compute.setComputePipelineState(columnPipeline)
         compute.setBytes(&uniforms, length: MemoryLayout<WaveUniforms>.stride, index: 0)
@@ -246,18 +247,42 @@ final class WaveMTKView: MTKView {
         compute.endEncoding()
 
         // 2) 全屏三角形，片元查表着色
-        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return false }
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<WaveUniforms>.stride, index: 0)
         encoder.setFragmentBuffer(columns, offset: 0, index: 1)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
-        commandBuffer.present(drawable)
-        if PerfStats.enabled {
-            PerfStats.shared.frame(start: cpuStart, end: CACurrentMediaTime(), wait: 0, level: smoothedLevel,
-                                   fps: currentFPS, commandBuffer: commandBuffer)
+        return true
+    }
+
+    /// Offscreen shader readback for pixel acceptance; uses the same encoder as
+    /// the live surface and never captures the desktop or another application.
+    func auditPixels(width: Int, height: Int, scale: Float, light: Bool, level: Float) -> [SIMD4<Float>]? {
+        guard width >= 2, height >= 2, let device = view?.device else { return nil }
+        for frame in 0..<180 { model.update(now: Double(frame) / 60, frames: 1, speed: 0.25) }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float,
+          width: width, height: height, mipmapped: false)
+        descriptor.storageMode = .shared
+        descriptor.usage = .renderTarget
+        guard let texture = device.makeTexture(descriptor: descriptor),
+              let buffer = queue.makeCommandBuffer() else { return nil }
+        var uniforms = WaveUniforms(resolution: SIMD2(Float(width), Float(height)),
+          amplitude: 0.06 + 1.15 * pow(level, 0.8), scale: scale,
+          isLight: light ? 1 : 0, headroom: 1, level: level, time: 3, counts: model.counts)
+        guard encode(texture: texture, uniforms: &uniforms, commandBuffer: buffer) else { return nil }
+        buffer.commit()
+        buffer.waitUntilCompleted()
+        guard buffer.status == .completed else { return nil }
+        var raw = [UInt16](repeating: 0, count: width * height * 4)
+        raw.withUnsafeMutableBytes {
+          texture.getBytes($0.baseAddress!, bytesPerRow: width * 8,
+            from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
         }
-        commandBuffer.commit()
+        return stride(from: 0, to: raw.count, by: 4).map { i in
+          SIMD4(Float(Float16(bitPattern: raw[i])), Float(Float16(bitPattern: raw[i + 1])),
+                Float(Float16(bitPattern: raw[i + 2])), Float(Float16(bitPattern: raw[i + 3])))
+        }
     }
 
     /// 在 CPU 上按与着色器完全相同的公式，算出每列的波形半高（取三条曲线的最大值）。
@@ -402,6 +427,9 @@ fragment float4 wave_fragment(VSOut in [[stage_in]],
                               constant Uniforms& u [[buffer(0)]],
                               device const float4* cols [[buffer(1)]]) {
     float2 px   = in.uv * u.resolution;
+    float edge = min(min(px.x, u.resolution.x - px.x), min(px.y, u.resolution.y - px.y)) / u.scale;
+    if (edge <= 2.0) return float4(0.0);
+    float edgeFade = smoothstep(2.0, 10.0, edge);
     float  mid  = u.resolution.y * 0.5;
     float  d    = abs(px.y - mid);                 // 到中线的像素距离
 
@@ -436,7 +464,8 @@ fragment float4 wave_fragment(VSOut in [[stage_in]],
         // 只用竖直距离的话，波形陡峭处会被拉成竖向光柱。
         float outside = max(-sd, 0.0) * rsqrt(1.0 + slope[c] * slope[c]);
         // 只保留一层紧贴轮廓的辉光；更宽的光晕会和背景模糊叠成「眼镜没擦干」的雾感
-        float glow  = exp(-outside / (4.0 * u.scale)) * exist * (0.24 + 0.20 * u.level);
+        float glow = outside < 12.0 * u.scale
+            ? exp(-outside / (4.0 * u.scale)) * exist * (0.24 + 0.20 * u.level) : 0.0;
 
         float3 col = COLORS[c];
         acc   += col * (cov * core + glow * (1.0 - cov));
@@ -450,17 +479,12 @@ fragment float4 wave_fragment(VSOut in [[stage_in]],
     float m = max3(acc.r, acc.g, acc.b);
 
     if (u.isLight < 0.5) {
-        // —— 深色：加色 + EDR。超出 1.0 的部分作为白色高光推到 SDR 白之上
-        float3 lin  = toLinear(acc);
-        float  over = max(m - 1.0, 0.0);
-        float  boost = clamp(u.headroom - 1.0, 0.0, 1.5) * 0.85;
-        lin += float3(over * boost);
-        // alpha 只来自实心波形本体。辉光和支撑线的 alpha = 0，是纯加色的光：
-        // 结果 = 光 + 背景，背景永远不会被压暗。之前 alpha 取亮度最大分量时，
-        // 深色的蓝/红辉光会变成一层半透明的暗膜盖住后面的文字（黑影的来源）。
-        float a = saturate(body) * 0.92;
-        lin += float3(line * 0.40);
-        return float4(lin, a);                  // 预乘 alpha
+        float3 lin = saturate(toLinear(acc) + float3(line * 0.40));
+        // Valid premultiplied SDR: zero alpha must mean zero RGB as well.
+        float a = max(saturate(body) * 0.92, max3(lin.r, lin.g, lin.b));
+        a *= edgeFade;
+        if (a < 1.0 / 1024.0) return float4(0.0);
+        return float4(min(lin * edgeFade, float3(a)), a);
     } else {
         // —— 浅色：保色相软裁切，不让重叠区冲成纯白在浅色玻璃上「隐身」
         float3 hue = acc / max(m, 1e-4);
@@ -470,7 +494,10 @@ fragment float4 wave_fragment(VSOut in [[stage_in]],
         float3 lin = toLinear(hue) * a;
         float la = line * 0.18;                // 浅色下线条为淡灰黑（rgb=0）
         a += la * (1.0 - a);
-        return float4(lin, a);
+        lin *= edgeFade;
+        a *= edgeFade;
+        if (a < 1.0 / 1024.0) return float4(0.0);
+        return float4(min(lin, float3(a)), a);
     }
 }
 """
