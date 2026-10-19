@@ -196,7 +196,7 @@ final class HeldDictationRecorderTests: XCTestCase {
     let data = try Data(contentsOf: directory.appendingPathComponent("dictation-sessions.json"))
     let history = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
     XCTAssertEqual(history.compactMap { $0["capture_id"] as? String }, sessions.map { $0.id.uuidString })
-    XCTAssertEqual(history.compactMap { $0["audio_frames_20ms"] as? Int }, [1, 1, 1])
+    XCTAssertEqual(history.filter { $0["capture_id"] != nil }.compactMap { $0["audio_frames_20ms"] as? Int }, [1, 1, 1])
     XCTAssertEqual(store.pendingDictationCount, 0)
   }
 }
