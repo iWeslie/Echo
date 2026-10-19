@@ -132,12 +132,14 @@ import SwiftUI
     self.debug = debug
     DictationHotwords.removeLegacyDemo(from: .standard)
     let pressure = DispatchSource.makeMemoryPressureSource(
-      eventMask: [.warning, .critical], queue: .main)
+      eventMask: [.normal, .warning, .critical], queue: .main)
     pressure.setEventHandler { [weak self] in
       Task { @MainActor in
         guard let self, self.engine.port > 0 else { return }
-        _ = try? await self.engine.raw("/v1/system/memory-pressure")
-        self.memoryPressureNotice = "系统内存紧张，已暂停后台处理并释放空闲模型。"
+        let pressure = self.memoryPressure?.data ?? []
+        let level = pressure.contains(.critical) ? "critical" : pressure.contains(.warning) ? "warning" : "normal"
+        _ = try? await self.engine.raw("/v1/system/memory-pressure", body: ["level": level])
+        self.memoryPressureNotice = level == "normal" ? nil : "优先保证实时语音输入，后台纠错暂缓。"
       }
     }
     pressure.resume()
@@ -180,9 +182,12 @@ import SwiftUI
       else if !self.usesHeldFn { self.cancelDictation() }
     }
     let animationSignal = hud.state.animationSignal
+    let meterGate = DictationUIUpdateGate()
     hotkey.fnRecorder.configure(enabled: false) { [weak self, animationSignal] session, level in
       animationSignal.record(session, rms: level)
+      guard meterGate.schedule(at: ProcessInfo.processInfo.systemUptime) else { return }
       Task { @MainActor in
+        defer { meterGate.complete() }
         guard let self else { return }
         let pending = self.queuedCapture ?? self.activeBufferedCapture
         guard pending?.session === session else { return }
@@ -267,7 +272,8 @@ import SwiftUI
     for _ in 0..<30 {
       engine.health = try? await engine.get("/v1/health")
       if !contextCorrection || engine.health?.context_correction?.ready == true
-        || engine.health?.context_correction?.available == false { break }
+        || engine.health?.context_correction?.available == false
+        || engine.health?.context_correction?.paused == true { break }
       try? await Task.sleep(for: .seconds(1))
       if Task.isCancelled { break }
     }

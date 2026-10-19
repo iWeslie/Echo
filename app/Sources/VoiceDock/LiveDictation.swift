@@ -424,8 +424,26 @@ struct PendingDictationWrite {
 
 enum DictationKeyboardCompatibility {
   static func usesOwnedCaret(application: String, method: String) -> Bool {
-    application == "com.tencent.qq" && ["auto", "unicode"].contains(method)
+    ["auto", "unicode"].contains(method)
   }
+}
+
+/// One outstanding UI meter update at most. The independent Siri drawing
+/// signal is updated before this gate and is never throttled by it.
+final class DictationUIUpdateGate: @unchecked Sendable {
+  private let lock = NSLock()
+  private var pending = false
+  private var last = -Double.infinity
+  func schedule(at now: Double) -> Bool {
+    lock.lock(); defer { lock.unlock() }
+    guard !pending, now - last >= 0.1 else { return false }
+    pending = true; last = now; return true
+  }
+  func complete() { lock.lock(); pending = false; lock.unlock() }
+}
+
+enum DictationEditorSnapshot: Sendable {
+  case value(String), focusChanged, unavailable
 }
 
 /// Some custom text fields expose their placeholder as AXValue while empty.
@@ -464,11 +482,11 @@ final class DictationCaretInteractions: @unchecked Sendable {
   private var pendingTrace = true
   private var failed = false
   private let allowed: () -> Bool
-  private let read: () -> String?
+  private let read: () async -> DictationEditorSnapshot
   private let type: (String) -> Bool
   private let delete: (Int) -> Bool
   private let event: (DictationWriteEvent) -> Void
-  init(revision: TrackedTextRevision, allowed: @escaping () -> Bool, read: @escaping () -> String?,
+  init(revision: TrackedTextRevision, allowed: @escaping () -> Bool, read: @escaping () async -> DictationEditorSnapshot,
        type: @escaping (String) -> Bool, delete: @escaping (Int) -> Bool,
        event: @escaping (DictationWriteEvent) -> Void) {
     self.revision = revision; self.allowed = allowed; self.read = read
@@ -488,10 +506,15 @@ final class DictationCaretInteractions: @unchecked Sendable {
   }
   private func settle(attempts: Int) async -> Bool {
     guard let pending else { return true }
+    let deadline = ProcessInfo.processInfo.systemUptime + (attempts >= 20 ? 1.2 : 0.12)
     for attempt in 0..<attempts {
+      if attempt > 0 && ProcessInfo.processInfo.systemUptime >= deadline { break }
       if attempt > 0 { try? await Task.sleep(for: .milliseconds(25)) }
       guard !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
-      guard let value = read() else { return block("target_value_unavailable") }
+      let snapshot = await read()
+      guard !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
+      if case .focusChanged = snapshot { return block("focus_changed") }
+      guard case .value(let value) = snapshot else { continue }
       switch pending.acknowledge(value) {
       case .applied(let confirmed):
         revision = confirmed; self.pending = nil; hasConfirmed = true
@@ -508,12 +531,30 @@ final class DictationCaretInteractions: @unchecked Sendable {
   func update(_ text: String, finalizing: Bool = false, cancelling: Bool = false) async -> Bool {
     guard !failed else { return false }
     guard !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
+    let settlingWrite = pending != nil
     guard await settle(attempts: finalizing || cancelling ? 20 : 1) else {
       if !failed && (finalizing || cancelling) { return block("editor_write_timeout") }
       return !failed
     }
     if !hasSent && text.isEmpty { status = "verified_unchanged"; return true }
-    guard let value = read() else { return block("target_value_unavailable") }
+    var observed: String?
+    if settlingWrite {
+      // The acknowledgment is the fresh, focused snapshot. Do not issue the
+      // same two cross-process AX queries again before every next word.
+      observed = revision.expectedValue
+    } else {
+      for attempt in 0..<(finalizing ? 3 : 1) {
+        if attempt > 0 { try? await Task.sleep(for: .milliseconds(25)) }
+        let snapshot = await read()
+        guard !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
+        if case .focusChanged = snapshot { return block("focus_changed") }
+        if case .value(let value) = snapshot { observed = value; break }
+      }
+    }
+    guard let value = observed else {
+      if finalizing { return block("editor_read_timeout") }
+      status = "waiting_for_editor"; return true
+    }
     if !hasSent, !value.utf16.elementsEqual(revision.expectedValue.utf16),
       let fresh = TrackedTextRevision(value: value, range: NSRange(location: 0, length: 0)) {
       revision = fresh

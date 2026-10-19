@@ -1,6 +1,7 @@
 """Bounded local numeric memory history for this application process tree."""
 import ctypes
 import contextlib
+import functools
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,33 @@ HISTORY_LIMIT = 8640  # At a 10 s interval, at most 24 hours.
 
 _BACKGROUND_PROCESSES = {}
 _BACKGROUND_LOCK = threading.Lock()
+
+
+@functools.lru_cache(maxsize=1)
+def _memory_kernel():
+    lib = ctypes.CDLL('/usr/lib/libSystem.B.dylib')
+    lib.mach_host_self.argtypes = []
+    lib.mach_host_self.restype = ctypes.c_uint32
+    lib.host_statistics64.argtypes = [ctypes.c_uint32,ctypes.c_int,ctypes.POINTER(ctypes.c_int32),ctypes.POINTER(ctypes.c_uint32)]
+    return lib, lib.mach_host_self()
+
+
+def available_memory_mb():
+    """Free + inactive pages, a conservative budget before cold model loads."""
+    if sys.platform != 'darwin':
+        return None
+    try:
+        lib, host = _memory_kernel()
+        # HOST_VM_INFO64 starts with natural_t free/active/inactive/wired.
+        # Supply more storage than the current ABI, and read only these fields.
+        data = (ctypes.c_uint32 * 128)()
+        count = ctypes.c_uint32(128)
+        result = lib.host_statistics64(host,4,ctypes.cast(data,ctypes.POINTER(ctypes.c_int32)),ctypes.byref(count))
+        if result != 0 or count.value < 4:
+            return None
+        return (data[0] + data[2]) * os.sysconf('SC_PAGE_SIZE') / MIB
+    except (AttributeError,OSError,ValueError):
+        return None
 
 
 def track_background(pid, role):

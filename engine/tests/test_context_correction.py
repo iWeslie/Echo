@@ -5,6 +5,23 @@ import pytest
 from voicedock import context_correction as c
 
 
+@pytest.fixture(autouse=True)
+def stable_test_memory_headroom(monkeypatch):
+    from voicedock import context_worker_client
+    monkeypatch.setattr(context_worker_client,'available_memory_mb',lambda:8192)
+
+
+def test_cold_review_model_is_not_loaded_with_insufficient_working_memory(monkeypatch):
+    from voicedock import context_worker_client
+    worker=context_worker_client.CorrectionWorker()
+    monkeypatch.setattr(context_worker_client,'available_memory_mb',lambda:512)
+    monkeypatch.setattr(c.models,'loaded',{})
+    async def forbidden_start():raise AssertionError('Cold load would force other working pages into swap')
+    monkeypatch.setattr(worker,'start',forbidden_start)
+    assert not asyncio.run(worker.prepare())
+    assert worker.process is None and worker.realtime_limited
+
+
 def response(before,after):
     return json.dumps({'edits':[{'before':before,'after':after}]},ensure_ascii=False)
 
@@ -117,7 +134,67 @@ def test_cancelled_pipe_reply_cannot_be_used_by_next_session(monkeypatch):
         await asyncio.sleep(0)
         worker.process.stdout.feed_data(b'{"id":1,"response":"STALE"}\n{"id":2,"response":"CURRENT","memory_mb":12}\n')
         assert await second=='CURRENT' and worker.memory_mb==12
-        assert [x['id'] for x in worker.process.stdin.writes]==[1,2]
+        assert [x['id'] for x in worker.process.stdin.writes if 'id' in x]==[1,2]
+        assert {'cancel':1} in worker.process.stdin.writes
+    asyncio.run(run())
+
+
+def test_cancel_interrupts_worker_generation_and_next_request_still_runs():
+    from voicedock.context_worker import serve_requests
+    async def run():
+        incoming = asyncio.Queue()
+        started, stopped, second = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        output = []
+        async def generate(text, cancelled):
+            if text == 'first':
+                started.set()
+                while not cancelled.is_set():
+                    await asyncio.sleep(.001)
+                stopped.set()
+                return {'response':'{"edits":[]}'}
+            second.set()
+            return {'response':'CURRENT'}
+        task = asyncio.create_task(serve_requests(incoming.get,generate,output.append))
+        await incoming.put(b'{"id":1,"text":"first"}\n')
+        await asyncio.wait_for(started.wait(),.2)
+        await incoming.put(b'{"cancel":1}\n')
+        await asyncio.wait_for(stopped.wait(),.2)
+        await incoming.put(b'{"id":2,"text":"second"}\n')
+        await asyncio.wait_for(second.wait(),.2)
+        await incoming.put(b'')
+        await asyncio.wait_for(task,.2)
+        assert [row['id'] for row in output]==[1,2]
+        assert output[-1]['response']=='CURRENT'
+    asyncio.run(run())
+
+
+def test_memory_pressure_does_not_reload_review_after_old_timeout_expires():
+    from voicedock.context_worker_client import CorrectionWorker
+    async def run():
+        worker=CorrectionWorker()
+        await worker.set_memory_pressure(True)
+        worker.cooldown_until=0
+        assert worker.realtime_limited and not await worker.prepare()
+        for _ in range(20):worker.note_decode(80,320,0)
+        assert worker.realtime_limited
+        await worker.set_memory_pressure(False)
+        assert worker.realtime_limited, 'Recovery has hysteresis before review can restart'
+    asyncio.run(run())
+
+
+def test_asr_backlog_releases_review_and_requires_sustained_recovery(monkeypatch):
+    from voicedock.context_worker_client import CorrectionWorker
+    async def run():
+        worker=CorrectionWorker();closed=[]
+        async def close():closed.append(True)
+        monkeypatch.setattr(worker,'close',close)
+        assert worker.note_decode(950,320,64)
+        await asyncio.sleep(0)
+        assert closed==[True] and not await worker.prepare()
+        worker.cooldown_until=0
+        for _ in range(7):assert worker.note_decode(90,320,0)
+        assert not worker.note_decode(90,320,0)
+        assert not worker.latency_limited
     asyncio.run(run())
 
 

@@ -6,6 +6,60 @@ import sys
 import threading
 
 
+async def serve_requests(readline, generate, emit):
+    """Keep reading cancellation while the single model generation is running."""
+    incoming = asyncio.Queue(maxsize=8)
+    active = None
+    cancelled = set()
+
+    async def receive():
+        nonlocal active
+        try:
+            while line := await readline():
+                try:
+                    payload = json.loads(line)
+                    if not isinstance(payload, dict):
+                        continue
+                    if 'cancel' in payload:
+                        identifier = payload['cancel']
+                        if active and active[0] == identifier:
+                            active[1].set()
+                        elif len(cancelled) < 8:
+                            cancelled.add(identifier)
+                    elif 'id' in payload:
+                        await incoming.put(payload)
+                except (ValueError, TypeError):
+                    continue
+        finally:
+            if active:
+                active[1].set()
+            await incoming.put(None)
+
+    receiver = asyncio.create_task(receive())
+    try:
+        while (payload := await incoming.get()) is not None:
+            identifier = payload['id']
+            token = threading.Event()
+            active = (identifier, token)
+            if identifier in cancelled:
+                cancelled.discard(identifier)
+                token.set()
+            try:
+                result = await generate(str(payload.get('text',''))[-900:], token) if not token.is_set() else {'response':'{"edits":[]}'}
+                emit(dict(id=identifier, **result))
+            except BrokenPipeError:
+                return
+            except Exception:
+                emit(dict(id=identifier,response='{"edits":[]}'))
+            finally:
+                active = None
+    finally:
+        if active:
+            active[1].set()
+        receiver.cancel()
+        await asyncio.gather(receiver, return_exceptions=True)
+
+
 async def main():
     try:
         os.nice(10)
@@ -26,22 +80,17 @@ async def main():
     if not ready:
         return
     cache = llm.ReplyCache()
-    while line := await asyncio.to_thread(sys.stdin.buffer.readline):
-        request_id = None
-        try:
-            payload = json.loads(line)
-            request_id = payload['id']
-            text = str(payload['text'])[-900:]
-            response = ''
-            async for delta in llm.stream_reply(
-                [dict(role='user',content=json.dumps({'transcript':text},ensure_ascii=False))],
-                correction.SYSTEM,threading.Event(),128,cache):
-                response += delta
-            print(json.dumps({'id':request_id,'response':response,'memory_mb':resident_mb(0)},ensure_ascii=False),flush=True)
-        except BrokenPipeError:
-            return
-        except Exception:
-            print(json.dumps({'id':request_id,'response':'{"edits":[]}'}),flush=True)
+    async def generate(text, cancelled):
+        response = ''
+        async for delta in llm.stream_reply(
+            [dict(role='user',content=json.dumps({'transcript':text},ensure_ascii=False))],
+            correction.SYSTEM,cancelled,128,cache):
+            if cancelled.is_set():
+                break
+            response += delta
+        return dict(response=response if not cancelled.is_set() else '{"edits":[]}',memory_mb=resident_mb(0))
+    await serve_requests(lambda: asyncio.to_thread(sys.stdin.buffer.readline), generate,
+        lambda result: print(json.dumps(result,ensure_ascii=False),flush=True))
 
 
 if __name__ == '__main__':

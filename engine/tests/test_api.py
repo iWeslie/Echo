@@ -182,6 +182,8 @@ def test_memory_pressure_keeps_asr_and_vad_available(active, monkeypatch):
     monkeypatch.setattr(models,'unload',lambda mid:loaded.pop(mid))
     monkeypatch.setattr(server.studio,'JOBS',{})
     monkeypatch.setattr(server.correction_worker,'cooldown_until',0)
+    monkeypatch.setattr(server.correction_worker,'memory_pressure',False)
+    monkeypatch.setattr(server.correction_worker,'healthy_decodes',0)
     closed=[]
     async def close(): closed.append(True)
     monkeypatch.setattr(server.correction_worker,'close',close)

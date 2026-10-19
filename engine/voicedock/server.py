@@ -134,7 +134,7 @@ def health():
         memory_mb=physical or resident_mb(round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1048576,1)),
         context_correction=dict(ready=correction_worker.ready or models.active_llm in models.loaded,
             available=any(x['id']==models.active_llm and x.get('state') in ['installed','loaded'] for x in catalog),
-            paused=time.monotonic() < correction_worker.cooldown_until,
+            paused=correction_worker.realtime_limited,
             idle=correction_worker.idle_released and models.active_llm not in models.loaded),
         data_root=str(store.ROOT),
         capabilities=dict(
@@ -257,9 +257,13 @@ def diagnostics_export():
 
 
 @app.post("/v1/system/memory-pressure")
-async def memory_pressure():
-    correction_worker.cooldown_until = time.monotonic() + 60
-    await correction_worker.close()
+async def memory_pressure(payload: dict | None = None):
+    level = (payload or {}).get('level','warning')
+    if level not in ['normal','warning','critical']:
+        raise ValueError('无效内存压力级别')
+    await correction_worker.set_memory_pressure(level != 'normal')
+    if level == 'normal':
+        return dict(released=[],background_paused=correction_worker.realtime_limited)
     for job in studio.JOBS.values():
         if job.get("kind") == "pipeline" and job.get("state") == "running": job["cancel"] = True
     released = []

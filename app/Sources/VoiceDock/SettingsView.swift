@@ -281,14 +281,14 @@ struct SettingsView: View {
           .onChange(of: store.contextCorrection) { _, _ in Task { await store.prepareRecognition() } }
         LabeledContent("本地纠错模型", value: store.contextCorrectionStatus(engine.health))
           .id(store.contextCorrectionStatus(engine.health))
-        Text("结合本次听写的后文，尝试修正前面的近音错字与英文拼写。需要已下载的本地语言模型；仅在边说边上屏时使用。")
+        Text("结合后文修正近音错字与英文拼写。系统繁忙或内存不足时自动暂缓，优先保证实时出字。需要已下载的本地语言模型。")
           .font(.caption).foregroundStyle(.secondary)
         Toggle("结束时进行第二遍识别", isOn: $store.twoPass)
         Picker("收尾方式", selection: $store.fullRefinement) {
           Text("快速完成").tag(false)
           Text("完整复核").tag(true)
         }.disabled(!store.twoPass)
-        Text(store.fullRefinement ? "完整复核有助于修正错词；长段语音需要更长等待。" : "收尾复核最多约 3 秒；超时保留完整实时结果，个别错词可能未修正。")
+        Text(store.fullRefinement ? "完整复核有助于修正错词；长段语音需要更长等待。系统繁忙时优先交付完整实时结果。" : "正常负载下收尾复核最多约 3 秒；系统繁忙时直接交付完整实时结果，个别错词可能未修正。")
           .font(.caption).foregroundStyle(.secondary)
         Text("听写不保留按下前的音频，空闲时不启动麦克风。")
           .font(.caption).foregroundStyle(.secondary)

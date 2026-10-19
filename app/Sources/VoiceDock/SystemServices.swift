@@ -304,6 +304,42 @@ enum VoiceDockInputEvent {
   static let tag: Int64 = 0x564F494345444F43
 }
 
+/// Read only the already locked field's focus/value on a serial input queue.
+/// Never traverse the editor tree or retain its original text in diagnostics.
+final class DictationReadbackQueue: @unchecked Sendable {
+  static let shared = DictationReadbackQueue()
+  private let queue = DispatchQueue(label: "VoiceDock input readback", qos: .userInteractive)
+  func perform(_ read: @escaping @Sendable () -> DictationEditorSnapshot) async -> DictationEditorSnapshot {
+    await withCheckedContinuation { continuation in
+      queue.async { continuation.resume(returning: autoreleasepool(invoking: read)) }
+    }
+  }
+}
+
+private final class FocusedEditorReader: @unchecked Sendable {
+  private let element: AXUIElement
+  private let application: AXUIElement
+  private let placeholder: String?
+  init(element: AXUIElement, pid: pid_t, placeholder: String?) {
+    self.element = element; application = AXUIElementCreateApplication(pid); self.placeholder = placeholder
+  }
+  func snapshot() async -> DictationEditorSnapshot {
+    await DictationReadbackQueue.shared.perform { [self] in
+          // Bound an unresponsive editor's AX request; retry only observation,
+          // never an ambiguous keyboard send. Neither call runs on main.
+          AXUIElementSetMessagingTimeout(application, 0.35)
+          AXUIElementSetMessagingTimeout(element, 0.35)
+          var focused: CFTypeRef?
+          guard AXUIElementCopyAttributeValue(application, kAXFocusedUIElementAttribute as CFString, &focused) == .success else { return .unavailable }
+          guard let focused, CFEqual(focused, element) else { return .focusChanged }
+          var raw: CFTypeRef?
+          guard AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &raw) == .success,
+            let text = raw as? String else { return .unavailable }
+          return .value(EditorTextValue.actual(text, placeholder: placeholder))
+    }
+  }
+}
+
 @MainActor final class TextInsertion {
   private let pasteboard: NSPasteboard
   init(pasteboard: NSPasteboard = .general) { self.pasteboard = pasteboard }
@@ -326,6 +362,7 @@ enum VoiceDockInputEvent {
   private var pendingTrace = true
   private var caretWriter: CaretOwnedDictationWriter?
   private var targetIdentity = UUID()
+  private static var cachedASCIIInputSource: TISInputSource?
   var onWriteEvent: ((DictationWriteEvent) -> Void)?
   private(set) var liveRevisionChosen = false
   private var liveRevisionWritten = false
@@ -698,12 +735,14 @@ enum VoiceDockInputEvent {
         if DictationKeyboardCompatibility.usesOwnedCaret(application: bundleIdentifier, method: rule.method),
           let revision {
           let identity = targetIdentity
+          let reader = FocusedEditorReader(element: element, pid: targetPID, placeholder: targetPlaceholder)
           caretWriter = CaretOwnedDictationWriter(revision: revision,
             allowed: { [weak self] in
               guard let self, self.targetIdentity == identity,
                 DictationCaretInteractions.shared.generation == interaction else { return false }
-              return self.stillFocused(element)
-            }, read: { [weak self] in self?.textValue(element) },
+              return !self.secure && !IsSecureEventInputEnabled()
+                && NSWorkspace.shared.frontmostApplication?.processIdentifier == self.targetPID
+            }, read: { await reader.snapshot() },
             type: { [weak self] in self?.typeUnicode($0) ?? false },
             delete: { [weak self] in self?.postBackspaces($0) ?? false },
             event: { [weak self] in self?.onWriteEvent?($0) })
@@ -826,15 +865,14 @@ enum VoiceDockInputEvent {
   private func typeUnicode(_ text: String) -> Bool {
     guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
     let previous = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
-    let filter = [kTISPropertyInputSourceIsASCIICapable as String: true] as CFDictionary
-    if let list = TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource],
-      let ascii = list.first
-    {
-      guard TISSelectInputSource(ascii) == noErr else { return false }
-    } else {
-      return false
+    if Self.cachedASCIIInputSource == nil {
+      let filter = [kTISPropertyInputSourceIsASCIICapable as String: true] as CFDictionary
+      Self.cachedASCIIInputSource = (TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource])?.first
     }
-    defer { TISSelectInputSource(previous) }
+    guard let ascii = Self.cachedASCIIInputSource else { return false }
+    let switched = !CFEqual(previous, ascii)
+    if switched, TISSelectInputSource(ascii) != noErr { Self.cachedASCIIInputSource = nil; return false }
+    defer { if switched { TISSelectInputSource(previous) } }
     let units = Array(text.utf16)
     var offset = 0
     while offset < units.count {

@@ -232,7 +232,7 @@ class ContextCorrector:
     async def begin(self):
         # Overlap cold model loading with the first audio, rather than starting
         # it only when the first review becomes eligible several seconds later.
-        if self.available and self.warm_task is None and not self.stopped:
+        if self.available and not worker.realtime_limited and self.warm_task is None and not self.stopped:
             self.warm_started = True
             self.warm_task = asyncio.create_task(self.warm())
 
@@ -279,6 +279,8 @@ class ContextCorrector:
         await self.publish()
         if self.stopped or not self.available:
             return
+        if worker.realtime_limited:
+            self.defer('realtime_priority'); return
         if self.task and not self.task.done():
             self.defer('busy'); return
         if len(text) < 24:

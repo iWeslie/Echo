@@ -10,6 +10,7 @@ import numpy as np
 from .models import models, compute, context_hint
 from . import store
 from .asr_language import FORCED_LANGUAGE, SnapshotGuard, supported, DecodeBudgetExceeded
+from .context_worker_client import worker as correction_worker
 
 # The decoder itself keeps a 30 s rolling window with silence-aware boundaries.
 # Bound saved refinement audio separately, without restarting live ASR every 28 s.
@@ -195,6 +196,8 @@ async def session(ws, events, start, config):
     refinement_budget_exhausted = False
     max_decode_ms = 0.0
     max_inbox_packets = 0
+    latency_constrained = correction_worker.realtime_limited
+    refinement_skipped_for_latency = False
     metrics = []
     committed_parts = []
     total_samples = 0
@@ -234,7 +237,7 @@ async def session(ws, events, start, config):
             pending = np.empty(0, dtype=np.float32)
         text, cache_metrics = await compute(decoder.finish)
         metrics.append(cache_metrics)
-        if start.get("two_pass", True) and audio_parts and not cancelled.is_set():
+        if start.get("two_pass", True) and audio_parts and not cancelled.is_set() and not latency_constrained:
             offset = refinement_audio.tell()
             await asyncio.to_thread(np.save, refinement_audio, np.concatenate(audio_parts))
             refinement_chunks.append((len(committed_parts), offset))
@@ -279,7 +282,9 @@ async def session(ws, events, start, config):
             if len(pending) >= 5120:
                 decode_began = time.monotonic()
                 text, stable = await compute(decoder.feed, pending)
-                max_decode_ms = max(max_decode_ms, (time.monotonic() - decode_began) * 1000)
+                elapsed_ms = (time.monotonic() - decode_began) * 1000
+                max_decode_ms = max(max_decode_ms, elapsed_ms)
+                latency_constrained |= correction_worker.note_decode(elapsed_ms, len(pending) / 16, inbox.qsize())
                 pending = np.empty(0, dtype=np.float32)
                 whole = join_text(committed, text)
                 if whole != last_text:
@@ -307,6 +312,9 @@ async def session(ws, events, start, config):
             last_text = committed
         refinement_deadline = time.monotonic() + MAX_REFINEMENT_SECONDS if start.get('bounded_refinement',True) else None
         for index, offset in refinement_chunks:
+            if latency_constrained or correction_worker.realtime_limited:
+                refinement_skipped_for_latency = True
+                break
             if cancelled.is_set():
                 return
             began = time.monotonic()
@@ -339,7 +347,7 @@ async def session(ws, events, start, config):
         if corrector:
             committed = corrector.apply(committed)
         committed = language_guard.accept(committed)
-        if config.get("cleanup_enabled") and committed:
+        if config.get("cleanup_enabled") and committed and not latency_constrained:
             from .llm import tidy
             try:
                 committed = language_guard.accept(await tidy(committed, cancelled))
@@ -352,6 +360,8 @@ async def session(ws, events, start, config):
                           latency_ms=dict(tail=tail_ms, second_pass=second_pass_ms),
                           refinement_failures=refinement_failures, cleanup_failed=cleanup_failed,
                           refinement_budget_exhausted=refinement_budget_exhausted,
+                          realtime_priority_active=latency_constrained,
+                          refinement_skipped_for_latency=refinement_skipped_for_latency or (latency_constrained and start.get('two_pass',True)),
                           speech_detected=bool(speech_detected),
                           filler_cleanup_enabled=remove_fillers,
                           filler_cleanup_updates=cleaned_updates,
@@ -375,5 +385,6 @@ async def session(ws, events, start, config):
         decoder = None
         audio_parts.clear()
         pending = np.empty(0, dtype=np.float32)
-        from .memory_usage import trim_cache
-        await compute(trim_cache)
+        # Decoder/audio references are released above and Metal's reusable
+        # cache is already bounded. A full gc/cache sweep after every hold can
+        # block the next utterance on the single Metal owner thread.

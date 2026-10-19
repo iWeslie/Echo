@@ -77,6 +77,24 @@ def install_fakes(monkeypatch, fail=False):
     return calls, temporary
 
 
+def test_pressure_skips_optional_passes_but_keeps_every_word_and_final(monkeypatch):
+    calls, temporary=install_fakes(monkeypatch)
+    monkeypatch.setattr(asr.correction_worker,'memory_pressure',True)
+    async def forbidden_cleanup(*args):raise AssertionError('Cleanup cannot compete with pressured ASR')
+    from voicedock import llm
+    monkeypatch.setattr(llm,'tidy',forbidden_cleanup)
+    async def run():
+        ws,events=Socket(),Events()
+        await utterance(ws);await utterance(ws)
+        await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws,events,{'two_pass':True},dict(history_enabled=False,cleanup_enabled=True))
+        final=next(v for k,v in events.items if k=='final')
+        assert final['text']=='语音。语音。' and not calls
+        assert final['realtime_priority_active'] and final['refinement_skipped_for_latency']
+        assert all(f.closed for f in temporary)
+    asyncio.run(run())
+
+
 async def utterance(ws):
     for pcm in [(np.ones(8000) * 4000).astype('<i2').tobytes(), bytes(19200)]:
         await ws.queue.put({'bytes': pcm})

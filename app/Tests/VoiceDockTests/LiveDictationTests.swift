@@ -4,6 +4,53 @@ import AppKit
 @testable import VoiceDock
 
 final class LiveDictationTests: XCTestCase {
+  func testMeterBacklogIsBoundedWhileMainActorIsStalled() {
+    let gate = DictationUIUpdateGate()
+    XCTAssertTrue(gate.schedule(at: 0))
+    for index in 1...10_000 { XCTAssertFalse(gate.schedule(at: Double(index))) }
+    gate.complete()
+    XCTAssertTrue(gate.schedule(at: 10_001))
+    gate.complete()
+    XCTAssertFalse(gate.schedule(at: 10_001.05))
+    XCTAssertTrue(gate.schedule(at: 10_001.2))
+  }
+  @MainActor func testSlowEditorReadbackQueueLeavesMainActorResponsive() async throws {
+    var heartbeats = 0
+    let reading = Task {
+      await DictationReadbackQueue.shared.perform {
+        XCTAssertFalse(Thread.isMainThread)
+        Thread.sleep(forTimeInterval: 0.3)
+        return .value("当前输入")
+      }
+    }
+    let heartbeat = Task {
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .milliseconds(20))
+        heartbeats += 1
+      }
+    }
+    let snapshot = await reading.value
+    heartbeat.cancel()
+    XCTAssertGreaterThanOrEqual(heartbeats, 3)
+    guard case .value(let value) = snapshot else { return XCTFail("Expected readback") }
+    XCTAssertEqual(value, "当前输入")
+  }
+  @MainActor func testPhysicalInteractionDuringAsyncReadCannotIssueAStaleWrite() async throws {
+    let editor = CaretEditorFixture()
+    let generation = editor.interactions.generation
+    let revision = try XCTUnwrap(TrackedTextRevision(value: editor.value, range: NSRange(location: editor.caret, length: 0)))
+    let writer = CaretOwnedDictationWriter(revision: revision,
+      allowed: { editor.interactions.generation == generation },
+      read: { try? await Task.sleep(for: .milliseconds(60)); return .value(editor.value) },
+      type: { editor.type($0) }, delete: { editor.delete($0) }, event: { editor.events.append($0) })
+    let task = Task { await writer.update("不能错写") }
+    try await Task.sleep(for: .milliseconds(10))
+    editor.interactions.invalidate()
+    let updated = await task.value
+    XCTAssertFalse(updated)
+    XCTAssertEqual(editor.sends, 0)
+    XCTAssertEqual(editor.deletions, 0)
+  }
   func testInitialCaretCanSettleWithoutValueChangeButSharesTheSameBoundedBudget() throws {
     let value = "前文\n\n"
     let before = try XCTUnwrap(TrackedTextRevision(value: value, range: NSRange(location: 4, length: 0)))
@@ -398,6 +445,7 @@ final class SiriWaveIOS9Tests: XCTestCase {
   var acknowledge = true
   var delayReads = 0
   var pendingText = ""
+  var unavailableReads = 0
   var events: [DictationWriteEvent] = []
   init(prefix: String = "原文：", suffix: String = "。后文") {
     value = prefix + suffix; caret = prefix.utf16.count
@@ -430,21 +478,34 @@ final class SiriWaveIOS9Tests: XCTestCase {
     return CaretOwnedDictationWriter(revision: revision,
       allowed: { self.focused && self.interactions.generation == generation },
       read: {
+        if self.unavailableReads > 0 { self.unavailableReads -= 1; return .unavailable }
         if !self.pendingText.isEmpty {
           self.delayReads -= 1
           if self.delayReads <= 0 { let text = self.pendingText; self.pendingText = ""; _ = self.insert(text) }
         }
-        return self.value
+        return .value(self.value)
       }, type: { self.type($0) }, delete: { self.delete($0) }, event: { self.events.append($0) })
   }
 }
 
 extension LiveDictationTests {
+  @MainActor func testTransientEditorReadFailureKeepsLatestWholeHypothesisWithoutResending() async throws {
+    let editor = CaretEditorFixture(); editor.unavailableReads = 2
+    let writer = try editor.writer()
+    let first = await writer.update("先说几个字")
+    let second = await writer.update("先说几个字，继续说")
+    XCTAssertTrue(first && second)
+    XCTAssertEqual(editor.sends, 0)
+    let final = await writer.update("先说几个字，继续说完整句子", finalizing: true)
+    XCTAssertTrue(final)
+    XCTAssertEqual(editor.value, "原文：先说几个字，继续说完整句子。后文")
+    XCTAssertEqual(editor.sends, 1)
+  }
   func testQQKeyboardCompatibilityDoesNotDependOnAnInitialCollapsedSelection() {
     XCTAssertTrue(DictationKeyboardCompatibility.usesOwnedCaret(application: "com.tencent.qq", method: "auto"))
     XCTAssertTrue(DictationKeyboardCompatibility.usesOwnedCaret(application: "com.tencent.qq", method: "unicode"))
     XCTAssertFalse(DictationKeyboardCompatibility.usesOwnedCaret(application: "com.tencent.qq", method: "ax"))
-    XCTAssertFalse(DictationKeyboardCompatibility.usesOwnedCaret(application: "other.editor", method: "auto"))
+    XCTAssertTrue(DictationKeyboardCompatibility.usesOwnedCaret(application: "other.editor", method: "auto"))
   }
   @MainActor func testQQFirstInputReplacesRealSelectionWithoutBackspacingOrDroppingCommonPrefix() async throws {
     let editor = CaretEditorFixture(prefix: "保留：", suffix: "测试旧词。后文")
