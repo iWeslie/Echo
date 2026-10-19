@@ -16,6 +16,9 @@ HISTORY_LIMIT = 8640  # At a 10 s interval, at most 24 hours.
 
 _BACKGROUND_PROCESSES = {}
 _BACKGROUND_LOCK = threading.Lock()
+_cache_requested = None
+_cache_applied = None
+_cache_failures = 0
 
 
 @functools.lru_cache(maxsize=1)
@@ -106,16 +109,44 @@ def process_memory(pid):
 def mlx_memory():
     mx = sys.modules.get('mlx.core')
     if mx is None: return dict(active_mb=0, cache_mb=0, peak_mb=0)
-    return dict(active_mb=round(mx.get_active_memory()/MIB, 2),
+    return dict(cache_limit_mb=(_cache_applied or 0)/MIB,cache_policy_failures=_cache_failures,
+                active_mb=round(mx.get_active_memory()/MIB, 2),
                 cache_mb=round(mx.get_cache_memory()/MIB, 2),
                 peak_mb=round(mx.get_peak_memory()/MIB, 2))
 
 
+def plan_cache_budget(available, pressure):
+    """Plan on the control loop; only the Metal owner applies allocator changes."""
+    global _cache_requested
+    if os.getenv('VOICEDOCK_CORRECTION_MODEL') is not None:
+        limit = 128
+    elif pressure == 1 and available is not None and available >= 10240:
+        limit = 1280  # At most 1 GiB extra, never preallocate it.
+    elif pressure == 1 and available is not None and available >= 8192 and _cache_requested == 1280*MIB:
+        limit = 1280  # Hysteresis avoids oscillating at the admission threshold.
+    else:
+        limit = 256
+    _cache_requested = limit*MIB
+    return _cache_requested
+
+
+def apply_cache_budget():
+    global _cache_applied, _cache_failures
+    limit = _cache_requested
+    if limit is None or limit == _cache_applied:
+        return
+    try:
+        import mlx.core as mx
+        mx.set_cache_limit(limit)
+        _cache_applied = limit
+    except (AttributeError,ImportError,OSError,RuntimeError,ValueError):
+        _cache_failures += 1  # Optional cache tuning must never discard speech.
+
+
 def configure_cache():
-    """Called on the Metal owner thread. Keep weights; bound reusable buffers."""
-    import mlx.core as mx
-    correction = os.getenv('VOICEDOCK_CORRECTION_MODEL') is not None
-    mx.set_cache_limit((128 if correction else 256) * MIB)
+    """Called on the Metal owner thread. Keep weights; adapt reusable buffers."""
+    plan_cache_budget(available_memory_mb(),system_memory_pressure_level())
+    apply_cache_budget()
 
 
 def trim_cache():

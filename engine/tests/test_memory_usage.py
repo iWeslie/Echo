@@ -53,12 +53,40 @@ def test_allocator_limit_and_trim_keep_model_arrays_alive(monkeypatch):
     fake=SimpleNamespace(set_cache_limit=lambda size:calls.append(('limit',size)),
                          clear_cache=lambda:calls.append(('clear',None)))
     monkeypatch.setitem(sys.modules,'mlx.core',fake)
+    monkeypatch.setattr(m,'available_memory_mb',lambda:None)
+    monkeypatch.setattr(m,'system_memory_pressure_level',lambda:None)
     if 'mlx' in sys.modules:
         monkeypatch.setattr(sys.modules['mlx'],'core',fake,raising=False)
     monkeypatch.delenv('VOICEDOCK_CORRECTION_MODEL',raising=False)
     m.configure_cache();m.trim_cache()
     monkeypatch.setenv('VOICEDOCK_CORRECTION_MODEL','llm-local');m.configure_cache()
     assert calls==[('limit',256*m.MIB),('clear',None),('limit',128*m.MIB)]
+
+
+def test_adaptive_cache_expands_only_with_large_normal_headroom_and_releases_on_pressure(monkeypatch):
+    calls=[]
+    fake=SimpleNamespace(set_cache_limit=lambda size:calls.append(size))
+    monkeypatch.setitem(sys.modules,'mlx.core',fake)
+    if 'mlx' in sys.modules:monkeypatch.setattr(sys.modules['mlx'],'core',fake,raising=False)
+    monkeypatch.delenv('VOICEDOCK_CORRECTION_MODEL',raising=False)
+    for available,pressure,expected in [(12000,1,1280),(9000,1,1280),(8000,1,256),(16000,2,256),(16000,4,256),(16000,None,256),(12000,1,1280)]:
+        assert m.plan_cache_budget(available,pressure)==expected*m.MIB
+        m.apply_cache_budget()
+    assert calls==[1280*m.MIB,256*m.MIB,1280*m.MIB]
+    monkeypatch.setenv('VOICEDOCK_CORRECTION_MODEL','llm-local')
+    assert m.plan_cache_budget(24000,1)==128*m.MIB
+    m.apply_cache_budget();assert calls[-1]==128*m.MIB
+
+
+def test_cache_policy_error_does_not_discard_speech_work(monkeypatch):
+    from voicedock import scheduling
+    def failed(_):raise RuntimeError('Optional allocator update failed')
+    fake=SimpleNamespace(set_cache_limit=failed)
+    monkeypatch.setitem(sys.modules,'mlx.core',fake)
+    if 'mlx' in sys.modules:monkeypatch.setattr(sys.modules['mlx'],'core',fake,raising=False)
+    m.plan_cache_budget(1000,2)
+    assert scheduling.speech_call(lambda:'speech continues',())=='speech continues'
+    assert m._cache_failures==1 and m._cache_applied is None
 
 def test_correction_reuses_foreground_language_model_without_another_process(monkeypatch):
     from voicedock import context_worker_client as client,llm

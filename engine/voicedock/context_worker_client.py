@@ -7,7 +7,7 @@ import threading
 import time
 from pathlib import Path
 from .models import models
-from .memory_usage import available_memory_mb, system_memory_pressure_level
+from .memory_usage import available_memory_mb, system_memory_pressure_level, plan_cache_budget
 
 
 class CorrectionWorker:
@@ -53,6 +53,7 @@ class CorrectionWorker:
             self.system_pressure_limited = False
             self.cooldown_until = max(self.cooldown_until, now + 15)
         available = available_memory_mb()
+        plan_cache_budget(available,pressure)
         if available is not None and available < 3072:
             self.memory_budget_limited = True
             self.cooldown_until = max(self.cooldown_until, now + 30)

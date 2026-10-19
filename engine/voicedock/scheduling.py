@@ -3,6 +3,7 @@ import ctypes
 import functools
 import importlib
 import sys
+from .memory_usage import apply_cache_budget
 
 _counts = dict(started=0, ended=0, unavailable=0)
 SPEECH_RESIDENCY_IDLE_SECONDS = 45
@@ -30,6 +31,7 @@ def speech_call(function, arguments):
     token = api.pthread_override_qos_class_start_np(api.pthread_self(), 0x21, 0) if api else None
     _counts['started' if token else 'unavailable'] += 1
     try:
+        apply_cache_budget()
         return function(*arguments)
     finally:
         if token and api.pthread_override_qos_class_end_np(token) == 0:
