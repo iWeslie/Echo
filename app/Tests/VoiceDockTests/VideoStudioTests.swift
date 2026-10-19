@@ -187,6 +187,9 @@ final class VideoStudioTests: XCTestCase {
     XCTAssertTrue(view.handle(event) === event);XCTAssertEqual(viewport,after)
     event.point=NSPoint(x:550,y:150);event.testDeltaX=0;event.testDeltaY=20
     XCTAssertTrue(view.handle(event) === event)
+    event.testDeltaY=0;event.legacyDeltaX = -2;event.precise=false
+    XCTAssertNil(view.handle(event))
+    XCTAssertEqual(viewport.start,after.start+24/600*after.span,accuracy:0.00001)
     view.stopMonitoring()
   }
 
@@ -200,12 +203,16 @@ final class VideoStudioTests: XCTestCase {
   var magnify:CGFloat=0
   var testDeltaX:CGFloat=0
   var testDeltaY:CGFloat=0
+  var legacyDeltaX:CGFloat=0
+  var precise=true
   override var type:NSEvent.EventType { kind }
   override var window:NSWindow? { targetWindow }
   override var locationInWindow:NSPoint { point }
   override var magnification:CGFloat { magnify }
   override var scrollingDeltaX:CGFloat { testDeltaX }
   override var scrollingDeltaY:CGFloat { testDeltaY }
-  override var hasPreciseScrollingDeltas:Bool { true }
+  override var deltaX:CGFloat { legacyDeltaX }
+  override var deltaY:CGFloat { 0 }
+  override var hasPreciseScrollingDeltas:Bool { precise }
   override var modifierFlags:NSEvent.ModifierFlags { [] }
 }

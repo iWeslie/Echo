@@ -502,7 +502,9 @@ struct StudioSourceTimeline: View {
           timelineCanvas(size:geo.size)
         }.clipped().contentShape(Rectangle())
           .gesture(DragGesture(minimumDistance:0).onChanged { value in
-            guard !busy,NSEvent.pressedMouseButtons & 1 != 0 else { return }
+            let eventType=NSApp.currentEvent?.type
+            let pointerEvent=eventType == .leftMouseDown || eventType == .leftMouseDragged || eventType == .leftMouseUp
+            guard !busy,original != nil || pointerEvent || NSEvent.pressedMouseButtons & 1 != 0 else { return }
             let a=seconds(value.startLocation.x,width:geo.size.width)
             let b=seconds(value.location.x,width:geo.size.width)
             if original == nil {
@@ -761,13 +763,16 @@ final class StudioTimelineInputView:NSView {
     if Date.timeIntervalSinceReferenceDate-lastInputTrace > 0.3 {
       lastInputTrace=Date.timeIntervalSinceReferenceDate
       onInputTrace(["event":Int(event.type.rawValue),"window":matchesWindow ? 1 : 0,"inside":bounds.contains(point) ? 1 : 0,
-        "dx":event.type == .scrollWheel ? Int(event.scrollingDeltaX*100) : 0,"dy":event.type == .scrollWheel ? Int(event.scrollingDeltaY*100) : 0])
+        "dx":event.type == .scrollWheel ? Int(event.scrollingDeltaX*100) : 0,"dy":event.type == .scrollWheel ? Int(event.scrollingDeltaY*100) : 0,
+        "legacy_dx":event.type == .scrollWheel ? Int(event.deltaX*100) : 0,"legacy_dy":event.type == .scrollWheel ? Int(event.deltaY*100) : 0])
     }
     guard bounds.contains(point),bounds.width>0 else { return event }
     if event.type == .magnify { onMagnify(Double(event.magnification),Double(point.x/bounds.width));return nil }
     if event.type == .scrollWheel {
       // Precise trackpad deltas already use points; legacy wheels use small line increments.
-      let delta=abs(event.scrollingDeltaX)>0.001 ? event.scrollingDeltaX : event.modifierFlags.contains(.shift) ? event.scrollingDeltaY : 0
+      let dx=abs(event.scrollingDeltaX)>0.001 ? event.scrollingDeltaX : event.deltaX
+      let dy=abs(event.scrollingDeltaY)>0.001 ? event.scrollingDeltaY : event.deltaY
+      let delta=abs(dx)>0.001 ? dx : event.modifierFlags.contains(.shift) ? dy : 0
       guard abs(delta)>0.001 else { return event }
       onScroll(Double(delta*(event.hasPreciseScrollingDeltas ? 1 : 12)),Double(bounds.width));return nil
     }
