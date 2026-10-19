@@ -25,6 +25,7 @@ def media(pid, mid):
     with store.project_db(pid) as db:
         row = db.execute('SELECT * FROM media WHERE id=?', (mid,)).fetchone()
     if not row: raise ValueError('素材不存在')
+    studio.require_active_media(pid,mid)
     return dict(row), store.ROOT/'projects'/pid/'media'/mid
 
 
@@ -192,8 +193,7 @@ def series(pid, mids, options, jid):
 
 
 def validate_series(pid,payload):
-    with store.project_db(pid) as db:
-        available=[row[0] for row in db.execute('SELECT id FROM media ORDER BY rowid')]
+    available=[row['id'] for row in studio.media_records(pid)]
     mids=payload.get('media_ids',available)
     if not isinstance(mids,list) or not mids or len(mids)>500 or any(mid not in available for mid in mids) or len(mids)!=len(set(mids)):
         raise ValueError('请选择项目内不重复的素材（最多 500 个）')
@@ -215,7 +215,7 @@ def status(pid,mid,include_cues=False):
 
 def match_candidates(pid: str, payload: dict):
     with store.project_db(pid) as db:
-        clips = store.rows(db, "SELECT * FROM candidates WHERE deleted=0")
+        clips = store.rows(db, "SELECT * FROM candidates WHERE deleted=0 AND "+studio.ACTIVE_CANDIDATES)
         positives = [r for r in clips if (r["seed"] and r['status'] != 'rejected') or (not payload.get("reference_only") and r["status"] == "accepted")]
         if not positives:
             raise ValueError("请先标记目标人物种子")
@@ -269,8 +269,8 @@ def timeline(pid, mid, value=None):
         if not isinstance(cid,str) or not cid or len(cid)>80 or not all(c.isalnum() or c in '-_' for c in cid) or cid in ids:
             raise ValueError('选区标识无效或重复')
         a,b = float(item['start']),float(item['end'])
-        if not math.isfinite(a+b) or a<0 or b>duration+0.001 or b-a<0.099:
-            raise ValueError('选区必须位于原视频内且至少 0.1 秒')
+        if not math.isfinite(a+b) or a<0 or b>duration+0.001 or b-a<0.000999:
+            raise ValueError('选区必须位于原视频内且至少 0.001 秒')
         if not isinstance(item.get('selected',False),bool): raise ValueError('无效的选区状态')
         clean.append(dict(id=cid,start=round(a,6),end=round(min(b,duration),6),selected=item.get('selected',False)))
         ids.add(cid)

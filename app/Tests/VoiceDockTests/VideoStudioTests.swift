@@ -54,7 +54,7 @@ final class VideoStudioTests: XCTestCase {
     let cut=source.cutting(at:10,duration:20)
     XCTAssertEqual(cut.ranges.map(\.duration),[5,5,10])
     XCTAssertEqual(cut.selected.count,2)
-    XCTAssertEqual(cut.cutting(at:10.01,duration:20),cut)
+    XCTAssertEqual(cut.cutting(at:10.0001,duration:20),cut)
   }
   func testTimelineEditsRoundTripWithoutLosingSelections() throws {
     let state=StudioTimelineState().adding(start:1.25,end:6.75).adding(start:10,end:14)
@@ -191,6 +191,102 @@ final class VideoStudioTests: XCTestCase {
     XCTAssertNil(view.handle(event))
     XCTAssertEqual(viewport.start,after.start+24/600*after.span,accuracy:0.00001)
     view.stopMonitoring()
+  }
+
+  func testFrameClockStepsRationalRatesAndClampsToSourceFrames() {
+    for step in [CMTime(value:1,timescale:24),CMTime(value:1,timescale:25),CMTime(value:1001,timescale:30000)] {
+      let clock=StudioFrameClock(step:step)
+      let duration=clock.seconds*300
+      var cursor=0.0
+      for _ in 0..<200 { cursor=clock.stepping(cursor,by:1,duration:duration) }
+      XCTAssertEqual(cursor,clock.seconds*200,accuracy:0.0000001)
+      XCTAssertEqual(clock.time(cursor),CMTimeMultiply(step,multiplier:200))
+      for _ in 0..<200 { cursor=clock.stepping(cursor,by:-1,duration:duration) }
+      XCTAssertEqual(cursor,0,accuracy:0.0000001)
+      XCTAssertEqual(clock.stepping(0,by:-1,duration:duration),0)
+      XCTAssertEqual(clock.stepping(duration,by:1,duration:duration),clock.seconds*299,accuracy:0.0000001)
+      XCTAssertEqual(clock.timecode(clock.seconds*31),step.timescale == 24 ? "00:00:01:07" : step.timescale == 25 ? "00:00:01:06" : "00:00:01:01")
+    }
+  }
+  func testInOutIncludesCurrentOutFrameAndCanCreateASingleFrameRange() throws {
+    let clock=StudioFrameClock(step:CMTime(value:1,timescale:25))
+    let range=try XCTUnwrap(clock.markedRange(inPoint:2,outPoint:5,duration:10))
+    XCTAssertEqual(range.lowerBound,2,accuracy:0.000001)
+    XCTAssertEqual(range.upperBound,5.04,accuracy:0.000001)
+    let one=try XCTUnwrap(clock.markedRange(inPoint:2,outPoint:2,duration:10))
+    XCTAssertEqual(one.upperBound-one.lowerBound,0.04,accuracy:0.000001)
+    XCTAssertEqual(StudioTimelineState().adding(start:one.lowerBound,end:one.upperBound).ranges.count,1)
+    XCTAssertNil(clock.markedRange(inPoint:3,outPoint:2,duration:10))
+    XCTAssertEqual(clock.markedRange(inPoint:9,outPoint:10,duration:10)?.upperBound,10)
+  }
+  func testMarqueeSelectsOnlyIntersectingVisibleRangesAndBatchDeletesThem() {
+    let state=StudioTimelineState().adding(start:1,end:4).adding(start:5,end:8).adding(start:12,end:15)
+    let ids=StudioTimelineSelection.intersecting(state.ranges,rect:CGRect(x:30,y:90,width:400,height:50),start:0,span:20,width:1000)
+    XCTAssertEqual(ids,Set(state.ranges.prefix(2).map(\.id)))
+    XCTAssertEqual(state.removing(ids:ids).ranges,[state.ranges[2]])
+    XCTAssertTrue(StudioTimelineSelection.intersecting(state.ranges,rect:CGRect(x:0,y:0,width:1000,height:90),start:0,span:20,width:1000).isEmpty)
+    let clipped=StudioTimelineSelection.intersecting(state.ranges,rect:CGRect(x:0,y:99,width:100,height:36),start:13,span:7,width:700)
+    XCTAssertEqual(clipped,[state.ranges[2].id])
+    XCTAssertEqual(state.removing(ids:[]),state)
+  }
+  @MainActor func testTimelineKeysSupportRepeatedFramesAndProtectBrowserAndTextFocus() throws {
+    let window=NSWindow(contentRect:NSRect(x:0,y:0,width:600,height:400),styleMask:[.titled],backing:.buffered,defer:false)
+    window.isReleasedWhenClosed=false;defer { window.close() }
+    let view=StudioTimelineInputView(frame:NSRect(x:0,y:0,width:600,height:200))
+    window.contentView?.addSubview(view)
+    let controller=StudioTimelineInputController();controller.view=view;controller.focus()
+    var commands=[String](),deletes=0
+    view.onCommand={ commands.append($0);return true };view.onDelete={ deletes+=1;return true }
+    func key(_ code:UInt16,_ text:String,repeatKey:Bool=false) throws -> NSEvent {
+      try XCTUnwrap(NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:0,
+        windowNumber:window.windowNumber,context:nil,characters:text,charactersIgnoringModifiers:text,isARepeat:repeatKey,keyCode:code))
+    }
+    for (code,text) in [(UInt16(34),"i"),(31,"o"),(123,""),(124,"")] { XCTAssertNil(view.handle(try key(code,text))) }
+    XCTAssertNil(view.handle(try key(124,"",repeatKey:true)))
+    XCTAssertNil(view.handle(try key(34,"i",repeatKey:true)))
+    XCTAssertEqual(commands,["in","out","left","right","right"])
+    let outside=try XCTUnwrap(NSEvent.mouseEvent(with:.leftMouseDown,location:NSPoint(x:20,y:300),modifierFlags:[],timestamp:0,windowNumber:window.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1))
+    XCTAssertTrue(view.handle(outside) === outside)
+    let delete=try key(51,"\u{7f}")
+    XCTAssertTrue(view.handle(delete) === delete);XCTAssertEqual(deletes,0)
+    controller.focus();XCTAssertNil(view.handle(delete));XCTAssertEqual(deletes,1)
+    let table=NSTableView(frame:NSRect(x:0,y:210,width:200,height:100));table.addTableColumn(NSTableColumn(identifier:NSUserInterfaceItemIdentifier("media")));window.contentView?.addSubview(table)
+    XCTAssertTrue(window.makeFirstResponder(table));XCTAssertTrue(window.firstResponder === table,"Actual responder: \(String(describing:window.firstResponder))")
+    XCTAssertTrue(view.handle(delete) === delete)
+    let text=NSTextView(frame:NSRect(x:220,y:210,width:200,height:100));window.contentView?.addSubview(text)
+    XCTAssertTrue(window.makeFirstResponder(text))
+    for (code,value) in [(UInt16(34),"i"),(31,"o"),(123,""),(124,"")] {
+      let event=try key(code,value);XCTAssertTrue(view.handle(event) === event)
+    }
+    XCTAssertEqual(commands.count,5)
+    view.stopMonitoring()
+  }
+  @MainActor func testActualVideoFrameClockAndCoalescedScrubbingReachNewestExactFrame() async throws {
+    let url=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("outputs/qa/video-studio-fixtures/episode-01.mp4")
+    guard FileManager.default.fileExists(atPath:url.path) else { throw XCTSkip("Video acceptance fixture required") }
+    let clock=await StudioFrameClock.load(source:url)
+    let player=AVPlayer(url:url);player.isMuted=true
+    let ready=await player.seek(to:.zero,toleranceBefore:.zero,toleranceAfter:.zero)
+    XCTAssertTrue(ready)
+    let scrubber=StudioScrubber()
+    for frame in 1...120 { scrubber.seek(player,to:clock.time(Double(frame)*clock.seconds),exact:frame == 120) }
+    XCTAssertEqual(scrubber.issuedSeeks,1)
+    for _ in 0..<200 where scrubber.isSeeking { try await Task.sleep(for:.milliseconds(10)) }
+    XCTAssertFalse(scrubber.isSeeking);XCTAssertEqual(scrubber.issuedSeeks,2)
+    XCTAssertEqual(player.currentTime().seconds,120*clock.seconds,accuracy:0.000001)
+    for _ in 0..<5 {
+      let target=clock.stepping(player.currentTime().seconds,by:-1,duration:15)
+      scrubber.seek(player,to:clock.time(target),exact:true)
+      for _ in 0..<100 where scrubber.isSeeking { try await Task.sleep(for:.milliseconds(10)) }
+      XCTAssertEqual(player.currentTime().seconds,target,accuracy:0.000001)
+    }
+    scrubber.seek(player,to:clock.time(2),exact:false)
+    scrubber.seek(player,to:clock.time(7),exact:true)
+    scrubber.cancel();scrubber.seek(player,to:clock.time(4),exact:true)
+    for _ in 0..<100 where scrubber.isSeeking { try await Task.sleep(for:.milliseconds(10)) }
+    XCTAssertEqual(player.currentTime().seconds,clock.time(4).seconds,accuracy:0.000001)
+    player.pause();player.replaceCurrentItem(with:nil)
   }
 
 }

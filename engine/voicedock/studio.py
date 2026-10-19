@@ -114,6 +114,33 @@ def add_media(pid, path, audio_stream=0, subtitle_stream=None):
     return dict(id=mid, path=path, data=data)
 
 
+# Soft removal preserves original files, cached analysis, clips and timeline edits.
+ACTIVE_CANDIDATES = "media_id NOT IN (SELECT id FROM media WHERE COALESCE(json_extract(data,'$.removed_at'),'')!='')"
+
+def media_records(pid, removed=False):
+    with store.project_db(pid) as db:
+        rows=store.rows(db,"SELECT * FROM media ORDER BY rowid")
+    records=[dict(row,data=json.loads(row['data'])) for row in rows]
+    return [row for row in records if bool(row['data'].get('removed_at')) == removed]
+
+def set_media_removed(pid,mid,removed):
+    if any(job.get('project_id')==pid and job.get('state')=='running' for job in JOBS.values()):
+        raise ValueError('请先暂停项目处理，再移除或恢复素材')
+    with store.project_db(pid) as db:
+        row=db.execute('SELECT * FROM media WHERE id=?',(mid,)).fetchone()
+        if not row: raise ValueError('素材不存在')
+        data=json.loads(row['data'])
+        if removed: data.setdefault('removed_at',store.now())
+        else: data.pop('removed_at',None)
+        db.execute('UPDATE media SET data=? WHERE id=?',(json.dumps(data,ensure_ascii=False),mid))
+    return dict(id=mid,path=row['path'],data=data)
+
+def require_active_media(pid,mid):
+    with store.project_db(pid) as db:
+        row=db.execute('SELECT data FROM media WHERE id=?',(mid,)).fetchone()
+    if row and json.loads(row['data']).get('removed_at'): raise ValueError('素材已移出项目，请先恢复')
+
+
 def match_score(embedding, positives, negatives=(), penalty=0.5, same_cluster=False):
     def norm(e):
         e = np.asarray(e, dtype=float)
@@ -187,6 +214,7 @@ def pipeline(pid, mid, options, jid):
         row = db.execute("SELECT * FROM media WHERE id=?", (mid,)).fetchone()
     if not row:
         raise ValueError("素材不存在")
+    require_active_media(pid,mid)
     source, info = row["path"], json.loads(row["data"])
     signature = pipeline_signature(info,options,models.active_asr)
 
@@ -508,6 +536,7 @@ def export_clip(pid, cid, path=None):
         row = db.execute("SELECT * FROM candidates WHERE id=?", (cid,)).fetchone()
     if not row:
         raise ValueError("片段不存在")
+    require_active_media(pid,row["media_id"])
     start = (row["start_sample"] if row["start_sample"] is not None else row["start_ms"]*16)/16000
     end = (row["end_sample"] if row["end_sample"] is not None else row["end_ms"]*16)/16000
     if end <= start:
@@ -547,7 +576,7 @@ def export_clip(pid, cid, path=None):
 def dataset(pid):
     with store.project_db(pid) as db:
         clips = store.rows(
-            db, "SELECT * FROM candidates WHERE status='accepted' AND deleted=0 AND id NOT LIKE 'reference_%' ORDER BY id"
+            db, "SELECT * FROM candidates WHERE status='accepted' AND deleted=0 AND id NOT LIKE 'reference_%' AND "+ACTIVE_CANDIDATES+" ORDER BY id"
         )
     from .video_studio import ensure_training_quality
     ensure_training_quality(pid,clips)

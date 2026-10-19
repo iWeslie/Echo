@@ -303,10 +303,18 @@ def new_project(body: ProjectInput):
 
 
 @app.get("/v1/projects/{pid}/media")
-def media_list(pid: str):
-    with store.project_db(pid) as db:
-        result = store.rows(db, "SELECT * FROM media ORDER BY rowid")
-    return [dict(r, data=json.loads(r["data"])) for r in result]
+def media_list(pid: str, removed: bool = False):
+    return studio.media_records(pid,removed)
+
+
+@app.delete("/v1/projects/{pid}/media/{mid}")
+def remove_media(pid: str,mid: str):
+    return studio.set_media_removed(pid,mid,True)
+
+
+@app.post("/v1/projects/{pid}/media/{mid}/restore")
+def restore_media(pid: str,mid: str):
+    return studio.set_media_removed(pid,mid,False)
 
 
 @app.post("/v1/media/probe")
@@ -434,7 +442,7 @@ def candidates(pid: str, status: str = "", limit: int = 200, offset: int = 0):
     from .video_studio import exclusions
     excluded=exclusions(pid)
     with store.project_db(pid) as db:
-        result=store.rows(db,"SELECT * FROM candidates WHERE deleted=0 AND (?='' OR status=?) ORDER BY score DESC,start_ms LIMIT ? OFFSET ?",
+        result=store.rows(db,"SELECT * FROM candidates WHERE deleted=0 AND "+studio.ACTIVE_CANDIDATES+" AND (?='' OR status=?) ORDER BY score DESC,start_ms LIMIT ? OFFSET ?",
                           (status,status,min(500,max(1,limit)),max(0,offset)))
     return [dict(row,quality_issues=excluded.get(row['id'],[])) for row in result]
 
@@ -543,7 +551,7 @@ def match(pid: str, payload: dict):
 @app.get("/v1/projects/{pid}/review-queue")
 def review_queue(pid: str):
     with store.project_db(pid) as db:
-        ids={row[0] for row in db.execute('SELECT id FROM candidates WHERE deleted=0')}
+        ids={row[0] for row in db.execute('SELECT id FROM candidates WHERE deleted=0 AND '+studio.ACTIVE_CANDIDATES)}
     path=store.ROOT/'projects'/pid/'review-queue.json'
     value=json.loads(path.read_text()) if path.exists() else dict(matched=False,clip_ids=[])
     value['clip_ids']=[cid for cid in value['clip_ids'] if cid in ids]
@@ -1204,7 +1212,7 @@ def set_target_seeds(pid: str,payload: dict):
         raise ValueError('无效的种子片段选择')
     ids=list(dict.fromkeys(ids))
     with store.project_db(pid) as db:
-        rows=store.rows(db,'SELECT * FROM candidates WHERE deleted=0 AND id IN ('+','.join('?' for _ in ids)+')',ids)
+        rows=store.rows(db,'SELECT * FROM candidates WHERE deleted=0 AND '+studio.ACTIVE_CANDIDATES+' AND id IN ('+','.join('?' for _ in ids)+')',ids)
         if len(rows)!=len(ids): raise ValueError('部分片段不存在，请刷新后再试')
         for cid in ids: db.execute("UPDATE candidates SET seed=?,status=CASE WHEN ?=1 AND status='rejected' THEN 'accepted' ELSE status END WHERE id=?",(seed,seed,cid))
         return store.rows(db,'SELECT * FROM candidates WHERE id IN ('+','.join('?' for _ in ids)+')',ids)

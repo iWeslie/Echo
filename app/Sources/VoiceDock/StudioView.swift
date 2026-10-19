@@ -134,6 +134,8 @@ struct StudioProjectView: View {
       ?? ["mp4","mkv","mov","m4v","avi","webm","mpg","mpeg","m2ts","ts"].contains(URL(fileURLWithPath:item.path).pathExtension.lowercased())
   }
   @State private var media: [Media] = []
+  @State private var removedMedia: [Media] = []
+  @State private var changingMedia = false
   @State private var clips: [Clip] = []
   @State private var selectedMedia: String?
   @State private var selectedClip: String?
@@ -240,6 +242,7 @@ struct StudioProjectView: View {
         Menu {
           Button("导入音视频…") { pickMedia() }
           Button("录制声音…") { recordingSheet = true }
+          if !removedMedia.isEmpty { Divider();restoreMediaMenu }
         } label: {
           Label("添加素材", systemImage: "square.and.arrow.down")
         }.help("导入素材或录制声音")
@@ -257,7 +260,7 @@ struct StudioProjectView: View {
     }
     .task { await reload() }
     .task(id: timelineSaveKey) {
-      guard let mid=selectedMedia,let value=timelines[mid] else { return }
+      guard !changingMedia,let mid=selectedMedia,let value=timelines[mid] else { return }
       do {
         try await Task.sleep(for:.milliseconds(350))
         guard !Task.isCancelled else { return }
@@ -397,6 +400,7 @@ struct StudioProjectView: View {
           Text("圈选目标声音，匹配整个系列，再核对训练素材。")
         } actions: {
           Button("导入视频…",systemImage:"plus") { pickMedia() }.buttonStyle(.borderedProminent)
+          if !removedMedia.isEmpty { Menu("恢复已移除素材") { restoreMediaMenu } }
         }
       } else {
         HSplitView {
@@ -436,7 +440,7 @@ struct StudioProjectView: View {
                     duration:max(0.1,Double(item.data.format.duration ?? "0") ?? 0),player:preview,
                     clips:clips.filter { $0.media_id == mid && !$0.id.hasPrefix("reference_") },state:Binding(
                       get:{ timelines[mid] ?? StudioTimelineState() },set:{ timelines[mid]=$0 }),
-                    selection:$selectedClip,busy:studioBusy || autoReview,review:mode == "review",matched:matchedIDs ?? [],waveRevision:(videoStatus?.prepared == true ? 1 : 0)+clips.count,
+                    selection:$selectedClip,busy:studioBusy || autoReview || changingMedia,review:mode == "review",matched:matchedIDs ?? [],waveRevision:(videoStatus?.prepared == true ? 1 : 0)+clips.count,
                     onInteract:{ autoReview=false },onPlay:{ clip in Task { await play(clip) } },
                     onTogglePlayback:{ Task { await toggleWorkspacePlayback() } })
                     .id(mid).disabled(autoReview)
@@ -551,11 +555,22 @@ struct StudioProjectView: View {
               }.font(.caption2).foregroundStyle(.secondary)
             }
           }.padding(.vertical,6).tag(item.id)
+            .contextMenu {
+              Button("移出项目",systemImage:"trash",role:.destructive) { changeMedia(item,removed:true) }
+                .disabled(studioBusy || changingMedia)
+            }
         }
       }.listStyle(.inset(alternatesRowBackgrounds:false))
+        .onDeleteCommand { if let item=currentMedia { changeMedia(item,removed:true) } }
       BottomBar {
         Button("添加素材…",systemImage:"plus") { pickMedia() }.buttonStyle(.borderless)
         Spacer(minLength:0)
+        if !removedMedia.isEmpty {
+          Menu { restoreMediaMenu } label: { Image(systemName:"arrow.uturn.backward") }.help("恢复已移除素材")
+        }
+        Button("移出项目",systemImage:"trash") { if let item=currentMedia { changeMedia(item,removed:true) } }
+          .labelStyle(.iconOnly).disabled(currentMedia == nil || studioBusy || changingMedia)
+          .help("将所选素材移出项目，保留原视频和选片；可从恢复菜单放回")
       }
     }.frame(minWidth:190,idealWidth:225,maxWidth:290).background(AppSurface.content)
   }
@@ -1161,7 +1176,10 @@ struct StudioProjectView: View {
         loadedPreferences = true
       }
       media = try await store.engine.get("/v1/projects/\(projectID)/media")
-      if selectedMedia == nil { selectedMedia=media.first?.id }
+      removedMedia = try await store.engine.get("/v1/projects/\(projectID)/media?removed=true")
+      let activeIDs=Set(media.map(\.id))
+      timelines=timelines.filter { activeIDs.contains($0.key) }
+      if !media.contains(where:{ $0.id == selectedMedia }) { selectedMedia=media.first?.id }
       for item in media {
         if timelines[item.id] == nil {
           timelines[item.id] = try await store.engine.get("/v1/projects/\(projectID)/media/\(item.id)/timeline")
@@ -1285,8 +1303,31 @@ struct StudioProjectView: View {
     importing = MediaImportBatch(
       urls: files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending })
   }
+  @ViewBuilder private var restoreMediaMenu:some View {
+    ForEach(removedMedia) { item in
+      Button("恢复 \(item.data.name ?? URL(fileURLWithPath:item.path).lastPathComponent)") { changeMedia(item,removed:false) }
+        .disabled(studioBusy || changingMedia)
+    }
+  }
+  private func changeMedia(_ item:Media,removed:Bool) {
+    guard !studioBusy,!changingMedia else { return }
+    changingMedia=true;autoReview=false;preview?.pause();player?.stop()
+    let snapshot=timelines[item.id]
+    Task {
+      await store.perform {
+        if removed,let snapshot {
+          let _:StudioTimelineState=try await store.engine.call("/v1/projects/\(projectID)/media/\(item.id)/timeline",method:"POST",body:timelineBody(snapshot))
+        }
+        let _:Media=try await store.engine.call("/v1/projects/\(projectID)/media/\(item.id)"+(removed ? "" : "/restore"),method:removed ? "DELETE" : "POST",body:[:])
+        if selectedMedia == item.id { preview?.pause();preview=nil;previewURL=nil }
+        await reload()
+        if !removed { selectedMedia=item.id }
+      }
+      changingMedia=false
+    }
+  }
   private var timelineSaveKey:String {
-    guard let mid=selectedMedia,let value=timelines[mid] else { return "" }
+    guard !changingMedia,let mid=selectedMedia,let value=timelines[mid] else { return "" }
     let encoder=JSONEncoder();encoder.outputFormatting = .sortedKeys
     return mid+((try? encoder.encode(value).base64EncodedString()) ?? "")
   }

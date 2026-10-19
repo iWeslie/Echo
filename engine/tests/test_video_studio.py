@@ -258,3 +258,54 @@ def test_dataset_quality_guard_rechecks_trimmed_audio_even_before_rematching():
         db.execute("INSERT INTO candidates(id,media_id,start_ms,end_ms,text,dur_s,status,accomp_ratio) VALUES('trim_bad',?,0,4000,'speech',4,'accepted',.8)",(mid,))
     video.atomic(store.ROOT/'projects'/pid/'review-queue.json',dict(matched=True,clip_ids=['trim_bad'],excluded={},options=dict(max_accomp=.2)))
     with pytest.raises(ValueError,match='不适合训练'): video.ensure_training_quality(pid,[dict(id='trim_bad')])
+
+
+def test_media_soft_removal_restores_source_timeline_and_candidate_visibility(tmp_path):
+    from fastapi.testclient import TestClient
+    from voicedock.server import app,TOKEN
+    client=TestClient(app,headers={'Authorization':'Bearer '+TOKEN})
+    pid,mid,folder=registered()
+    original=tmp_path/'original.mp4';original.write_bytes(b'unchanged original media')
+    with store.project_db(pid) as db:
+        db.execute('UPDATE media SET path=? WHERE id=?',(str(original),mid))
+        for i in range(2):
+            db.execute("INSERT INTO candidates(id,media_id,start_ms,end_ms,text,dur_s,status,seed,embedding) VALUES(?,?,0,4000,'verified speech',4,'accepted',1,'[1,0]')",(f'clip_removed_{i}',mid))
+    saved=video.timeline(pid,mid,dict(ranges=[dict(id='range',start=1,end=5,selected=True)]))
+    video.atomic(store.ROOT/'projects'/pid/'review-queue.json',dict(matched=True,clip_ids=['clip_removed_0'],excluded={}))
+    assert client.delete(f'/v1/projects/{pid}/media/{mid}').status_code==200
+    assert client.get(f'/v1/projects/{pid}/media').json()==[]
+    assert client.get(f'/v1/projects/{pid}/media?removed=true').json()[0]['id']==mid
+    assert client.get(f'/v1/projects/{pid}/candidates').json()==[]
+    assert client.get(f'/v1/projects/{pid}/review-queue').json()['clip_ids']==[]
+    assert original.read_bytes()==b'unchanged original media'
+    assert json.loads((folder/'timeline.json').read_text())==saved
+    with pytest.raises(ValueError):video.validate_series(pid,{})
+    with pytest.raises(ValueError):video.match_candidates(pid,{})
+    with pytest.raises(ValueError):studio.export_clip(pid,'clip_removed_0')
+    with pytest.raises(ValueError):studio.dataset(pid)
+    assert client.post(f'/v1/projects/{pid}/media/{mid}/restore').status_code==200
+    assert client.get(f'/v1/projects/{pid}/media').json()[0]['id']==mid
+    assert len(client.get(f'/v1/projects/{pid}/candidates').json())==2
+    assert client.get(f'/v1/projects/{pid}/review-queue').json()['clip_ids']==['clip_removed_0']
+    assert video.timeline(pid,mid)==saved
+    assert video.validate_series(pid,{})==[mid]
+
+
+def test_media_removal_is_project_scoped_idempotent_and_rejects_active_jobs(monkeypatch):
+    pid,mid,_=registered();other=store.create_project('other')['id']
+    with pytest.raises(ValueError):studio.set_media_removed(other,mid,True)
+    monkeypatch.setattr(studio,'JOBS',{'running':dict(project_id=pid,state='running')})
+    with pytest.raises(ValueError,match='暂停'):studio.set_media_removed(pid,mid,True)
+    studio.JOBS.clear()
+    a=studio.set_media_removed(pid,mid,True)
+    assert studio.set_media_removed(pid,mid,True)['data']['removed_at']==a['data']['removed_at']
+    assert 'removed_at' not in studio.set_media_removed(pid,mid,False)['data']
+    assert 'removed_at' not in studio.set_media_removed(pid,mid,False)['data']
+
+
+def test_single_frame_ranges_save_without_becoming_valid_training_references():
+    pid,mid,_=registered()
+    value=dict(ranges=[dict(id='one_frame',start=1,end=1.04,selected=True)])
+    assert video.timeline(pid,mid,value)==value
+    with pytest.raises(ValueError):video.validate_references(pid,[mid])
+    with pytest.raises(ValueError):video.timeline(pid,mid,dict(ranges=[dict(id='tiny',start=1,end=1.0001,selected=True)]))
