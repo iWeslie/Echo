@@ -560,7 +560,7 @@ struct StudioSourceTimeline: View {
         },onScroll:{ delta,width in
           guard original == nil else { return }
           start=viewport.scrolling(delta:delta,width:width).start
-        }))
+        },onInputTrace:{ values in store.debug.record("studio_timeline_input",values:values) }))
       }.frame(minHeight:205,idealHeight:220,maxHeight:240)
       if zoom > 1 {
         Slider(value:$start,in:0...max(0.001,duration-span)).accessibilityLabel("时间线可见起点")
@@ -709,9 +709,10 @@ struct StudioTimelineInput:NSViewRepresentable {
   var onDelete:()->Bool
   var onMagnify:(Double,Double)->Void
   var onScroll:(Double,Double)->Void
+  var onInputTrace:([String:Int])->Void = { _ in }
   func makeNSView(context:Context)->StudioTimelineInputView { StudioTimelineInputView() }
   func updateNSView(_ view:StudioTimelineInputView,context:Context) {
-    view.onSpace=onSpace;view.onDelete=onDelete;view.onMagnify=onMagnify;view.onScroll=onScroll
+    view.onSpace=onSpace;view.onDelete=onDelete;view.onMagnify=onMagnify;view.onScroll=onScroll;view.onInputTrace=onInputTrace
   }
   static func dismantleNSView(_ view:StudioTimelineInputView,coordinator:()) { view.stopMonitoring() }
 }
@@ -723,6 +724,8 @@ final class StudioTimelineInputView:NSView {
   var onDelete:()->Bool = { false }
   var onMagnify:(Double,Double)->Void = { _,_ in }
   var onScroll:(Double,Double)->Void = { _,_ in }
+  var onInputTrace:([String:Int])->Void = { _ in }
+  private var lastInputTrace=0.0
   private var monitor:Any?
   override func hitTest(_ point:NSPoint)->NSView? { nil }
   override func viewDidMoveToWindow() {
@@ -744,7 +747,9 @@ final class StudioTimelineInputView:NSView {
     return nil
   }
   func handle(_ event:NSEvent)->NSEvent? {
-    guard let window,event.window === window,!isHiddenOrHasHiddenAncestor,window.attachedSheet == nil else { return event }
+    guard let window,!isHiddenOrHasHiddenAncestor,window.attachedSheet == nil else { return event }
+    let matchesWindow=event.window === window
+    guard matchesWindow || (event.window == nil && NSApp.keyWindow === window && event.type != .keyDown) else { return event }
     if event.type == .keyDown {
       let editing=window.firstResponder is NSTextView || window.firstResponder is NSTextField
       guard let command=Self.keyCommand(event,editingText:editing) else { return event }
@@ -752,7 +757,12 @@ final class StudioTimelineInputView:NSView {
       if command == "play" { onSpace();return nil }
       if onDelete() { return nil };return event
     }
-    let point=convert(event.locationInWindow,from:nil)
+    let point=convert(matchesWindow ? event.locationInWindow : window.mouseLocationOutsideOfEventStream,from:nil)
+    if Date.timeIntervalSinceReferenceDate-lastInputTrace > 0.3 {
+      lastInputTrace=Date.timeIntervalSinceReferenceDate
+      onInputTrace(["event":Int(event.type.rawValue),"window":matchesWindow ? 1 : 0,"inside":bounds.contains(point) ? 1 : 0,
+        "dx":event.type == .scrollWheel ? Int(event.scrollingDeltaX*100) : 0,"dy":event.type == .scrollWheel ? Int(event.scrollingDeltaY*100) : 0])
+    }
     guard bounds.contains(point),bounds.width>0 else { return event }
     if event.type == .magnify { onMagnify(Double(event.magnification),Double(point.x/bounds.width));return nil }
     if event.type == .scrollWheel {
