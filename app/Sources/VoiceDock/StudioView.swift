@@ -232,6 +232,11 @@ struct StudioProjectView: View {
           store.activeJob = $0
         }
         await reload()
+        if job?.matched_count != nil {
+          let queue=try await store.engine.raw("/v1/projects/\(projectID)/review-queue",method:"GET")
+          matchedIDs=Set(queue["clip_ids"] as? [String] ?? [])
+          filter="pending";mode="review";selectedClip=displayed.first?.id
+        }
       } catch is CancellationError {} catch { store.error = error.localizedDescription }
     }
     .onChange(of: mode) { _, value in
@@ -255,7 +260,8 @@ struct StudioProjectView: View {
         if selectedMedia != current.media_id { selectedMedia = current.media_id; loadPreview() }
         reviewDraft = current.text;reviewOriginal=current.text
         preview?.seek(
-          to: CMTime(seconds: Double(current.start_ms) / 1000, preferredTimescale: 16000))
+          to: CMTime(seconds: Double(current.start_ms) / 1000, preferredTimescale: 16000),
+          toleranceBefore:.zero,toleranceAfter:.zero)
       }
     }
     .sheet(isPresented: $creating) {
@@ -456,6 +462,8 @@ struct StudioProjectView: View {
       Form {
         Section {
           mediaPicker
+          Text("选好目标声音后，分析完成会自动收集匹配片段到核对队列。")
+            .font(.callout).foregroundStyle(.secondary)
           Toggle("识别画面内字幕（本地 OCR）",isOn:$recognizeFrames)
           Text("使用当前字幕框处理整个系列；不同集的字幕位置不同时，可回到系列视频逐集调整并识别。每 0.5 秒取一帧，短于此间隔的字幕可能漏检，需在核对中补充。")
             .font(.caption).foregroundStyle(.secondary)
@@ -931,7 +939,9 @@ struct StudioProjectView: View {
       }
       clips = all
       if selectedMedia == nil { selectedMedia = media.first?.id }
-      if !clips.contains(where: { $0.id == selectedClip }) { selectedClip = clips.first?.id }
+      if !clips.contains(where: { $0.id == selectedClip }) {
+        selectedClip = mode == "review" ? displayed.first?.id : clips.first { $0.media_id == selectedMedia }?.id
+      }
       await loadVideoStatus()
       loadPreview()
       if reviewDraft == reviewOriginal || reviewDraft == current?.text || reviewDraft.isEmpty {
@@ -1048,7 +1058,10 @@ struct StudioProjectView: View {
         let initial:Job = try await store.engine.call(
           "/v1/projects/\(projectID)/series/run",method:"POST",body:[
             "action":action,"media_ids":ids,"roi":subtitleRegion.values,
-            "ocr":recognizeFrames,"clean_recording":clean,"single_speaker":single
+            "ocr":recognizeFrames,"clean_recording":clean,"single_speaker":single,
+            "match":["threshold":threshold,"min_duration":minDuration,"max_duration":maxDuration,
+                     "min_snr":minSNR,"max_accomp":maxAccomp,"max_clip":maxClipping,
+                     "penalty":penalty,"exclude_overlap":excludeOverlap]
           ])
         job=initial;store.activeJob=initial
       }
@@ -1161,7 +1174,8 @@ struct StudioProjectView: View {
     preview=FileManager.default.fileExists(atPath:url.path) ? AVPlayer(url:url) : nil
     subtitleRegion=SubtitleRegion(videoStatus?.roi ?? [0.08,0.72,0.84,0.23])
     if let current,current.media_id == item.id {
-      preview?.seek(to:CMTime(seconds:Double(current.start_ms)/1000,preferredTimescale:16000))
+      preview?.seek(to:CMTime(seconds:Double(current.start_ms)/1000,preferredTimescale:16000),
+                    toleranceBefore:.zero,toleranceAfter:.zero)
     }
   }
 }

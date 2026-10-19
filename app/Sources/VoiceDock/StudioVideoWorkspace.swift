@@ -167,6 +167,8 @@ struct StudioFilmstrip: View {
       }.clipShape(RoundedRectangle(cornerRadius:4))
     }.frame(height:44)
       .task(id:"\(source.path)-\(start)-\(end ?? -1)") {
+        try? await Task.sleep(for:.milliseconds(100))
+        guard !Task.isCancelled else { return }
         frames=[]
         let asset=AVURLAsset(url:source)
         guard let duration=try? await asset.load(.duration).seconds, duration.isFinite,duration>0 else { return }

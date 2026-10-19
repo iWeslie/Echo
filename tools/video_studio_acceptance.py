@@ -2,13 +2,16 @@
 import json, os, sys, subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-DATA=ROOT/'outputs/qa/video-studio-data'
+BUNDLE=Path(os.environ['VOICEDOCK_ACCEPTANCE_BUNDLE']) if os.environ.get('VOICEDOCK_ACCEPTANCE_BUNDLE') else None
+RESOURCES=BUNDLE/'Contents/Resources' if BUNDLE else None
+DATA=ROOT/('outputs/qa/video-studio-bundled-data' if BUNDLE else 'outputs/qa/video-studio-data')
 os.environ.update(VOICEDOCK_DATA=str(DATA),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
-    VOICEDOCK_FFMPEG=str(ROOT/'.build/ffmpeg-runtime/bin/ffmpeg'),
-    VOICEDOCK_FFPROBE=str(ROOT/'.build/ffmpeg-runtime/bin/ffprobe'),VOICEDOCK_OCR=str(ROOT/'.build/SubtitleOCR'))
+    VOICEDOCK_FFMPEG=str(RESOURCES/'Bin/ffmpeg' if BUNDLE else ROOT/'.build/ffmpeg-runtime/bin/ffmpeg'),
+    VOICEDOCK_FFPROBE=str(RESOURCES/'Bin/ffprobe' if BUNDLE else ROOT/'.build/ffmpeg-runtime/bin/ffprobe'),
+    VOICEDOCK_OCR=str(RESOURCES/'Bin/SubtitleOCR' if BUNDLE else ROOT/'.build/SubtitleOCR'))
 DATA.mkdir(exist_ok=True)
 if not (DATA/'models').exists(): (DATA/'models').symlink_to(ROOT/'runtime/models',target_is_directory=True)
-sys.path.insert(0,str(ROOT/'engine'))
+sys.path.insert(0,str(RESOURCES/'Engine' if BUNDLE else ROOT/'engine'))
 from voicedock import store, studio, video_studio as video
 from voicedock.server import app, TOKEN
 from fastapi.testclient import TestClient
@@ -49,6 +52,8 @@ matched=client.post(f'/v1/projects/{pid}/match',json=dict(threshold=.65,min_snr=
 assert any(c['media_id']==mids[1] for c in matched),matched
 queue=client.get(f'/v1/projects/{pid}/review-queue').json()
 assert queue['matched'] and set(queue['clip_ids'])=={c['id'] for c in matched}
+automatic=execute(dict(action='analyze',ocr=True,clean_recording=True,single_speaker=True,match=dict(threshold=.65,min_snr=0,exclude_overlap=False)))
+assert automatic['matched_count']>=2,automatic
 for clip in clips:
     r=client.patch(f"/v1/clips/{clip['id']}",json=dict(project_id=pid,status='accepted',text=clip['text']));assert r.status_code==200
 result=client.post(f'/v1/projects/{pid}/dataset/export',json={});assert result.status_code==200,result.text
@@ -79,7 +84,7 @@ assert studio.JOBS[resumed_id]['state']=='done',studio.JOBS[resumed_id]
 assert checkpoint.stat().st_mtime_ns==checkpoint_time
 assert video.status(pid,resume_mid)['subtitle_count']>0
 resume=dict(paused=studio.JOBS[paused_id],resumed=studio.JOBS[resumed_id],first_batch_reused=True)
-report=dict(project=project,media=media,prepare=prepare,ocr=ocr,analyze=analyze,clips=clips,matches=matched,
+report=dict(project=project,media=media,prepare=prepare,ocr=ocr,analyze=analyze,automatic_collection=automatic,clips=clips,matches=matched,
     dataset=result.json(),voice=created.json(),ocr_pause_resume=resume,fixture_note='Generated subtitle pictures and system reference speech; not user video or measured speaker precision')
-(ROOT/'outputs/qa/video-studio-acceptance.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
+(ROOT/('outputs/qa/video-studio-bundled-acceptance.json' if BUNDLE else 'outputs/qa/video-studio-acceptance.json')).write_text(json.dumps(report,ensure_ascii=False,indent=2))
 print('PASS: actual frames -> local Vision OCR -> two-video pipeline -> learned voice match -> reviewed dataset and local zero-shot voice',flush=True)

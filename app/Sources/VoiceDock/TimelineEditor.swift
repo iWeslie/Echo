@@ -127,6 +127,7 @@ struct TimelineEditor: View {
                   window.start + max(0, min(1, value.location.x / geo.size.width))
                   * (window.end - window.start)
                 if !dragStarted {
+                  player.pause()
                   dragStarted = true
                   if let selected, value.startLocation.y >= 90 {
                     let left =
@@ -154,10 +155,9 @@ struct TimelineEditor: View {
               }.onEnded { value in
                 dragStarted = false
                 draggingEdge = nil
+                player.seek(to:CMTime(seconds:cursor,preferredTimescale:16000),
+                            toleranceBefore:.zero,toleranceAfter:.zero)
                 if abs(value.translation.width) <= 3 {
-                  player.seek(
-                    to: CMTime(seconds: cursor, preferredTimescale: 16000), toleranceBefore: .zero,
-                    toleranceAfter: .zero)
                   selection =
                     clips.first(where: {
                       Double($0.start_ms) / 1000 <= cursor && Double($0.end_ms) / 1000 >= cursor

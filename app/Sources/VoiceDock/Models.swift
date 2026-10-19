@@ -121,6 +121,7 @@ struct Job: Codable, Identifiable, Sendable {
   let message: String
   let stage: Int?
   let log: [String]?
+  var matched_count: Int? = nil
   let loss: [Loss]?
   let results: [DiagnosticCheck]?
 }

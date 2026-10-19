@@ -105,3 +105,25 @@ def test_saved_region_is_independent_from_last_recognized_subtitles():
     assert video.status(pid,mid)['roi']==selected
     assert video.status(pid,mid)['cues']==[]
     assert video.status(pid,mid,True)['cues'][0]['text']=='字幕'
+
+
+def test_analyzed_series_automatically_collects_to_durable_review_queue(monkeypatch):
+    pid,mid,_=registered()
+    with store.project_db(pid) as db:
+        for cid,seed in [('clip_seed',1),('clip_other',0)]:
+            db.execute("INSERT INTO candidates(id,media_id,start_ms,end_ms,text,dur_s,seed,embedding) VALUES(?,?,0,4000,'test',4,?,'[1,0]')",(cid,mid,seed))
+    monkeypatch.setattr(studio,'pipeline',lambda *args:None)
+    studio.JOBS['auto_collect']=dict(log=[],kind='series')
+    video.series(pid,[mid],dict(action='analyze',ocr=False),'auto_collect')
+    job=studio.JOBS['auto_collect']
+    assert job['state']=='done' and job['matched_count']==2
+    saved=json.loads((store.ROOT/'projects'/pid/'review-queue.json').read_text())
+    assert saved['matched'] and set(saved['clip_ids'])=={'clip_seed','clip_other'}
+
+
+def test_matching_and_ocr_changes_reuse_acoustic_cache_but_audio_options_do_not():
+    info=dict(fingerprint='same-source',audio_stream=0)
+    base=studio.pipeline_signature(info,{},'asr-standard')
+    assert studio.pipeline_signature(info,dict(roi=[0,0,1,1],match=dict(threshold=.9),action='analyze',ocr=True),'asr-standard')==base
+    assert studio.pipeline_signature(info,dict(single_speaker=True),'asr-standard')!=base
+    assert studio.pipeline_signature(info,{},'asr-quality')!=base

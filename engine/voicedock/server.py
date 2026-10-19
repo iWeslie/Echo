@@ -506,46 +506,8 @@ async def create_selected_clip(pid: str, mid: str, payload: dict):
 
 @app.post("/v1/projects/{pid}/match")
 def match(pid: str, payload: dict):
-    with store.project_db(pid) as db:
-        clips = store.rows(db, "SELECT * FROM candidates WHERE deleted=0")
-        positives = [r for r in clips if (r["seed"] and r['status'] != 'rejected') or r["status"] == "accepted"]
-        if not positives:
-            raise ValueError("请先标记目标人物种子")
-        if not all(json.loads(r["embedding"]) for r in clips):
-            raise HTTPException(
-                409,
-                detail="声纹后端尚未安装。请先配置 CAM++ / 兼容的说话人编码器，避免把未经验证的声学特征当作声纹。",
-            )
-        neg = [json.loads(r["embedding"]) for r in clips if r["status"] == "rejected"]
-        result = []
-        for r in clips:
-            if (
-                r["status"] != "pending"
-                or not payload.get("min_duration", 3)
-                <= r["dur_s"]
-                <= payload.get("max_duration", 15)
-                or (payload.get("exclude_overlap", True) and r["overlap"])
-                or r["snr_db"] < float(payload.get("min_snr", 0))
-                or r["accomp_ratio"] > float(payload.get("max_accomp", 1))
-                or r["clip_ratio"] > float(payload.get("max_clip", 1))
-                or (payload.get("media_id") and r["media_id"] != payload["media_id"])
-            ):
-                continue
-            score = studio.match_score(
-                json.loads(r["embedding"]),
-                [json.loads(p["embedding"]) for p in positives],
-                neg,
-                payload.get("penalty", 0.5),
-                bool(r["speaker_cluster"]) and r["speaker_cluster"] in [p["speaker_cluster"] for p in positives],
-            )
-            db.execute("UPDATE candidates SET score=? WHERE id=?", (score, r["id"]))
-            if score >= payload.get("threshold", 0.65):
-                result.append(dict(r, score=score))
-    result=sorted(result, key=lambda r: -r["score"])
-    from .video_studio import atomic
-    atomic(store.ROOT/'projects'/pid/'review-queue.json',dict(
-        matched=True,clip_ids=[row['id'] for row in result],options=payload,created_at=store.now()))
-    return result
+    from .video_studio import match_candidates
+    return match_candidates(pid,payload)
 
 
 @app.get("/v1/projects/{pid}/review-queue")

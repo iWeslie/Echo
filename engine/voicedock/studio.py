@@ -169,6 +169,17 @@ def measure_clip(pid, row):
     return dict(clip_ratio=float(np.mean(np.abs(x)>0.99)),lufs=loudness,embedding=json.dumps(vector.tolist()),snr_db=snr,overlap=int(overlap>0.05),accomp_ratio=ratio)
 
 
+def pipeline_signature(info,options,asr):
+    defaults=dict(clean_recording=False,single_speaker=False,
+        separator_model="model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt",
+        min_duration=3,pyannote=False,cluster_threshold=0.65,word_alignment=True)
+    # OCR region and matching thresholds do not change acoustic inference.
+    settings={key:options.get(key,value) for key,value in defaults.items()}
+    return hashlib.sha256(json.dumps(dict(pipeline_version=7,source=info.get('fingerprint'),
+        options=settings,audio_stream=info.get('audio_stream',0),subtitle_stream=info.get('subtitle_stream'),
+        asr=asr),sort_keys=True).encode()).hexdigest()
+
+
 def pipeline(pid, mid, options, jid):
     job = JOBS[jid]
     folder = store.ROOT / "projects" / pid / "media" / mid
@@ -177,19 +188,7 @@ def pipeline(pid, mid, options, jid):
     if not row:
         raise ValueError("素材不存在")
     source, info = row["path"], json.loads(row["data"])
-    signature = hashlib.sha256(
-        json.dumps(
-            {
-                "pipeline_version": 6,
-                "source": info.get("fingerprint"),
-                "options": {key:value for key,value in options.items() if key != "rerun_from"},
-                "audio_stream": info.get("audio_stream",0),
-                "subtitle_stream": info.get("subtitle_stream"),
-                "asr": models.active_asr,
-            },
-            sort_keys=True,
-        ).encode()
-    ).hexdigest()
+    signature = pipeline_signature(info,options,models.active_asr)
 
     def check():
         while True:
@@ -235,14 +234,14 @@ def pipeline(pid, mid, options, jid):
         if cues: job["log"].append(f"提取 {len(cues)} 条本地字幕用于核对")
     stage(1, "探测素材与字幕", inspect)
     from .video_studio import prepare_audio, prepare_proxy
-    stage(2, "抽取音轨", lambda: prepare_audio(pid,mid,job))
-    def proxy(): prepare_proxy(pid,mid,job)
+    stage(2, "抽取音轨", lambda: prepare_audio(pid,mid,job,force=int(options.get("rerun_from",11))<=2))
+    def proxy(): prepare_proxy(pid,mid,job,force=int(options.get("rerun_from",11))<=3)
 
     stage(3, "生成代理视频", proxy)
 
     def peaks():
         from .waveform import build
-        if not (folder/"waveform/index.json").exists(): build(folder, check)
+        if not (folder/"waveform/index.json").exists() or int(options.get("rerun_from",11))<=4: build(folder, check)
 
     stage(4, "计算多级波形", peaks)
 
