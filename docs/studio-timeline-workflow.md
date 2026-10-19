@@ -71,3 +71,11 @@
 - I/O、方向键、Delete 在文字输入框中仍编辑文字；焦点在素材列表时不会删除时间线选区。空格播放/暂停继续保留。
 
 新增拖动诊断 `studio_drag_complete` 仅记录拖动更新数、定位请求数、拖动期间实际视频时间变化次数及是否追加选择；沿用有容量上限的本机调试日志，不保存画面内容。
+
+### 本次补充验收
+
+核心 `4904b76`（原生程序编译源 `e0cb30c`）已安装到 `/Applications/VoiceDock.app`。476 项引擎回归、20 项原生工作室测试通过，无原生跳过项。原生测试实际读取视频帧率并定位，120 次连续定位请求合并为两次实际 seek，最后精确落到最新帧；24、25 和 30000/1001 帧率往返步进与帧边界均通过。
+
+最终安装版用生成视频实测方向键、连续 I/O、短选区匹配禁用、框选两段后批量 Delete 且第三段保留、Command 追加选择、移除与恢复素材及三段选区。实际拖动日志记录了松手之前视频时间变化；本工具一次拖动仅产生两次更新，不把它当作人工拖动的帧率或手感评测。首轮安装版另验证了素材列表获得键盘焦点后的 Delete、移除全部素材后的空页恢复；后续修正不改动这些路径。搜索框中的 I/O、方向键和 Delete 保留文字编辑行为；空格播放/暂停正常。测试后已恢复到用户原有 `weslie` 项目，没有替用户选择声音或审核素材。
+
+证据：`outputs/studio-edit-engine-tests.log`、`outputs/studio-edit-native-tests.log`、`outputs/qa/studio-edit-ui-acceptance.json`、`outputs/qa/studio-edit-drag-events.json` 和 `outputs/qa/studio-edit-final.png`。原有触控板物理捏合/横移手感仍未补测，不改变此前边界。
