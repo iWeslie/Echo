@@ -304,6 +304,35 @@ enum VoiceDockInputEvent {
   static let tag: Int64 = 0x564F494345444F43
 }
 
+enum DictationUnicodeInput {
+  /// Direct text events preserve the user's input source. Selecting ASCII
+  /// around every partial causes the system's input-source indicators to flash.
+  static func send(_ text: String, post: (CGEvent) -> Void) -> Bool {
+    guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+    let units = Array(text.utf16)
+    var offset = 0
+    while offset < units.count {
+      var end = min(offset + 20, units.count)
+      if end < units.count && (0xD800...0xDBFF).contains(units[end - 1]) { end -= 1 }
+      let chunk = Array(units[offset..<end])
+      guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
+        let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false)
+      else { return false }
+      for event in [down, up] {
+        chunk.withUnsafeBufferPointer { buffer in
+          event.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: buffer.baseAddress!)
+        }
+        // Physical Fn/modifier state must not turn dictated text into shortcuts.
+        event.flags = []
+        event.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
+        post(event)
+      }
+      offset = end
+    }
+    return true
+  }
+}
+
 /// Read only the already locked field's focus/value on a serial input queue.
 /// Never traverse the editor tree or retain its original text in diagnostics.
 final class DictationReadbackQueue: @unchecked Sendable {
@@ -362,7 +391,6 @@ private final class FocusedEditorReader: @unchecked Sendable {
   private var pendingTrace = true
   private var caretWriter: CaretOwnedDictationWriter?
   private var targetIdentity = UUID()
-  private static var cachedASCIIInputSource: TISInputSource?
   var onWriteEvent: ((DictationWriteEvent) -> Void)?
   private(set) var liveRevisionChosen = false
   private var liveRevisionWritten = false
@@ -863,38 +891,7 @@ private final class FocusedEditorReader: @unchecked Sendable {
     return true
   }
   private func typeUnicode(_ text: String) -> Bool {
-    guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
-    let previous = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
-    if Self.cachedASCIIInputSource == nil {
-      let filter = [kTISPropertyInputSourceIsASCIICapable as String: true] as CFDictionary
-      Self.cachedASCIIInputSource = (TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource])?.first
-    }
-    guard let ascii = Self.cachedASCIIInputSource else { return false }
-    let switched = !CFEqual(previous, ascii)
-    if switched, TISSelectInputSource(ascii) != noErr { Self.cachedASCIIInputSource = nil; return false }
-    defer { if switched { TISSelectInputSource(previous) } }
-    let units = Array(text.utf16)
-    var offset = 0
-    while offset < units.count {
-      var end = min(offset + 20, units.count)
-      if end < units.count && (0xD800...0xDBFF).contains(units[end - 1]) { end -= 1 }
-      let chunk = Array(units[offset..<end])
-      guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
-        let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false)
-      else { return false }
-      chunk.withUnsafeBufferPointer { buffer in
-        down.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: buffer.baseAddress!)
-      }
-      // Physical Fn/modifier state must not turn dictated text into shortcuts.
-      down.flags = []
-      up.flags = []
-      down.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
-      up.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
-      down.post(tap: .cghidEventTap)
-      up.post(tap: .cghidEventTap)
-      offset = end
-    }
-    return true
+    DictationUnicodeInput.send(text) { $0.post(tap: .cghidEventTap) }
   }
   func replaceInserted(with final: String) -> Bool {
     guard let target, let original = initialRange, insertedUTF16 > 0, !secure,

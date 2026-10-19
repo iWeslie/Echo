@@ -470,3 +470,9 @@ c6719ee 已完成 Release 构建与固定证书签名；39 个可执行段与构
 最终实时活动核心 841068b 已更新并启动于 `/Applications/VoiceDock.app`，107 项原生测试和 426 项引擎测试通过；39 个执行段及 35 份引擎源码核对通过，同一固定签名，安装 SHA-256 为 6e2c672e5eb5f33f89ba6fae54338cee515deafa5dea52b70afa57d4de22f091。上一 522720d 保留于 `outputs/qa/installed-before-input-priority-activity.app`，最初的 SDR 安装版另保留于 `outputs/qa/installed-before-input-priority.app`。最终版界面再次读回三项授权、Fn 监听已启动、调试开关保持原配置，随后隐藏让出焦点。真实高负载复测仍等待新语音与本人结果，未记为通过。
 
 安装版内置 Runtime／Engine 的实际合成音频实时回放完成：14.60025 秒中英混合音频，两轮首个 partial 分别为 457.6／465.3ms，停止音频至 final 为 346.7／405.8ms，更新 30／28 次，预期中文句子及 classification、VoiceDock、extra high 均保留。第二轮在隔离测试进程设置实时优先标志，纠错生成未启动，第二遍跳过；没有修改安装版设置或系统压力状态。测试使用真实本机模型计算，未启用麦克风、操作输入框或保存用户新录音，也没有注入实际系统内存压力。不可与旧版外部输入框的 8.9 秒首笔确认直接比较；本人高负载出字验收仍未关闭。证据 `outputs/qa/input-priority-installed-engine-benchmark.json`。
+
+## 听写期间输入法图标反复切换（2026-10-19）
+
+用户在 QQ 反馈菜单栏 A／双拼图标反复切换，光标旁蓝色 A 也不断出现。源码确认每次 Unicode 更新都临时 TISSelectInputSource 切至首个 ASCII 输入源并恢复；即使缓存了列表，这两个选择动作仍可能在每个 partial 重复发生。现移除整个自动输入源选择／恢复路径，保留用户当前英文、双拼等输入源。直接发送带 Unicode 内容的按下和抬起事件；两者都附实际识别文字，避免抬起事件保留虚拟 A 键的默认文本，同时保留空修饰键、本应用事件标记、20 UTF-16 单位分块与代理对边界保护。
+
+核对本机 macOS 27 SDK 的 CGEventKeyboardSetUnicodeString 声明，并参考 Hammerspoon `keyStrokes` 为 down／up 都设置 Unicode 的实现：https://github.com/Hammerspoon/hammerspoon/blob/master/extensions/eventtap/libeventtap.m 。该 SDK 明确部分框架可能自行翻译虚拟按键，因此事件构造测试不能替代 QQ 下双拼／英文的本人写入复测。没有操作系统设置隐藏全局输入提示，也未加入剪贴板路径。原声学引擎、实时调度、SiriGlass／模糊／SDR 策略均不变。新增事件回归检查中英、Emoji、换行、长分块、down/up 一致、空更新不产生 A、修饰键和本应用标记；原生回归、正式安装与输入法视觉复测随后读回。

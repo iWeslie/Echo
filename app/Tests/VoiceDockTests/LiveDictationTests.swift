@@ -4,6 +4,43 @@ import AppKit
 @testable import VoiceDock
 
 final class LiveDictationTests: XCTestCase {
+  func testDirectUnicodeEventsCarryIdenticalTextOnDownAndUpWithoutModifiers() {
+    let text = String(repeating: "中", count: 19) + "😀，Hello QQ。🇨🇳e\u{301}\n末尾"
+    var events: [CGEvent] = []
+    XCTAssertTrue(DictationUnicodeInput.send(text) { events.append($0) })
+    XCTAssertGreaterThan(events.count, 2)
+    XCTAssertEqual(events.count % 2, 0)
+    func units(_ event: CGEvent) -> [UniChar] {
+      var count = 0
+      var buffer = [UniChar](repeating: 0, count: 20)
+      event.keyboardGetUnicodeString(maxStringLength: buffer.count, actualStringLength: &count, unicodeString: &buffer)
+      return Array(buffer.prefix(count))
+    }
+    var delivered: [UniChar] = []
+    for index in stride(from: 0, to: events.count, by: 2) {
+      let down = events[index], up = events[index + 1]
+      XCTAssertEqual(down.type, .keyDown)
+      XCTAssertEqual(up.type, .keyUp)
+      let payload = units(down)
+      XCTAssertEqual(units(up), payload, "Key-up must not carry the physical A key's default text")
+      XCTAssertFalse(payload.isEmpty)
+      XCTAssertLessThanOrEqual(payload.count, 20)
+      XCTAssertEqual(Array(String(decoding: payload, as: UTF16.self).utf16), payload,
+        "A Unicode event must not split a surrogate pair")
+      for event in [down, up] {
+        XCTAssertEqual(event.flags, [])
+        XCTAssertEqual(event.getIntegerValueField(.eventSourceUserData), VoiceDockInputEvent.tag)
+      }
+      delivered.append(contentsOf: payload)
+    }
+    XCTAssertEqual(delivered, Array(text.utf16))
+  }
+  func testEmptyDirectUnicodeUpdateNeverEmitsAnAKey() {
+    var events = 0
+    XCTAssertTrue(DictationUnicodeInput.send("") { _ in events += 1 })
+    XCTAssertEqual(events, 0)
+  }
+
   func testMeterBacklogIsBoundedWhileMainActorIsStalled() {
     let gate = DictationUIUpdateGate()
     XCTAssertTrue(gate.schedule(at: 0))
