@@ -47,3 +47,14 @@
 - 原生手势只在时间线区域接管；不会拦截其他窗口、弹出的输入框、系统快捷键或垂直滚动。
 
 交互参考：[Apple Final Cut Pro 时间线缩放与滚动说明](https://support.apple.com/en-ae/guide/final-cut-pro/ver4e2edcc/mac)。当前工作室是声音素材选片与核对工作流，不包含 Final Cut Pro 的完整视频剪辑工具集。
+
+
+### 本轮键盘与手势验收
+
+安装版本核心为 `c758379`。15 项原生工作室测试通过（无跳过），新增覆盖指针锚定捏合、缩放边界、精细缩放、横向滚动、旧式滚轮事件、原生按键消费与文字编辑保护。
+
+安装版实际界面已验证空格播放、暂停、从暂停位置继续、直接点击时间线定位和选择、Delete 删除当前选区、搜索框中的空格和删除保护、滑块缩放和全片恢复。原视频及其既有选区保留，界面已恢复到 `weslie` 项目。
+
+触控板物理操作尚未验收：界面测试工具的横向滚动事件在新旧两种滚动量上都为零，且工具没有捏合接口。因此原生事件与计算测试通过，不将其写成真实双指手感已通过。诊断使用已有、有容量上限的本机调试记录。
+
+证据：`outputs/studio-input-native-tests.log`、`outputs/qa/studio-input-ui-acceptance.json`、`outputs/studio-input-delivery-verification.json`。
