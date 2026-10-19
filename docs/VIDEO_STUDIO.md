@@ -35,3 +35,5 @@
 - 交付版 OCR worker 处理 60 张 1280×720 测试画面耗时 3.324 秒，记录物理内存峰值 95.52 MiB，处理后正常退出。这只衡量 OCR worker，不代表整 App 或长视频／多人准确率。证据 `outputs/qa/video-studio-ocr-memory.json`。
 - 最新显示检查仍为锁屏。`/Applications/VoiceDock.app` 保持原 `b3df120` 运行版本，未用替换正在运行的 App 来冒充安装完成。用户解锁后需正常退出旧版、安装候选、启动读回，然后实际验收视频画面、字幕框拖动／缩放、时间线选片与核对页。
 - 完整镜像／源码／签名校验报告：`outputs/video-studio-delivery-verification.json`；UI 与最终安装保持待验。
+
+补充批量验收：`tools/video_series_acceptance.py` 使用 14 条独立媒体记录、重用两份 5.2 秒生成视频，交付版内置环境实际执行 OCR／ASR／CAM++，14 个来源均进入持久化核对队列，共 15 条候选（包含手工建立的种子）。不是 14 部真实剧集或长片压力测试。证据 `outputs/qa/video-studio-series14-acceptance.json`。内存页已区分“画面字幕识别”和“媒体处理”进程。

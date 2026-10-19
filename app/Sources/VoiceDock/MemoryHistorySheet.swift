@@ -12,6 +12,8 @@ struct MemoryHistoryReport: Decodable, Sendable {
       switch role {
       case "app": "应用界面"
       case "correction": "上下文纠错"
+      case "ocr": "画面字幕识别"
+      case "media": "媒体处理"
       default: "语音引擎"
       }
     }
