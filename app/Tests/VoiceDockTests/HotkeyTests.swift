@@ -591,10 +591,17 @@ extension HotkeyTests {
       let own = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)!
       own.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
       _ = callback(OpaquePointer(bitPattern: 1)!, .keyDown, own, ref)
-      return (before, afterClick, DictationCaretInteractions.shared.generation, heldAfterClick, hotkey.fnAudioWindow.isHeld)
+      let afterOwn = DictationCaretInteractions.shared.generation
+      let heldAfterOwn = hotkey.fnAudioWindow.isHeld
+      _ = callback(OpaquePointer(bitPattern: 1)!, .tapDisabledByTimeout, own, ref)
+      // Use an untagged event: our tagged inputs must always remain ignored.
+      _ = callback(OpaquePointer(bitPattern: 1)!, .tapDisabledByTimeout, mouse, ref)
+      return (before, afterClick, afterOwn, heldAfterClick, heldAfterOwn,
+        DictationCaretInteractions.shared.generation, hotkey.fnAudioWindow.isHeld)
     }.value
     XCTAssertEqual(result.1, result.0 + 1)
     XCTAssertEqual(result.2, result.1)
     XCTAssertTrue(result.3); XCTAssertTrue(result.4)
+    XCTAssertEqual(result.5, result.2 + 1); XCTAssertFalse(result.6)
   }
 }

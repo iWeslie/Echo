@@ -908,6 +908,7 @@ nonisolated func voiceDockPhysicalEventCallback(
       service.fnAudioWindow.release(at: timestamp)
       heldSession = service.fnRecorder.release(at: timestamp, cancel: true)
     } else if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+      DictationCaretInteractions.shared.invalidate()
       service.fnAudioWindow.release(at: timestamp)
       heldSession = service.fnRecorder.release(at: timestamp)
       heldSession?.fail("input_monitor_interrupted")
