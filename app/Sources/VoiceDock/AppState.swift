@@ -372,7 +372,8 @@ import SwiftUI
     stable = StableText()
     transcript = ""
     hypothesis = DictationHypothesis(text: "", stableScalars: 0)
-    dictationDiagnostics.begin(focus: insertion.focusStatus, beganAt: buffered?.began)
+    dictationDiagnostics.begin(focus: insertion.focusStatus, beganAt: buffered?.began,
+      application: insertion.bundleIdentifier)
     if let buffered {
       dictationDiagnostics.captureOutcome(buffered.session)
       let stats = buffered.audio.statistics
@@ -548,6 +549,7 @@ import SwiftUI
                   finishDictationHUD("识别完成")
                 }
                 if forConversation && !final.isEmpty { await sendConversation(final) }
+                dictationDiagnostics.editorObservation(insertion.writeObservation)
                 dictationDiagnostics.note("finished", insertion: insertion.liveRevisionChosen ? insertion.liveRevisionStatus : insertion.writeFailed ? "retained_in_app" : insert ? "direct_write_sent" : "preview_only", characters: final.count)
                 recording = false
                 if let activeBufferedCapture { hotkey.fnRecorder.complete(activeBufferedCapture.session) }
@@ -616,6 +618,7 @@ import SwiftUI
       let delta = stable.append(text, stableLength: length)
       if let message = insertion.insert(delta) { hud.state.text = message }
     }
+    dictationDiagnostics.editorObservation(insertion.writeObservation)
     dictationDiagnostics.partial(characters: text.count,
       insertion: liveHandled ? insertion.liveRevisionStatus : insertion.writeFailed ? "awaiting_final_in_app" : "direct_write_sent",
       writeDurationMS: (ProcessInfo.processInfo.systemUptime - began) * 1000)

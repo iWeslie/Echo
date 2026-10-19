@@ -314,3 +314,14 @@ QQ 个案已定位到本地 08:14:58 的记录：ASR 生成 20 字，输入确�
 2026-10-19，用户在微信输入框完成物理 Fn 听写，并明确确认测试句“现在只记录我正在说的话，明天上午九点开会”完整出现，末尾没有再追加未说出的 Qwen、MLX 等提示词。该项在已安装的核心 `0b82624` 上通过本人实测；此前本机测试页自动探测为空的记录仍保留，不将自动探测改记为成功。没有代用户发送消息。
 
 本次确认覆盖微信这一句的实时收音、上屏和提示词污染复测，不代表所有编辑器或长时间压力测试均通过。QQ 的写入差异／漏字仍是开放项，完整外部 marked-text 下划线组合态、真正的模型权重训练及 UNRESOLVED 中其他项目继续保留。具体证据见 `outputs/qa/asr-prompt-installed-ui.json` 与 `outputs/asr-prompt-delivery-verification.json`。本次仅更新验收记录，不替换运行中的应用。
+
+
+## Claude 动画亮但不出字：日志复查与诊断补齐（2026-10-19）
+
+本轮在历史中找到两段含“吃饭”的 Claude 结果，对应 UTC 11:58:51 和 11:59:16 开始的会话：450／620 个 20ms 帧、36／42 字最终结果，`speech_detected=true`、无采集错误；分别发生 `target_value_changed` 与同长度 `write_diverged`。原生听写页的“未写入的听写结果”实际仍保留这两段完整文字。它们支持“已识别但没有继续写入”的结论；没有保留当时原始音频，不将这两条候选当作用户所指唯一一段的逐字声学验收。
+
+补充检查发现原有诊断会把 0 字最终结果标成 `direct_write_sent`，而且最终阶段才发生的输入差异可能没有 `first_write_issue`。两项用例在旧代码产生 6 处失败，修复后相关 54 项原生测试通过。新诊断区分无人声、识别返回空、未确认写入；记录目标应用 bundle ID、首次失败的 UTF-16 数量、差异位置、光标范围、NBSP／CRLF 表示差异及范围文字与 AXValue 是否一致。仅在一次失败时做只读范围探测，不保存输入框正文、音频或剪贴板内容，不放宽原有正文／焦点保护，也不盲目重发文字。
+
+Electron 上游有范围偏差的历史报告（https://github.com/electron/electron/issues/36337），Chromium 源码中 AXValue 与范围文本使用不同读取路径（https://github.com/chromium/chromium/blob/main/ui/accessibility/platform/browser_accessibility_cocoa.mm）。它们只是排查线索，尚不能证明当前 Claude 的根因。界面工具明确拒绝访问 Claude，未尝试以其他界面通道绕过。VoiceDock 自身界面可读取，并实际确认未写入结果仍在。
+
+证据：`outputs/qa/claude-missing-words-observation.json`、`outputs/claude-diagnostics-before-fix.log`、`outputs/claude-write-diagnostics-tests.log`。本阶段修正诊断的准确性；Claude／QQ 的最终兼容性仍开放，诊断版安装与读回另记。

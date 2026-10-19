@@ -12,7 +12,7 @@ import Foundation
   private var finishing: Double?
   private var lastPartial: Double?
   private var revisionMetrics = DictationRevisionMetrics()
-  func begin(focus: String, beganAt: Double? = nil) {
+  func begin(focus: String, beganAt: Double? = nil, application: String = "") {
     archiveSession()
     archived = false
     started = beganAt ?? ProcessInfo.processInfo.systemUptime
@@ -23,6 +23,7 @@ import Foundation
     revisionMetrics = DictationRevisionMetrics()
     state = ["started_at": ISO8601DateFormatter().string(from: Date()),
              "partials": 0, "recognized_characters": 0, "focus": focus]
+    if !application.isEmpty { state["application_bundle_id"] = String(application.prefix(200)) }
     note("connecting")
   }
   func audio(level: Double) {
@@ -89,6 +90,11 @@ import Foundation
       if let value = summary[key] as? NSNumber { state["context_review_" + key] = value }
     }
   }
+  func editorObservation(_ counts: [String: Int]) {
+    guard !counts.isEmpty else { return }
+    // Only the first failed write in this hold. The type enforces numeric values.
+    if state["editor_write_observation"] == nil { state["editor_write_observation"] = counts }
+  }
   func partial(characters: Int, insertion: String, writeDurationMS: Double) {
     if state["first_write_issue"] == nil,
       !["paste_revision_verified", "keyboard_revision_verified", "ax_write_verified", "verified_unchanged", "waiting_for_editor", "fallback_write_sent", "direct_write_sent", "copied"].contains(insertion) {
@@ -115,6 +121,22 @@ import Foundation
     state["peak_rms"] = peak
     if let insertion { state["insertion"] = insertion }
     if let characters { state["recognized_characters"] = characters }
+    if stage == "finished" {
+      let count = state["recognized_characters"] as? Int ?? 0
+      let method = state["insertion"] as? String ?? ""
+      if count == 0 {
+        if let speech = state["speech_detected"] as? Bool {
+          state["no_text_reason"] = speech ? "recognizer_empty_result" : "no_speech_detected"
+        } else {
+          state["no_text_reason"] = "empty_result_speech_unknown"
+        }
+        state["insertion"] = "no_text_to_insert"
+      } else if !["keyboard_revision_verified", "ax_write_verified", "paste_revision_verified",
+                   "verified_unchanged", "direct_write_sent", "preview_only"].contains(method) {
+        state["no_text_reason"] = "editor_write_unconfirmed"
+        if state["first_write_issue"] == nil { state["first_write_issue"] = method }
+      }
+    }
     guard let directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("VoiceDock"),
           let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys])
     else { return }

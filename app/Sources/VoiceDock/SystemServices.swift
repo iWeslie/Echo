@@ -312,6 +312,7 @@ enum VoiceDockInputEvent {
   private var targetPlaceholder: String?
   private(set) var focusStatus = "not_checked"
   var appName = ""
+  private(set) var bundleIdentifier = ""
   var windowTitle = ""
   var beforeText = ""
   var secure = false
@@ -330,9 +331,43 @@ enum VoiceDockInputEvent {
   private var axWriteUnavailable = false
   private var originalSelection = ""
   private(set) var liveRevisionStatus = "not_attempted"
-  private func blocked(_ reason: String) -> LiveRevisionResult {
+  private(set) var writeObservation: [String: Int] = [:]
+  private func blocked(_ reason: String, observedValue: String? = nil) -> LiveRevisionResult {
     liveRevisionChosen = true
     liveRevisionStatus = reason
+    if writeObservation.isEmpty, liveRevisionWritten, let target, stillFocused(target),
+      let expected = pendingWrite?.mutation.resultingValue ?? revision?.expectedValue,
+      let actual = observedValue ?? textValue(target) {
+      let began = ProcessInfo.processInfo.systemUptime
+      let selection = selectedRange(target)
+      writeObservation = DictationWriteObservation.counts(expected: expected, actual: actual, selection: selection)
+      writeObservation["owned_location"] = revision?.range.location ?? -1
+      writeObservation["owned_length"] = revision?.range.length ?? -1
+      writeObservation["edit_location"] = pendingWrite?.mutation.editRange.location ?? -1
+      writeObservation["edit_length"] = pendingWrite?.mutation.editRange.length ?? -1
+      writeObservation["replacement_utf16"] = pendingWrite?.mutation.editReplacement.utf16.count ?? -1
+      // These read-only probes distinguish AXValue from the text used by AX
+      // character ranges. Run at most once per failed hold, never on the fast path.
+      func rangeText(_ length: Int) -> String? {
+        var range = CFRange(location: 0, length: length)
+        guard let parameter = AXValueCreate(.cfRange, &range) else { return nil }
+        var result: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(target,
+          kAXStringForRangeParameterizedAttribute as CFString, parameter, &result) == .success else { return nil }
+        return result as? String
+      }
+      if let selected = selection, selected.location >= 0, selected.location <= actual.utf16.count {
+        let prefix = rangeText(selected.location)
+        writeObservation["range_prefix_utf16"] = prefix?.utf16.count ?? -1
+        writeObservation["range_prefix_matches_value"] = prefix.map {
+          $0.utf16.elementsEqual(actual.utf16.prefix(selected.location)) ? 1 : 0
+        } ?? -1
+      }
+      let full = rangeText(actual.utf16.count)
+      writeObservation["range_full_utf16"] = full?.utf16.count ?? -1
+      writeObservation["range_full_matches_value"] = full.map { $0.utf16.elementsEqual(actual.utf16) ? 1 : 0 } ?? -1
+      writeObservation["probe_ms"] = Int((ProcessInfo.processInfo.systemUptime - began) * 1000)
+    }
     return .blocked
   }
   enum LiveRevisionResult { case unsupported, updated, blocked }
@@ -422,7 +457,7 @@ enum VoiceDockInputEvent {
         return .ready
       case .waiting: continue
       case .diverged:
-        _ = blocked("write_diverged_expected_\(pending.mutation.resultingValue.utf16.count)_actual_\(value.utf16.count)_before_\(pending.before.expectedValue.utf16.count)_at_\(pending.mutation.range.location)_delta_\(pending.mutation.editReplacement.utf16.count)")
+        _ = blocked("write_diverged_expected_\(pending.mutation.resultingValue.utf16.count)_actual_\(value.utf16.count)_before_\(pending.before.expectedValue.utf16.count)_at_\(pending.mutation.range.location)_delta_\(pending.mutation.editReplacement.utf16.count)", observedValue: value)
         return .blocked
       }
     }
@@ -461,7 +496,7 @@ enum VoiceDockInputEvent {
       initialRange = CFRange(location: selection.location, length: 0)
     } else {
       guard current.utf16.elementsEqual(tracked.expectedValue.utf16) else {
-        return blocked("target_value_changed")
+        return blocked("target_value_changed", observedValue: current)
       }
       if liveRevisionWritten {
         guard tracked.acceptsSelection(selection, observed: observedLiveSelection)
@@ -556,11 +591,13 @@ enum VoiceDockInputEvent {
     liveRevisionWritten = false
     originalSelection = ""
     liveRevisionStatus = "not_attempted"
+    writeObservation = [:]
     rule = AppRules.rule(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
     secure = IsSecureEventInputEnabled()
     let front = NSWorkspace.shared.frontmostApplication
     targetPID = front?.processIdentifier ?? 0
     appName = front?.localizedName ?? ""
+    bundleIdentifier = front?.bundleIdentifier ?? ""
     let application = AXUIElementCreateApplication(targetPID)
     var ref: CFTypeRef?
     // Query the foreground application's own focus, rather than the system-wide

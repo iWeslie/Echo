@@ -4,6 +4,62 @@ import XCTest
 @testable import VoiceDock
 
 final class HotkeyTests: XCTestCase {
+  @MainActor func testEmptyFinalDistinguishesNoSpeechFromEmptyRecognition() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let diagnostics = DictationDiagnostics(directory: directory)
+    for (speech, reason) in [(false, "no_speech_detected"), (true, "recognizer_empty_result")] {
+      diagnostics.begin(focus: "editable")
+      diagnostics.bufferedAudio(frames: 200, peak: 0.04)
+      diagnostics.processingSummary(["speech_detected": speech])
+      diagnostics.note("finished", insertion: "direct_write_sent", characters: 0)
+      let state = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf:
+        directory.appendingPathComponent("dictation-status.json"))) as? [String: Any])
+      XCTAssertEqual(state["no_text_reason"] as? String, reason)
+      XCTAssertEqual(state["insertion"] as? String, "no_text_to_insert")
+      XCTAssertNil(state["first_verified_write_ms"])
+    }
+  }
+  @MainActor func testFinalOnlyWriteFailureIsNotLostWhenNoPartialWasWritten() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let diagnostics = DictationDiagnostics(directory: directory)
+    diagnostics.begin(focus: "editable")
+    diagnostics.processingSummary(["speech_detected": true])
+    diagnostics.note("finished", insertion: "target_value_changed", characters: 36)
+    let state = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf:
+      directory.appendingPathComponent("dictation-status.json"))) as? [String: Any])
+    XCTAssertEqual(state["first_write_issue"] as? String, "target_value_changed")
+    XCTAssertEqual(state["no_text_reason"] as? String, "editor_write_unconfirmed")
+    XCTAssertEqual(state["recognized_characters"] as? Int, 36)
+  }
+  @MainActor func testEditorFailureEvidenceKeepsFirstCountsAndTargetApplicationAcrossArchive() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let diagnostics = DictationDiagnostics(directory: directory)
+    diagnostics.begin(focus: "editable", application: "com.anthropic.claudefordesktop")
+    diagnostics.editorObservation(DictationWriteObservation.counts(
+      expected: "private speech", actual: "private change", selection: NSRange(location: 2, length: 0)))
+    diagnostics.editorObservation(["expected_utf16": 999])
+    diagnostics.partial(characters: 14, insertion: "target_value_changed", writeDurationMS: 1)
+    diagnostics.note("finished", insertion: "target_value_changed", characters: 14)
+    let data = try Data(contentsOf: directory.appendingPathComponent("dictation-sessions.json"))
+    let sessions = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+    let state = try XCTUnwrap(sessions.last)
+    XCTAssertEqual(state["application_bundle_id"] as? String, "com.anthropic.claudefordesktop")
+    let counts = try XCTUnwrap(state["editor_write_observation"] as? [String: Int])
+    XCTAssertEqual(counts["expected_utf16"], 14)
+    XCTAssertEqual(counts["first_difference_utf16"], 8)
+    XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("private speech"))
+    XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("private change"))
+    diagnostics.begin(focus: "new")
+    diagnostics.note("finished", insertion: "verified_unchanged", characters: 2)
+    let next = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf:
+      directory.appendingPathComponent("dictation-status.json"))) as? [String: Any])
+    XCTAssertNil(next["application_bundle_id"])
+    XCTAssertNil(next["editor_write_observation"])
+    XCTAssertNil(next["no_text_reason"])
+  }
   @MainActor func testTestHostCannotAutomaticallyStartGlobalShortcutOrEngine() {
     XCTAssertTrue(VoiceDockApp.isRunningUnitTests,
       "The hosted test app must detect XCTest before its window starts services")

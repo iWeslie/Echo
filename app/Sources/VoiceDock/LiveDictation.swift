@@ -238,6 +238,35 @@ enum TextWriteConfirmation {
   }
 }
 
+/// Explain a failed confirmation using counts and positions only. Neither the
+/// editor value nor the recognition hypothesis is retained in session diagnostics.
+enum DictationWriteObservation {
+  static func counts(expected: String, actual: String, selection: NSRange?) -> [String: Int] {
+    let wanted = Array(expected.utf16)
+    let received = Array(actual.utf16)
+    var prefix = 0
+    while prefix < min(wanted.count, received.count), wanted[prefix] == received[prefix] { prefix += 1 }
+    var suffix = 0
+    while suffix < min(wanted.count, received.count) - prefix,
+      wanted[wanted.count - suffix - 1] == received[received.count - suffix - 1] { suffix += 1 }
+    let equal = wanted.elementsEqual(received)
+    return [
+      "expected_utf16": wanted.count, "actual_utf16": received.count,
+      "value_mismatch": equal ? 0 : 1,
+      "first_difference_utf16": equal ? -1 : prefix,
+      "common_suffix_utf16": suffix,
+      "expected_changed_utf16": wanted.count - prefix - suffix,
+      "actual_changed_utf16": received.count - prefix - suffix,
+      "selection_location": selection?.location ?? -1,
+      "selection_length": selection?.length ?? -1,
+      "same_after_nbsp_normalization": expected.replacingOccurrences(of: "\u{00A0}", with: " ")
+        .utf16.elementsEqual(actual.replacingOccurrences(of: "\u{00A0}", with: " ").utf16) ? 1 : 0,
+      "same_after_crlf_normalization": expected.replacingOccurrences(of: "\r\n", with: "\n")
+        .utf16.elementsEqual(actual.replacingOccurrences(of: "\r\n", with: "\n").utf16) ? 1 : 0,
+    ]
+  }
+}
+
 /// While an editor applies one write, keep only the newest complete hypothesis.
 /// Receiving ASR must never queue obsolete revisions behind a slow editor.
 @MainActor final class LatestDictationWriter {

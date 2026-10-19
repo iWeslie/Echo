@@ -4,6 +4,33 @@ import AppKit
 @testable import VoiceDock
 
 final class LiveDictationTests: XCTestCase {
+  func testNumericWriteObservationFindsSameLengthDifferenceWithoutRetainingText() throws {
+    let expected = "前文：我去吃饭\n\n"
+    let actual = "前文：\n我去吃饭\n"
+    let counts = DictationWriteObservation.counts(expected: expected, actual: actual,
+      selection: NSRange(location: 7, length: 0))
+    XCTAssertEqual(counts["expected_utf16"], counts["actual_utf16"])
+    XCTAssertEqual(counts["value_mismatch"], 1)
+    XCTAssertEqual(counts["first_difference_utf16"], 3)
+    XCTAssertEqual(counts["common_suffix_utf16"], 1)
+    XCTAssertEqual(counts["selection_location"], 7)
+    let data = try JSONSerialization.data(withJSONObject: counts)
+    let serialized = String(decoding: data, as: UTF8.self)
+    XCTAssertFalse(serialized.contains("吃饭"))
+    XCTAssertFalse(serialized.contains("前文"))
+    let unchanged = DictationWriteObservation.counts(expected: expected, actual: expected, selection: nil)
+    XCTAssertEqual(unchanged["value_mismatch"], 0)
+    XCTAssertEqual(unchanged["first_difference_utf16"], -1)
+    XCTAssertEqual(unchanged["expected_changed_utf16"], 0)
+  }
+  func testNumericObservationSeparatesSpaceRepresentationFromActualTextChange() {
+    let spacing = DictationWriteObservation.counts(expected: "VoiceDock 在本地", actual: "VoiceDock\u{00A0}在本地", selection: nil)
+    XCTAssertEqual(spacing["value_mismatch"], 1)
+    XCTAssertEqual(spacing["same_after_nbsp_normalization"], 1)
+    let changed = DictationWriteObservation.counts(expected: "👩🏽‍💻去吃饭", actual: "👩🏽‍💻去吃面", selection: nil)
+    XCTAssertEqual(changed["first_difference_utf16"], "👩🏽‍💻去吃".utf16.count)
+    XCTAssertEqual(changed["same_after_nbsp_normalization"], 0)
+  }
   func testLegacyDemoHotwordsAreRemovedOnceAndCustomVocabularySurvives() throws {
     let suite = "com.weslie.voicedock.hotword-test." + UUID().uuidString
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
