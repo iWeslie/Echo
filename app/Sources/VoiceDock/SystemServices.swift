@@ -1038,10 +1038,11 @@ nonisolated func voiceDockPhysicalEventCallback(
 }
 
 @MainActor final class HUDState: ObservableObject {
+  nonisolated let animationSignal = WaveAudioSignal()
   @Published var text = "正在聆听"
   @Published var hypothesis: DictationHypothesis?
-  @Published var rms: Double = 0
-  @Published var listening = false
+  @Published var rms: Double = 0 { didSet { animationSignal.setRMS(rms) } }
+  @Published var listening = false { didSet { animationSignal.setListening(listening) } }
   @Published var error = false
   @Published var actionTitle: String?
   var action: (() -> Void)?
@@ -1068,11 +1069,9 @@ struct HUDView: View {
   var body: some View {
     ZStack {
       if #available(macOS 15.0, *) {
-        MetalWaveView(levelProvider: {
-          guard state.listening else { return 0 }
-          let db = 20 * log10(max(Float(state.rms), 1e-7))
-          return min(max((db + 55) / 43, 0), 1)
-        })
+        MetalWaveView(
+          levelProvider: { [signal = state.animationSignal] in signal.level },
+          activeProvider: { [signal = state.animationSignal] in signal.isActive })
       } else {
         SiriWaveIOS9(level: state.rms, active: state.listening, failed: state.error)
       }

@@ -4,6 +4,92 @@ import MetalKit
 
 @available(macOS 15.0, *)
 final class SiriGlassTests: XCTestCase {
+  /// Reproduces a slow synchronous editor call without touching another app.
+  private nonisolated func blockCallingThread(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+  @MainActor func testAnimationContinuesWhileEditorMainThreadIsBlocked() async throws {
+    let signal = WaveAudioSignal()
+    let session = HeldDictationSession(at: ProcessInfo.processInfo.systemUptime)
+    signal.record(session, rms: 0.04)
+    let view = try XCTUnwrap(WaveRenderer.makeView())
+    let renderer = try XCTUnwrap(WaveRenderer(view: view,
+      levelProvider: { signal.level }, activeProvider: { signal.isActive }))
+    let container = WaveContainerView(waveView: view)
+    container.renderer = renderer
+    let panel = NSPanel(contentRect: NSRect(x: 30, y: 30, width: 640, height: 168),
+      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    panel.isReleasedWhenClosed = false
+    panel.isFloatingPanel = true; panel.level = .floating; panel.hidesOnDeactivate = false
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
+    panel.ignoresMouseEvents = true
+    panel.contentView = container
+    panel.orderFrontRegardless()
+    container.layoutSubtreeIfNeeded()
+    container.setSiriGlassPresented(true)
+    defer { panel.orderOut(nil); container.setSiriGlassPresented(false); panel.close() }
+    try await Task.sleep(for: .milliseconds(600))
+    XCTAssertGreaterThan(renderer.frameMetrics.snapshot().frames, 0, "Actual display link must be running")
+    let before = renderer.frameMetrics.snapshot()
+    let blurBefore = container.blurSurface.timings()
+    blockCallingThread(0.75)
+    let after = renderer.frameMetrics.snapshot()
+    let frames = after.frames - before.frames
+    let background = after.backgroundFrames - before.backgroundFrames
+    let blurAfter = container.blurSurface.timings()
+    // The input thread can release while the editor/main actor is still waiting.
+    DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 0.12) {
+      session.release(at: ProcessInfo.processInfo.systemUptime)
+    }
+    blockCallingThread(0.4)
+    let afterRelease = renderer.frameMetrics.snapshot()
+    XCTAssertFalse(signal.isActive)
+    XCTAssertGreaterThan(afterRelease.clearFrames - after.clearFrames, 0)
+    let maskValue = try XCTUnwrap(container.blurSurface.layer?.value(forKeyPath: "filters.variableBlur.inputMaskImage"))
+    let clearImage = maskValue as! CGImage
+    let clearBytes = try XCTUnwrap(clearImage.dataProvider?.data)
+    XCTAssertTrue((clearBytes as Data).allSatisfy { $0 == 0 })
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let result: [String: Any] = ["actual_display_link": true, "main_thread_blocked_seconds": 0.75,
+      "frames_during_main_thread_block": frames, "background_frames_during_block": background,
+      "blur_updates_during_block": blurAfter.updates - blurBefore.updates,
+      "background_blur_updates_during_block": blurAfter.background - blurBefore.background,
+      "clear_frames_after_physical_release_while_main_blocked": afterRelease.clearFrames - after.clearFrames,
+      "blur_cleared_after_release_without_main_actor": true,
+      "maximum_frame_interval_ms": after.maximumIntervalMS, "maximum_frame_cpu_ms": after.maximumCPUMS,
+      "external_editor": false, "microphone": false]
+    try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
+      .write(to: root.appendingPathComponent("outputs/qa/siri-render-main-stall.json"))
+    XCTAssertGreaterThanOrEqual(frames, 8, "Editor/main stalls must not stop wave rendering")
+    XCTAssertEqual(frames, background)
+    XCTAssertGreaterThan(blurAfter.background - blurBefore.background, 5)
+  }
+
+  func testAudioSignalUsesPhysicalWindowAndRejectsLateOlderSession() {
+    let signal = WaveAudioSignal()
+    let old = HeldDictationSession(at: 1)
+    let newest = HeldDictationSession(at: 2)
+    signal.record(newest, rms: 0.04)
+    let expected = signal.level
+    signal.record(old, rms: 0.5)
+    XCTAssertEqual(signal.level, expected)
+    XCTAssertTrue(signal.isActive)
+    newest.release(at: 3)
+    XCTAssertFalse(signal.isActive, "No main actor callback is needed to observe physical release")
+    XCTAssertEqual(signal.level, 0)
+  }
+
+  func testAudioSignalKeepsNonFnListeningGate() {
+    let signal = WaveAudioSignal()
+    signal.setRMS(0.04)
+    XCTAssertEqual(signal.level, 0)
+    signal.setListening(true)
+    XCTAssertGreaterThan(signal.level, 0)
+    signal.setListening(false)
+    XCTAssertEqual(signal.level, 0)
+  }
+
   func testWaveModelKeepsShaderInputsFiniteAcrossRespawns() {
     let model = WaveModel()
     for frame in 0..<600 {
@@ -23,7 +109,7 @@ final class SiriGlassTests: XCTestCase {
     renderer.isPaused = true
     XCTAssertEqual(view.colorPixelFormat, .rgba16Float)
     XCTAssertFalse(view.layer!.isOpaque)
-    XCTAssertFalse((view.layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent ?? true)
+    XCTAssertTrue((view.layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent ?? false)
     XCTAssertTrue(renderer.isPaused)
   }
   @MainActor func testBlurStartsClearAndCannotReceiveLateFramesAfterRelease() throws {
@@ -47,13 +133,7 @@ final class SiriGlassTests: XCTestCase {
     }
     XCTAssertTrue(view.isHidden)
     XCTAssertTrue(try bytes(mask()).allSatisfy { $0 == 0 })
-    let alphaMask = try XCTUnwrap(backdrop.mask)
-    func alphaBytes() throws -> [UInt8] {
-      let value = try XCTUnwrap(alphaMask.contents)
-      XCTAssertEqual(CFGetTypeID(value as CFTypeRef), CGImage.typeID)
-      return try bytes(value as! CGImage)
-    }
-    XCTAssertTrue(try alphaBytes().allSatisfy { $0 == 0 })
+    XCTAssertNil(backdrop.mask, "Restore original radius-mask blur without extra alpha attenuation")
     let envelope = [Float](repeating: 28, count: WaveRenderer.envelopeColumns)
     for _ in 0..<20 {
       container.setSiriGlassPresented(true)
@@ -61,19 +141,13 @@ final class SiriGlassTests: XCTestCase {
       XCTAssertFalse(backdrop.isHidden)
       XCTAssertFalse(view.isHidden)
       XCTAssertTrue(try bytes(mask()).contains { $0 > 0 })
-      let visibleMask = try alphaBytes()
+      let visibleMask = try bytes(mask())
+      XCTAssertGreaterThan(visibleMask[(20 * 96 + 48) * 4 + 3], 0, "Original 36pt blur tail must remain visible beyond the shortened 12pt band")
       XCTAssertTrue(visibleMask.contains { $0 > 0 })
-      let image = try mask()
-      for row in 0..<image.height {
-        XCTAssertTrue(visibleMask[(row * image.width * 4)..<(row * image.width * 4 + 4)].allSatisfy { $0 == 0 })
-        let last = (row * image.width + image.width - 1) * 4
-        XCTAssertTrue(visibleMask[last..<(last + 4)].allSatisfy { $0 == 0 })
-      }
       container.setSiriGlassPresented(false)
       XCTAssertTrue(renderer.isPaused)
       XCTAssertTrue(backdrop.isHidden)
       XCTAssertTrue(view.isHidden)
-      XCTAssertTrue(try alphaBytes().allSatisfy { $0 == 0 })
       XCTAssertTrue(try bytes(mask()).allSatisfy { $0 == 0 })
       container.updateBlur(envelope: envelope)
       XCTAssertTrue(try bytes(mask()).allSatisfy { $0 == 0 })
@@ -81,7 +155,14 @@ final class SiriGlassTests: XCTestCase {
     XCTAssertEqual(backdrop.shadowOpacity, 0)
     XCTAssertFalse(backdrop.isOpaque)
   }
-  @MainActor func testActualMetalPixelsHaveTransparentBordersAndValidPremultipliedColor() throws {
+  @MainActor func testUserSuppliedShaderAndGlowAreRestored() throws {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let source = try String(contentsOf: root.appendingPathComponent("app/Sources/VoiceDock/SiriGlass/WaveRenderer.swift"), encoding: .utf8)
+    let original = try String(contentsOf: root.appendingPathComponent("vendor/SiriGlass/original/Sources/WaveRenderer.swift"), encoding: .utf8)
+    let marker = "// MARK: - Metal Shading Language"
+    XCTAssertEqual(source.components(separatedBy: marker).last, original.components(separatedBy: marker).last,
+      "User explicitly requested the original shader, including glow and color composition")
     let view = try XCTUnwrap(WaveRenderer.makeView())
     let renderer = try XCTUnwrap(WaveRenderer(view: view, levelProvider: { 0.6 }))
     var results: [[String: Any]] = []
@@ -91,36 +172,18 @@ final class SiriGlassTests: XCTestCase {
           let width = 640 * scale, height = 168 * scale
           let pixels = try XCTUnwrap(renderer.auditPixels(width: width, height: height,
             scale: Float(scale), light: light, level: level))
-          var invalid = 0, invalidPremultiplication = 0, invisibleColor = 0, borderColor = 0
-          var clear = 0, colored = 0
-          for (index, pixel) in pixels.enumerated() {
-            if (0..<4).contains(where: { !pixel[$0].isFinite || pixel[$0] < 0 || pixel[$0] > 1.001 }) { invalid += 1 }
-            if (0..<3).contains(where: { pixel[$0] > pixel.w + 0.001 }) { invalidPremultiplication += 1 }
-            if pixel.w == 0 {
-              clear += 1
-              if pixel.x != 0 || pixel.y != 0 || pixel.z != 0 { invisibleColor += 1 }
-            } else { colored += 1 }
-            let x = index % width, y = index / width
-            if x < 2 * scale || x >= width - 2 * scale || y < 2 * scale || y >= height - 2 * scale {
-              if pixel != .zero { borderColor += 1 }
-            }
-          }
-          XCTAssertEqual(invalid, 0); XCTAssertEqual(invalidPremultiplication, 0)
-          XCTAssertEqual(invisibleColor, 0); XCTAssertEqual(borderColor, 0)
-          XCTAssertGreaterThan(clear, pixels.count / 2)
-          XCTAssertGreaterThan(colored, 100)
+          let invalid = pixels.filter { p in (0..<4).contains { !p[$0].isFinite || p[$0] < 0 } }.count
+          let glowing = pixels.filter { $0.x > 0 || $0.y > 0 || $0.z > 0 }.count
+          XCTAssertEqual(invalid, 0)
+          XCTAssertGreaterThan(glowing, 100)
           results.append(["scale": scale, "light": light, "level": level,
-            "pixels": pixels.count, "transparent_pixels": clear,
-            "invalid_pixels": invalid, "invalid_premultiplication": invalidPremultiplication,
-            "zero_alpha_with_color": invisibleColor, "colored_border_pixels": borderColor])
+            "pixels": pixels.count, "invalid_pixels": invalid, "glowing_pixels": glowing])
         }
       }
     }
-    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     try JSONSerialization.data(withJSONObject: ["offscreen_gpu_readback": true,
-      "desktop_screenshot": false, "edr_enabled": false, "cases": results], options: [.prettyPrinted, .sortedKeys])
-      .write(to: root.appendingPathComponent("outputs/qa/siri-transparent-pixels.json"))
+      "desktop_screenshot": false, "edr_enabled": true, "original_shader_byte_identical": true,
+      "cases": results], options: [.prettyPrinted, .sortedKeys])
+      .write(to: root.appendingPathComponent("outputs/qa/siri-original-visual-pixels.json"))
   }
-
 }

@@ -169,7 +169,9 @@ import SwiftUI
       if let session = self.hotkey.eventSession { self.cancelHeldDictation(session) }
       else if !self.usesHeldFn { self.cancelDictation() }
     }
-    hotkey.fnRecorder.configure(enabled: false) { [weak self] session, level in
+    let animationSignal = hud.state.animationSignal
+    hotkey.fnRecorder.configure(enabled: false) { [weak self, animationSignal] session, level in
+      animationSignal.record(session, rms: level)
       Task { @MainActor in
         guard let self else { return }
         let pending = self.queuedCapture ?? self.activeBufferedCapture

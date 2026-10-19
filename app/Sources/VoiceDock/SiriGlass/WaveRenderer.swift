@@ -1,17 +1,33 @@
-// WaveRenderer.swift — MTKView + 单个全屏三角形 + 解析式片元着色器
-//
-// 设计要点：
-// 1. 不画几何、不做模糊 pass：每个像素直接算「我离三条曲线边缘多远」，
-//    用 1px 抗锯齿 + 指数衰减做辉光 —— 一次 draw call，零离屏纹理。
-//    曲线高度只和横坐标有关，所以先用一个极小的 compute pass 每列算一次（~1.3k 线程），
-//    片元只查表；离波形超过辉光可见范围的像素直接提前返回透明。
-// 2. 在 gamma 空间做加色（等价于 iOS 9 原版 canvas 的 'lighter'），再转线性输出，
-//    三色重叠处才会像原版一样发白。
-// 3. 使用标准动态范围与合法的预乘透明度；显示/隐藏不切换桌面的 EDR 合成状态。
-// 4. 浅色外观：保色相软裁切，避免在浅色玻璃上加成纯白而「消失」。
+// User-supplied SiriGlass visuals are preserved. Drawing and blur run on a
+// dedicated user-interactive run loop; AppKit geometry is snapshotted on main.
 import AppKit
 import MetalKit
 import QuartzCore
+
+/// Bounded numeric timings only; never stores audio, editor text or images.
+final class WaveFrameMetrics: @unchecked Sendable {
+    struct Snapshot: Sendable {
+        var frames = 0
+        var backgroundFrames = 0
+        var clearFrames = 0
+        var maximumIntervalMS = 0.0
+        var maximumCPUMS = 0.0
+    }
+    private let lock = NSLock()
+    private var value = Snapshot()
+    private var lastFrame: Double?
+    func record(start: Double, end: Double, cleared: Bool = false) {
+        lock.lock(); defer { lock.unlock() }
+        value.frames += 1
+        if !Thread.isMainThread { value.backgroundFrames += 1 }
+        if cleared { value.clearFrames += 1 }
+        if let lastFrame { value.maximumIntervalMS = max(value.maximumIntervalMS, (start - lastFrame) * 1000) }
+        value.maximumCPUMS = max(value.maximumCPUMS, (end - start) * 1000)
+        lastFrame = start
+    }
+    func snapshot() -> Snapshot { lock.lock(); defer { lock.unlock() }; return value }
+    func resetInterval() { lock.lock(); lastFrame = nil; lock.unlock() }
+}
 
 struct WaveUniforms {
     var resolution: SIMD2<Float>   // drawable 像素
@@ -24,212 +40,288 @@ struct WaveUniforms {
     var counts: SIMD4<Float>       // 每条曲线的子波数量
 }
 
-final class WaveMTKView: MTKView {
-    override var mouseDownCanMoveWindow: Bool { true }   // 拖动波形区域也能移动面板
+
+struct WaveDisplayConfiguration: Sendable {
+    var height: Float = 168
+    var scale: Float = 2
+    var isDark = false
+    var maxFPS = 60
+    var headroom: Float = 1
+    var reduceMotion = false
+}
+
+final class WaveMTKView: NSView {
+    let device: MTLDevice?
+    var colorPixelFormat: MTLPixelFormat { (layer as? CAMetalLayer)?.pixelFormat ?? .rgba16Float }
+    var drawableSize: CGSize {
+        get { (layer as? CAMetalLayer)?.drawableSize ?? .zero }
+        set { (layer as? CAMetalLayer)?.drawableSize = newValue }
+    }
+    init(frame: CGRect, device: MTLDevice) {
+        self.device = device
+        super.init(frame: frame)
+        wantsLayer = true
+        (layer as? CAMetalLayer)?.device = device
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func makeBackingLayer() -> CALayer { CAMetalLayer() }
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() {} // CAMetalDisplayLink owns presentation.
+    override var mouseDownCanMoveWindow: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    /// 外观和屏幕信息只在变化时更新，不在每帧里查询
-    private(set) var isDark = false
-    /// 当前屏幕的刷新率上限：说话时按它跑，不比屏幕跑得快（多出来的帧只会卡在等 drawable 上）
-    private(set) var maxFPS = 60
+    var displayConfigurationChanged: ((WaveDisplayConfiguration) -> Void)?
     private var screenObserver: NSObjectProtocol?
-
+    isolated deinit { if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) } }
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        publishConfiguration()
     }
-
+    override func layout() { super.layout(); publishConfiguration() }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        viewDidChangeEffectiveAppearance()
-        updateScreenInfo()
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = window.map {
             NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification,
-                                                   object: $0, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.updateScreenInfo() }
-            }
+                object: $0, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.publishConfiguration() }
+                }
         }
+        publishConfiguration()
     }
-
-    private func updateScreenInfo() {
-        maxFPS = max((window?.screen ?? NSScreen.main)?.maximumFramesPerSecond ?? 60, 30)
+    func publishConfiguration() {
+        let screen = window?.screen ?? NSScreen.main
+        let scale = window?.backingScaleFactor ?? 2
+        layer?.contentsScale = scale
+        if bounds.width > 0, bounds.height > 0 {
+            drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+        }
+        displayConfigurationChanged?(WaveDisplayConfiguration(
+            height: Float(bounds.height), scale: Float(window?.backingScaleFactor ?? 2),
+            isDark: effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
+            maxFPS: max(screen?.maximumFramesPerSecond ?? 60, 30),
+            headroom: Float(screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1),
+            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
     }
 }
 
-/// 渲染节奏由 CAMetalDisplayLink 驱动（而不是 MTKView 自带的计时器）：
-/// 系统在合适的时机直接把可用的 drawable 交给回调，主线程不再阻塞在 nextDrawable 上
-/// （MTKView 每帧要卡 ~8ms 等 drawable），动画时间也用「这一帧真正上屏的时刻」，步长均匀不抖。
 @available(macOS 15.0, *)
-@MainActor final class WaveRenderer: NSObject, @preconcurrency CAMetalDisplayLinkDelegate {
-    private weak var view: WaveMTKView?
-    private var link: CAMetalDisplayLink?
-    private let passDescriptor = MTLRenderPassDescriptor()
-    private var currentFPS = 0
-    private let queue: MTLCommandQueue
-    private let pipeline: MTLRenderPipelineState
-    private let columnPipeline: MTLComputePipelineState
-    private var columnBuffer: MTLBuffer?      // 每列三条曲线的半高（GPU 私有内存）
-    private let model = WaveModel()
-    private let levelProvider: () -> Float
-
-    private var lastTime: CFTimeInterval?
-    private var startTime = CACurrentMediaTime()
-    private var smoothedLevel: Double = 0
-    private var silentSince: CFTimeInterval?
-    private var lowPowerMode = false
-
-    // 每帧都会用、但很少变化的系统状态：缓存起来，变化时再更新
-    private var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-    private var reduceMotionObserver: NSObjectProtocol?
-
-    /// 波形最大半高（pt），与着色器里的 MAX_HALF 一致
+@MainActor final class WaveRenderer {
     static let maxHalfPt: Float = 56
-    /// 每帧回调：波形包络（每列半高，单位 pt，共 envelopeColumns 列），用来驱动背景模糊的蒙版
-    var onEnvelope: ((_ envelope: [Float]) -> Void)?
     static let envelopeColumns = 96
-    private var envelope = [Float](repeating: 0, count: WaveRenderer.envelopeColumns)
-
+    private let core: WaveDrawingCore
+    nonisolated let frameMetrics: WaveFrameMetrics
+    private weak var view: WaveMTKView?
+    private var settingsTimer: Timer?
+    var onEnvelope: (@Sendable ([Float]) -> Void)? {
+        get { core.envelopeCallback }
+        set { core.setEnvelopeCallback(newValue) }
+    }
+    var onInactive: (@Sendable () -> Void)? {
+        get { core.inactiveCallback }
+        set { core.setInactiveCallback(newValue) }
+    }
     static func makeView() -> WaveMTKView? {
         guard let device = MTLCreateSystemDefaultDevice() else { return nil }
         let view = WaveMTKView(frame: .zero, device: device)
         view.wantsLayer = true
-        view.colorPixelFormat = .rgba16Float
-        view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        view.framebufferOnly = true
-        view.enableSetNeedsDisplay = false
-        view.isPaused = true                         // MTKView 只负责承载图层和跟随尺寸，不自己出帧
-        view.enableSetNeedsDisplay = false
         view.layer?.isOpaque = false
         if let layer = view.layer as? CAMetalLayer {
+            layer.device = device
+            layer.framebufferOnly = true
             layer.isOpaque = false
-            layer.wantsExtendedDynamicRangeContent = false
+            layer.wantsExtendedDynamicRangeContent = true
             layer.colorspace = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)
             layer.pixelFormat = .rgba16Float
         }
         return view
     }
-
-    init?(view: WaveMTKView, levelProvider: @escaping () -> Float) {
-        guard let device = view.device, let queue = device.makeCommandQueue(),
-              let layer = view.layer as? CAMetalLayer else { return nil }
+    init?(view: WaveMTKView, levelProvider: @escaping @Sendable () -> Float,
+          activeProvider: @escaping @Sendable () -> Bool = { true }) {
+        guard let device = view.device, let layer = view.layer as? CAMetalLayer,
+              let core = WaveDrawingCore(device: device, layer: layer,
+                levelProvider: levelProvider, activeProvider: activeProvider) else { return nil }
+        self.core = core
+        self.frameMetrics = core.frameMetrics
         self.view = view
-        self.queue = queue
-        self.levelProvider = levelProvider
-
-        do {
-            // 运行时编译 MSL：免去 Xcode 单独安装 Metal 工具链 / .metallib 打包，首帧前一次性开销约几十毫秒
-            let options = MTLCompileOptions()
-            options.mathMode = .fast
-            let library = try device.makeLibrary(source: waveShaderSource, options: options)
-            let desc = MTLRenderPipelineDescriptor()
-            desc.vertexFunction = library.makeFunction(name: "wave_vertex")
-            desc.fragmentFunction = library.makeFunction(name: "wave_fragment")
-            desc.colorAttachments[0].pixelFormat = view.colorPixelFormat
-            pipeline = try device.makeRenderPipelineState(descriptor: desc)
-            columnPipeline = try device.makeComputePipelineState(
-                function: library.makeFunction(name: "wave_columns")!)
-        } catch {
-            NSLog("SiriGlass Metal 初始化失败: \(error)")
-            return nil
-        }
-        super.init()
-
-        let attachment = passDescriptor.colorAttachments[0]!
-        attachment.loadAction = .clear
-        attachment.storeAction = .store
-        attachment.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-
-        let link = CAMetalDisplayLink(metalLayer: layer)
-        link.delegate = self
-        link.isPaused = true
-        link.add(to: .main, forMode: .common)
-        self.link = link
-
-        reduceMotionObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
-            object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+        view.displayConfigurationChanged = { [weak core] in core?.configure($0) }
+        view.publishConfiguration()
+        settingsTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak view] _ in
+            MainActor.assumeIsolated { view?.publishConfiguration() }
         }
     }
-
-    /// 窗口被遮挡时暂停出帧
     var isPaused: Bool {
-        get { link?.isPaused ?? true }
-        set { link?.isPaused = newValue; if newValue { lastTime = nil } }
+        get { core.isPaused }
+        set {
+            if !newValue {
+                view?.publishConfiguration()
+                CATransaction.flush()
+            }
+            core.setPaused(newValue)
+        }
     }
-
-    isolated deinit {
-        link?.invalidate()
-        if let reduceMotionObserver { NSWorkspace.shared.notificationCenter.removeObserver(reduceMotionObserver) }
+    func auditPixels(width: Int, height: Int, scale: Float, light: Bool, level: Float) -> [SIMD4<Float>]? {
+        core.auditPixels(width: width, height: height, scale: scale, light: light, level: level)
     }
+    isolated deinit { settingsTimer?.invalidate() }
+}
 
+/// All model state, GPU encoders and mutable frame buffers have one drawing
+/// owner. A short lock also serializes the explicit offscreen acceptance path.
+@available(macOS 15.0, *)
+private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sendable {
+    static let maxHalfPt: Float = 56
+    static let envelopeColumns = 96
+    let frameMetrics = WaveFrameMetrics()
+    private let device: MTLDevice
+    private let queue: MTLCommandQueue
+    private let pipeline: MTLRenderPipelineState
+    private let columnPipeline: MTLComputePipelineState
+    private let passDescriptor = MTLRenderPassDescriptor()
+    private let model = WaveModel()
+    private var columnBuffer: MTLBuffer?
+    private var envelope = [Float](repeating: 0, count: 96)
+    private let drawLock = NSLock()
+    private let stateLock = NSLock()
+    private var configuration = WaveDisplayConfiguration()
+    private var paused = true
+    private var generation = 0
+    private var callback: (@Sendable ([Float]) -> Void)?
+    private var inactive: (@Sendable () -> Void)?
+    private var loop: WaveDisplayLoop!
+    private let levelProvider: @Sendable () -> Float
+    private let activeProvider: @Sendable () -> Bool
+    private let inFlight = DispatchSemaphore(value: 3)
+    private var lastTime: CFTimeInterval?
+    private let startTime = CACurrentMediaTime()
+    private var smoothedLevel = 0.0
+    private var silentSince: CFTimeInterval?
+    private var currentFPS = 0
+    private var drawingGeneration = -1
+    private var wasActive = true
+    init?(device: MTLDevice, layer: CAMetalLayer,
+          levelProvider: @escaping @Sendable () -> Float,
+          activeProvider: @escaping @Sendable () -> Bool) {
+        guard let queue = device.makeCommandQueue() else { return nil }
+        self.device = device; self.queue = queue
+        self.levelProvider = levelProvider; self.activeProvider = activeProvider
+        do {
+            let options = MTLCompileOptions(); options.mathMode = .fast
+            let library = try device.makeLibrary(source: waveShaderSource, options: options)
+            let descriptor = MTLRenderPipelineDescriptor()
+            descriptor.vertexFunction = library.makeFunction(name: "wave_vertex")
+            descriptor.fragmentFunction = library.makeFunction(name: "wave_fragment")
+            descriptor.colorAttachments[0].pixelFormat = .rgba16Float
+            pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+            columnPipeline = try device.makeComputePipelineState(function: library.makeFunction(name: "wave_columns")!)
+        } catch { NSLog("SiriGlass Metal 初始化失败: \(error)"); return nil }
+        super.init()
+        let attachment = passDescriptor.colorAttachments[0]!
+        attachment.loadAction = .clear; attachment.storeAction = .store
+        attachment.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        loop = WaveDisplayLoop(layer: layer, delegate: self)
+    }
+    func configure(_ value: WaveDisplayConfiguration) {
+        stateLock.lock(); configuration = value; stateLock.unlock()
+    }
+    var isPaused: Bool { stateLock.lock(); defer { stateLock.unlock() }; return paused }
+    func setPaused(_ value: Bool) {
+        stateLock.lock(); paused = value; generation += 1; stateLock.unlock()
+        loop.setPaused(value)
+        if !value { loop.start() }
+    }
+    var envelopeCallback: (@Sendable ([Float]) -> Void)? {
+        stateLock.lock(); defer { stateLock.unlock() }; return callback
+    }
+    var inactiveCallback: (@Sendable () -> Void)? {
+        stateLock.lock(); defer { stateLock.unlock() }; return inactive
+    }
+    func setEnvelopeCallback(_ value: (@Sendable ([Float]) -> Void)?) {
+        stateLock.lock(); callback = value; stateLock.unlock()
+    }
+    func setInactiveCallback(_ value: (@Sendable () -> Void)?) {
+        stateLock.lock(); inactive = value; stateLock.unlock()
+    }
+    deinit { loop?.stop() }
     func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
-        guard !isPaused, let view, view.window?.isVisible == true else { return }
-        render(view: view, drawable: update.drawable, at: update.targetPresentationTimestamp)
+        stateLock.lock()
+        let config = configuration, heldGeneration = generation, stopped = paused
+        let onEnvelope = callback, onInactive = inactive
+        stateLock.unlock()
+        guard !stopped, inFlight.wait(timeout: .now()) == .success else { return }
+        drawLock.lock(); defer { drawLock.unlock() }
+        if drawingGeneration != heldGeneration {
+            drawingGeneration = heldGeneration; lastTime = nil; wasActive = true
+            frameMetrics.resetInterval()
+        }
+        autoreleasepool {
+            render(link: link, drawable: update.drawable, at: update.targetPresentationTimestamp,
+                   config: config, generation: heldGeneration, onEnvelope: onEnvelope, onInactive: onInactive)
+        }
     }
-
-    private func columns(for view: MTKView, width: Int) -> MTLBuffer? {
+    private func columns(width: Int) -> MTLBuffer? {
         let length = max(width, 2) * MemoryLayout<SIMD4<Float>>.stride
         if let columnBuffer, columnBuffer.length >= length { return columnBuffer }
-        columnBuffer = view.device?.makeBuffer(length: length, options: .storageModePrivate)
+        columnBuffer = device.makeBuffer(length: length, options: .storageModePrivate)
         return columnBuffer
     }
-
-    private func render(view: WaveMTKView, drawable: CAMetalDrawable, at now: CFTimeInterval) {
+    private func render(link: CAMetalDisplayLink, drawable: CAMetalDrawable, at now: CFTimeInterval,
+                        config: WaveDisplayConfiguration, generation heldGeneration: Int,
+                        onEnvelope: (@Sendable ([Float]) -> Void)?, onInactive: (@Sendable () -> Void)?) {
+        var submitted = false
+        defer { if !submitted { inFlight.signal() } }
         let cpuStart = CACurrentMediaTime()
-        let dt = lastTime.map { min(max(now - $0, 0), 0.1) } ?? (1.0 / 60.0)
+        let dt = lastTime.map { min(max(now - $0, 0), 0.1) } ?? (1.0 / 60)
         lastTime = now
-        let frames = dt * 60    // 换算成「60fps 等效帧」，刷新率无关
-
-        // —— 音量：快起慢落（attack 45ms / release 250ms），说话时跟手、停下时优雅回落
         let target = Double(levelProvider())
         let tau = target > smoothedLevel ? 0.045 : 0.25
         smoothedLevel += (target - smoothedLevel) * (1 - exp(-dt / tau))
-
-        let motionScale = reduceMotion ? 0.5 : 1.0
         let shaped = pow(smoothedLevel, 0.8)
-        let amplitude = (0.06 + 1.15 * shaped) * (reduceMotion ? 0.7 : 1.0)
-        let speed = (0.10 + 0.20 * shaped) * motionScale
-
-        model.update(now: now, frames: frames, speed: speed)
-        updatePowerMode(view: view, now: now)
-
-        if let onEnvelope {
-            let halfH = min(Float(view.bounds.height) / 2 - 3, Self.maxHalfPt)
-            computeEnvelope(amplitude: Float(amplitude), halfH: halfH)
-            onEnvelope(envelope)
+        let amplitude = (0.06 + 1.15 * shaped) * (config.reduceMotion ? 0.7 : 1.0)
+        let speed = (0.10 + 0.20 * shaped) * (config.reduceMotion ? 0.5 : 1.0)
+        model.update(now: now, frames: dt * 60, speed: speed)
+        if smoothedLevel < 0.02 { if silentSince == nil { silentSince = now } }
+        else { silentSince = nil }
+        let want = (silentSince.map { now - $0 > 2 } ?? false) ? 30 : config.maxFPS
+        if want != currentFPS {
+            currentFPS = want
+            let fps = Float(want)
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: min(fps, 30), maximum: fps, preferred: fps)
         }
-
-        let isDark = view.isDark
         let texture = drawable.texture
-        let width = texture.width
-
-        guard width >= 2, let commandBuffer = queue.makeCommandBuffer() else { return }
-        var uniforms = WaveUniforms(
-            resolution: SIMD2(Float(width), Float(texture.height)),
-            amplitude: Float(amplitude),
-            scale: Float(view.window?.backingScaleFactor ?? 2),
-            isLight: isDark ? 0 : 1,
-            headroom: 1,
-            level: Float(smoothedLevel),
-            time: Float(now - startTime),
-            counts: model.counts
-        )
-
-        guard encode(texture: texture, uniforms: &uniforms, commandBuffer: commandBuffer) else { return }
-        commandBuffer.present(drawable)
-        if PerfStats.enabled {
-            PerfStats.shared.frame(start: cpuStart, end: CACurrentMediaTime(), wait: 0, level: smoothedLevel,
-                                   fps: currentFPS, commandBuffer: commandBuffer)
+        guard texture.width >= 2, let buffer = queue.makeCommandBuffer() else { return }
+        let active = activeProvider()
+        if active {
+            wasActive = true
+            let halfH = min(config.height / 2 - 3, Self.maxHalfPt)
+            computeEnvelope(amplitude: Float(amplitude), halfH: halfH)
+            onEnvelope?(envelope)
+            var uniforms = WaveUniforms(resolution: SIMD2(Float(texture.width), Float(texture.height)),
+              amplitude: Float(amplitude), scale: config.scale, isLight: config.isDark ? 0 : 1,
+              headroom: max(config.headroom, 1), level: Float(smoothedLevel),
+              time: Float(now - startTime), counts: model.counts)
+            guard encode(texture: texture, uniforms: &uniforms, commandBuffer: buffer) else { return }
+        } else {
+            // A physical release can precede the main actor's window dismissal.
+            // Draw a clear surface immediately; do not fade or resume stale PCM.
+            if wasActive { onInactive?(); wasActive = false }
+            passDescriptor.colorAttachments[0].texture = texture
+            guard let encoder = buffer.makeRenderCommandEncoder(descriptor: passDescriptor) else { return }
+            encoder.endEncoding()
         }
-        commandBuffer.commit()
+        stateLock.lock(); let valid = !paused && generation == heldGeneration; stateLock.unlock()
+        guard valid else { return }
+        buffer.addCompletedHandler { [inFlight] _ in inFlight.signal() }
+        buffer.present(drawable)
+        if PerfStats.enabled {
+            PerfStats.shared.frame(start: cpuStart, end: CACurrentMediaTime(), wait: 0,
+                level: smoothedLevel, fps: currentFPS, commandBuffer: buffer)
+        }
+        buffer.commit(); submitted = true
+        frameMetrics.record(start: cpuStart, end: CACurrentMediaTime(), cleared: !active)
     }
-
     private func encode(texture: MTLTexture, uniforms: inout WaveUniforms,
                         commandBuffer: MTLCommandBuffer) -> Bool {
-        guard let view, let columns = columns(for: view, width: texture.width),
+        guard let columns = columns(width: texture.width),
               let compute = commandBuffer.makeComputeCommandEncoder() else { return false }
         let width = texture.width
         passDescriptor.colorAttachments[0].texture = texture
@@ -259,7 +351,8 @@ final class WaveMTKView: MTKView {
     /// Offscreen shader readback for pixel acceptance; uses the same encoder as
     /// the live surface and never captures the desktop or another application.
     func auditPixels(width: Int, height: Int, scale: Float, light: Bool, level: Float) -> [SIMD4<Float>]? {
-        guard width >= 2, height >= 2, let device = view?.device else { return nil }
+        guard width >= 2, height >= 2 else { return nil }
+        drawLock.lock(); defer { drawLock.unlock() }
         for frame in 0..<180 { model.update(now: Double(frame) / 60, frames: 1, speed: 0.25) }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float,
           width: width, height: height, mipmapped: false)
@@ -318,22 +411,6 @@ final class WaveMTKView: MTKView {
         }
     }
 
-    /// 静音超过 2 秒 → 降到 30fps 省电；一出声立刻回到屏幕最高刷新率
-    private func updatePowerMode(view: WaveMTKView, now: CFTimeInterval) {
-        if smoothedLevel < 0.02 {
-            if silentSince == nil { silentSince = now }
-        } else {
-            silentSince = nil
-        }
-        let shouldBeLow = (silentSince.map { now - $0 > 2 } ?? false)
-        lowPowerMode = shouldBeLow
-        let want = shouldBeLow ? 30 : view.maxFPS
-        if want != currentFPS {
-            currentFPS = want
-            let fps = Float(want)
-            link?.preferredFrameRateRange = CAFrameRateRange(minimum: min(fps, 30), maximum: fps, preferred: fps)
-        }
-    }
 }
 
 // MARK: - Metal Shading Language
@@ -427,9 +504,6 @@ fragment float4 wave_fragment(VSOut in [[stage_in]],
                               constant Uniforms& u [[buffer(0)]],
                               device const float4* cols [[buffer(1)]]) {
     float2 px   = in.uv * u.resolution;
-    float edge = min(min(px.x, u.resolution.x - px.x), min(px.y, u.resolution.y - px.y)) / u.scale;
-    if (edge <= 2.0) return float4(0.0);
-    float edgeFade = smoothstep(2.0, 10.0, edge);
     float  mid  = u.resolution.y * 0.5;
     float  d    = abs(px.y - mid);                 // 到中线的像素距离
 
@@ -464,8 +538,7 @@ fragment float4 wave_fragment(VSOut in [[stage_in]],
         // 只用竖直距离的话，波形陡峭处会被拉成竖向光柱。
         float outside = max(-sd, 0.0) * rsqrt(1.0 + slope[c] * slope[c]);
         // 只保留一层紧贴轮廓的辉光；更宽的光晕会和背景模糊叠成「眼镜没擦干」的雾感
-        float glow = outside < 12.0 * u.scale
-            ? exp(-outside / (4.0 * u.scale)) * exist * (0.24 + 0.20 * u.level) : 0.0;
+        float glow  = exp(-outside / (4.0 * u.scale)) * exist * (0.24 + 0.20 * u.level);
 
         float3 col = COLORS[c];
         acc   += col * (cov * core + glow * (1.0 - cov));
@@ -479,12 +552,17 @@ fragment float4 wave_fragment(VSOut in [[stage_in]],
     float m = max3(acc.r, acc.g, acc.b);
 
     if (u.isLight < 0.5) {
-        float3 lin = saturate(toLinear(acc) + float3(line * 0.40));
-        // Valid premultiplied SDR: zero alpha must mean zero RGB as well.
-        float a = max(saturate(body) * 0.92, max3(lin.r, lin.g, lin.b));
-        a *= edgeFade;
-        if (a < 1.0 / 1024.0) return float4(0.0);
-        return float4(min(lin * edgeFade, float3(a)), a);
+        // —— 深色：加色 + EDR。超出 1.0 的部分作为白色高光推到 SDR 白之上
+        float3 lin  = toLinear(acc);
+        float  over = max(m - 1.0, 0.0);
+        float  boost = clamp(u.headroom - 1.0, 0.0, 1.5) * 0.85;
+        lin += float3(over * boost);
+        // alpha 只来自实心波形本体。辉光和支撑线的 alpha = 0，是纯加色的光：
+        // 结果 = 光 + 背景，背景永远不会被压暗。之前 alpha 取亮度最大分量时，
+        // 深色的蓝/红辉光会变成一层半透明的暗膜盖住后面的文字（黑影的来源）。
+        float a = saturate(body) * 0.92;
+        lin += float3(line * 0.40);
+        return float4(lin, a);                  // 预乘 alpha
     } else {
         // —— 浅色：保色相软裁切，不让重叠区冲成纯白在浅色玻璃上「隐身」
         float3 hue = acc / max(m, 1e-4);
@@ -494,10 +572,7 @@ fragment float4 wave_fragment(VSOut in [[stage_in]],
         float3 lin = toLinear(hue) * a;
         float la = line * 0.18;                // 浅色下线条为淡灰黑（rgb=0）
         a += la * (1.0 - a);
-        lin *= edgeFade;
-        a *= edgeFade;
-        if (a < 1.0 / 1024.0) return float4(0.0);
-        return float4(min(lin, float3(a)), a);
+        return float4(lin, a);
     }
 }
 """
