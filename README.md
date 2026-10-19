@@ -6,7 +6,7 @@
 
 ## 使用
 
-打开 `outputs/VoiceDock.app`。本机安装包位于 `outputs/VoiceDock-0.1.0-arm64.dmg`。App 内置 Python 运行时、锁定依赖与 ffmpeg，不依赖终端环境启动。当前机器复用仓库的 `runtime/` 模型与验收数据；搬到其他 Mac 时会使用 Application Support，并需要下载模型。
+打开 `outputs/VoiceDock.app`。本机安装包位于 `outputs/VoiceDock-0.1.0-arm64.dmg`。App 内置 Python 运行时、锁定依赖与 ffmpeg，不依赖终端环境启动。打包版使用本机 Application Support 保存模型与项目；开发版可以使用仓库的 `runtime/`。其他 Mac 首次使用需要下载模型。
 
 1. 使用 ⌘, 打开独立设置窗口，在“权限”中授权麦克风、输入监控和辅助功能；地球键设置为“不执行任何操作”。系统授权须由用户本人操作。
 2. 在“听写 → 测试听写”或其他 App 的编辑框中，长按 Fn，说话后松开。
@@ -32,7 +32,7 @@ xcodegen generate
 xcodebuild -project VoiceDock.xcodeproj -scheme VoiceDock CODE_SIGNING_ALLOWED=NO test
 ```
 
-打包：在仓库根目录运行 `python3 tools/package.py --dmg`。需先运行 `python3 tools/build_ffmpeg.py` 构建随附源码的 LGPL FFmpeg，再执行打包。需要 Xcode、XcodeGen。当前生成的是本机 ad-hoc 签名包，未完成 Developer ID 签名、公证和全新系统安装验收。
+打包：在仓库根目录运行 `python3 tools/package.py --dmg`。需先运行 `python3 tools/build_ffmpeg.py` 构建随附源码的 LGPL FFmpeg，再执行打包。需要 Xcode、XcodeGen。本机安装包采用固定本机证书签名，未完成 Developer ID 签名、公证和全新系统安装验收。
 
 ## 目录
 
