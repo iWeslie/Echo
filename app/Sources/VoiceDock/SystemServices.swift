@@ -323,6 +323,8 @@ enum VoiceDockInputEvent {
   private var revision: TrackedTextRevision?
   private var pendingWrite: PendingDictationWrite?
   private var pendingKeyboard = false
+  private var pendingTrace = true
+  var onWriteEvent: ((DictationWriteEvent) -> Void)?
   private(set) var liveRevisionChosen = false
   private var liveRevisionWritten = false
   private var liveRevisionConfirmed = false
@@ -342,39 +344,14 @@ enum VoiceDockInputEvent {
     writeObservation = focusObservation
     writeObservation["write_issued"] = liveRevisionWritten ? 1 : 0
     writeObservation["preparation_refreshes"] = preparation.refreshes
-    if let target, stillFocused(target),
-      let expected = pendingWrite?.mutation.resultingValue ?? revision?.expectedValue,
-      let actual = observedValue ?? textValue(target) {
-      let began = ProcessInfo.processInfo.systemUptime
-      let selection = selectedRange(target)
-      writeObservation.merge(DictationWriteObservation.counts(expected: expected, actual: actual, selection: selection)) { _, new in new }
-      writeObservation["owned_location"] = revision?.range.location ?? -1
-      writeObservation["owned_length"] = revision?.range.length ?? -1
-      writeObservation["edit_location"] = pendingWrite?.mutation.editRange.location ?? -1
-      writeObservation["edit_length"] = pendingWrite?.mutation.editRange.length ?? -1
-      writeObservation["replacement_utf16"] = pendingWrite?.mutation.editReplacement.utf16.count ?? -1
-      // These read-only probes distinguish AXValue from the text used by AX
-      // character ranges. Run at most once per failed hold, never on the fast path.
-      func rangeText(_ length: Int) -> String? {
-        var range = CFRange(location: 0, length: length)
-        guard let parameter = AXValueCreate(.cfRange, &range) else { return nil }
-        var result: CFTypeRef?
-        guard AXUIElementCopyParameterizedAttributeValue(target,
-          kAXStringForRangeParameterizedAttribute as CFString, parameter, &result) == .success else { return nil }
-        return result as? String
-      }
-      if let selected = selection, selected.location >= 0, selected.location <= actual.utf16.count {
-        let prefix = rangeText(selected.location)
-        writeObservation["range_prefix_utf16"] = prefix?.utf16.count ?? -1
-        writeObservation["range_prefix_matches_value"] = prefix.map {
-          $0.utf16.elementsEqual(actual.utf16.prefix(selected.location)) ? 1 : 0
-        } ?? -1
-      }
-      let full = rangeText(actual.utf16.count)
-      writeObservation["range_full_utf16"] = full?.utf16.count ?? -1
-      writeObservation["range_full_matches_value"] = full.map { $0.utf16.elementsEqual(actual.utf16) ? 1 : 0 } ?? -1
-      writeObservation["probe_ms"] = Int((ProcessInfo.processInfo.systemUptime - began) * 1000)
+    // Reuse only values already read by the normal safe-write path. No extra
+    // focus, selection, range-string, or editor-structure diagnostic queries.
+    if let expected = pendingWrite?.mutation.resultingValue ?? revision?.expectedValue,
+      let actual = observedValue {
+      writeObservation.merge(DictationWriteObservation.counts(
+        expected: expected, actual: actual, selection: nil)) { _, new in new }
     }
+    onWriteEvent?(.blocked(reason))
     return .blocked
   }
   enum LiveRevisionResult { case unsupported, updated, blocked }
@@ -430,6 +407,9 @@ enum VoiceDockInputEvent {
       }
       switch pending.acknowledge(value) {
       case .applied(let acknowledged):
+        if pendingTrace {
+          onWriteEvent?(.confirmed(pending, method: pendingKeyboard ? "keyboard_readback" : "ax_readback"))
+        }
         revision = acknowledged
         pendingWrite = nil
         liveRevisionConfirmed = true
@@ -567,8 +547,10 @@ enum VoiceDockInputEvent {
       allowsInitialValueRefresh: !liveRevisionConfirmed,
       allowsIntermediateKeyboardInput: keyboard)
     pendingKeyboard = !canWriteAX
+    pendingTrace = !cancelling
     liveRevisionChosen = true
     liveRevisionWritten = true
+    if !cancelling { onWriteEvent?(.issued(text, method: canWriteAX ? "ax" : "keyboard")) }
     if canWriteAX {
       guard AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString,
         mutation.editReplacement as CFTypeRef) == .success else {
@@ -722,6 +704,7 @@ enum VoiceDockInputEvent {
     guard !text.isEmpty else { return nil }
     func fail(_ message: String) -> String {
       writeFailed = true
+      onWriteEvent?(.blocked("direct_write_failed"))
       return message
     }
     guard !writeFailed else { return "输入未完成，完整结果会留在听写页" }
@@ -737,6 +720,7 @@ enum VoiceDockInputEvent {
         == .success
     {
       insertedUTF16 += text.utf16.count
+      onWriteEvent?(.issued(text, method: "ax_unverified"))
       return nil
     }
     guard NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID else {
@@ -746,6 +730,7 @@ enum VoiceDockInputEvent {
     // read or write the clipboard, including temporary clipboard leases.
     if ["auto", "unicode", "paste"].contains(rule.method), typeUnicode(text) {
       insertedUTF16 += text.utf16.count
+      onWriteEvent?(.issued(text, method: "keyboard_unverified"))
       return nil
     }
     return fail("所选写入方式不可用，完整结果会留在听写页")

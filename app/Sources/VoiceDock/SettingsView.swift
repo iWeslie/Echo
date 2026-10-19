@@ -16,6 +16,7 @@ struct SettingsView: View {
   @AppStorage("customKeyCode") private var customKeyCode = 0
   @AppStorage("customKeyFlags") private var customKeyFlags = 0
   @AppStorage("holdThreshold") private var hold = 250.0
+  @AppStorage(DictationTextTrace.preferenceKey) private var textTrace = false
   @State private var prompt = "你的回答将被直接转成语音。用口语化的短句；先用一句不超过12个字的话直接回应；不要使用Markdown、列表、表情符号或代码块。"
   @State private var rules = AppRules.all
   @State private var saved = false
@@ -480,7 +481,7 @@ struct SettingsView: View {
         Text("使用 Fn 听写时，将系统的“按下地球键时”设为“不执行任何操作”。").font(.caption).foregroundStyle(.secondary)
       }
       Section("本地数据") {
-        Text("语音、转写、对话和参考音色在本机处理。诊断文件不包含录音、听写正文或密钥。")
+        Text("语音、转写、对话和参考音色在本机处理。常规诊断仅含运行指标；开启“听写排查记录”后，另在本机保存本次识别和写入的文字，不保存录音、输入框原有文字或密钥。")
         Button("打开数据文件夹…") { openData() }
       }
     }.formStyle(.grouped)
@@ -508,6 +509,18 @@ struct SettingsView: View {
               }
             }
           }.disabled(robotEnabled && (robotToken.count < 24 || !(1024...65535).contains(robotPort)))
+        }
+      }
+      Section("听写排查记录") {
+        Toggle("记录识别与写入文字", isOn: $textTrace)
+        Text("排查漏字时，按每次听写记录识别内容、已发出的文字、确认写入的文字及失败原因。只保存在本机，不额外探测输入框结构，也不记录原有内容。关闭后停止新增记录。")
+          .font(.caption).foregroundStyle(.secondary)
+        LabeledContent("保留上限", value: "最近两份记录，共不超过 8 MB")
+        Button("打开排查记录文件夹…") {
+          let folder = DictationTextTrace.folder
+          try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700])
+          NSWorkspace.shared.open(folder)
         }
       }
       Section("诊断") {

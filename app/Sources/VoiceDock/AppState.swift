@@ -124,7 +124,8 @@ import SwiftUI
     let user: Bool
     var text: String
   }
-  init(dictationDiagnostics: DictationDiagnostics = DictationDiagnostics()) {
+  init(dictationDiagnostics: DictationDiagnostics = DictationDiagnostics(
+    textTrace: DictationTextTrace(enableIfUnconfigured: true))) {
     self.dictationDiagnostics = dictationDiagnostics
     DictationHotwords.removeLegacyDemo(from: .standard)
     let pressure = DispatchSource.makeMemoryPressureSource(
@@ -374,6 +375,10 @@ import SwiftUI
     hypothesis = DictationHypothesis(text: "", stableScalars: 0)
     dictationDiagnostics.begin(focus: insertion.focusStatus, beganAt: buffered?.began,
       application: insertion.bundleIdentifier)
+    insertion.onWriteEvent = { [weak self] event in
+      guard let self, self.dictationGeneration == generation else { return }
+      self.dictationDiagnostics.writeEvent(event)
+    }
     if let buffered {
       dictationDiagnostics.captureOutcome(buffered.session)
       let stats = buffered.audio.statistics
@@ -497,6 +502,7 @@ import SwiftUI
                 liveWriter.submit(text: hypothesis, stableScalars: event["stable_len"] as? Int ?? 0)
               }
               if kind == "final", let final = event["text"] as? String {
+                dictationDiagnostics.recognizedFinal(final)
                 dictationDiagnostics.processingSummary(event)
                 dictationDiagnostics.contextReview(event["context_review"] as? [String: Any])
                 dictationDiagnostics.languagePolicy(event["language_policy"] as? [String: Any])

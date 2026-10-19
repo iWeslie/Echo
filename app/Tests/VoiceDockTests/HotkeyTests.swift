@@ -274,3 +274,141 @@ final class HotkeyTests: XCTestCase {
     XCTAssertEqual(state["insertion"] as? String, "direct_write_sent")
   }
 }
+
+extension HotkeyTests {
+  @MainActor func testTextTraceEnabledOnceAndTurningItOffPersistsAcrossLaunches() async throws {
+    let suite = "VoiceDock.trace-test.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+    let trace = DictationTextTrace(directory: directory, defaults: defaults, enableIfUnconfigured: true)
+    XCTAssertTrue(defaults.bool(forKey: DictationTextTrace.preferenceKey))
+    defaults.set(false, forKey: DictationTextTrace.preferenceKey)
+    trace.begin(application: "test")
+    trace.record("recognized_partial", text: "must not persist")
+    await trace.flush()
+    let next = DictationTextTrace(directory: directory, defaults: defaults, enableIfUnconfigured: true)
+    next.begin(application: "test")
+    next.record("recognized_final", text: "still disabled")
+    await next.flush()
+    XCTAssertFalse(defaults.bool(forKey: DictationTextTrace.preferenceKey))
+    XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+  }
+
+  @MainActor func testTextTraceSeparatesRecognitionIssuedAndConfirmedWithoutExistingEditorText() async throws {
+    let suite = "VoiceDock.trace-test.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+    let trace = DictationTextTrace(directory: directory, defaults: defaults, enableIfUnconfigured: true)
+    let diagnostics = DictationDiagnostics(directory: directory, textTrace: trace)
+    diagnostics.begin(focus: "editable", application: "com.tencent.qq")
+    diagnostics.receivedPartial(text: "本次语音")
+    let before = try XCTUnwrap(TrackedTextRevision(value: "private-prefix private-suffix",
+      range: NSRange(location: 15, length: 0)))
+    let change = try XCTUnwrap(before.mutation(currentValue: before.expectedValue, replacement: "本次语音"))
+    let pending = PendingDictationWrite(before: before, mutation: change, issuedAt: 0)
+    diagnostics.writeEvent(.issued("本次语音", method: "keyboard"))
+    if case .applied = pending.acknowledge(change.resultingValue) {
+      diagnostics.writeEvent(.confirmed(pending, method: "keyboard_readback"))
+    } else { XCTFail("Own text must be confirmed before emitting a confirmed event") }
+    diagnostics.recognizedFinal("本次语音。")
+    diagnostics.writeEvent(.blocked("focus_changed"))
+    diagnostics.note("finished", insertion: "focus_changed", characters: 5)
+    await trace.flush()
+    let data = try Data(contentsOf: directory.appendingPathComponent("dictation-text.jsonl"))
+    let rows = try String(decoding: data, as: UTF8.self).split(separator: "\n").map {
+      try XCTUnwrap(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])
+    }
+    XCTAssertEqual(rows.compactMap { $0["event"] as? String },
+      ["session_started", "recognized_partial", "write_issued", "write_confirmed", "recognized_final", "write_blocked", "finished"])
+    XCTAssertEqual(rows[3]["text"] as? String, "本次语音")
+    XCTAssertNil(rows[5]["text"])
+    XCTAssertEqual(Set(rows.compactMap { $0["session_id"] as? String }).count, 1)
+    XCTAssertEqual(rows[3]["application_bundle_id"] as? String, "com.tencent.qq")
+    let raw = String(decoding: data, as: UTF8.self)
+    XCTAssertFalse(raw.contains("private-prefix")); XCTAssertFalse(raw.contains("private-suffix"))
+    let numeric = try String(contentsOf: directory.appendingPathComponent("dictation-sessions.json"), encoding: .utf8)
+    XCTAssertFalse(numeric.contains("本次语音"))
+    let permissions = try FileManager.default.attributesOfItem(atPath: directory.appendingPathComponent("dictation-text.jsonl").path)
+    XCTAssertEqual((permissions[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+    trace.begin(application: "next-app")
+    trace.record("recognized_final", text: "下一段")
+    await trace.flush()
+    let nextData = try Data(contentsOf: directory.appendingPathComponent("dictation-text.jsonl"))
+    let nextRows = try String(decoding: nextData, as: UTF8.self).split(separator: "\n").map {
+      try XCTUnwrap(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])
+    }
+    XCTAssertNotEqual(nextRows.last?["session_id"] as? String, rows.last?["session_id"] as? String)
+  }
+
+  @MainActor func testTextTraceDisabledMidHoldStopsNewEventsWithoutDeletingPreviousEvidence() async throws {
+    let suite = "VoiceDock.trace-test.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+    let trace = DictationTextTrace(directory: directory, defaults: defaults, enableIfUnconfigured: true)
+    trace.begin(application: "test")
+    trace.record("recognized_partial", text: "before switch")
+    await trace.flush()
+    let path = directory.appendingPathComponent("dictation-text.jsonl")
+    let before = try Data(contentsOf: path)
+    defaults.set(false, forKey: DictationTextTrace.preferenceKey)
+    trace.record("recognized_final", text: "after switch")
+    await trace.flush()
+    XCTAssertEqual(try Data(contentsOf: path), before)
+  }
+
+  @MainActor func testTextTraceRotatesTwoBoundedValidJSONFiles() async throws {
+    let suite = "VoiceDock.trace-test.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+    let trace = DictationTextTrace(directory: directory, defaults: defaults, enableIfUnconfigured: true, fileLimit: 1024)
+    trace.begin(application: "test")
+    for index in 0..<20 {
+      trace.record("recognized_partial", text: "\(index): " + String(repeating: "字", count: 100))
+      await trace.flush()
+    }
+    let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+    XCTAssertEqual(Set(files.map(\.lastPathComponent)), ["dictation-text.jsonl", "dictation-text.previous.jsonl"])
+    for path in files {
+      let data = try Data(contentsOf: path)
+      XCTAssertLessThanOrEqual(data.count, 1024)
+      for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+        XCTAssertNoThrow(try JSONSerialization.jsonObject(with: Data(line.utf8)))
+      }
+    }
+  }
+
+  @MainActor func testTextTraceBoundsOneHugeUnicodeEventAndKeepsJSONNewlinesEscaped() async throws {
+    let suite = "VoiceDock.trace-test.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+    let trace = DictationTextTrace(directory: directory, defaults: defaults, enableIfUnconfigured: true)
+    trace.begin(application: "test")
+    trace.record("recognized_final", text: "line\n\"quoted\"" + String(repeating: "👨‍👩‍👧‍👦", count: 30_000))
+    await trace.flush()
+    let data = try Data(contentsOf: directory.appendingPathComponent("dictation-text.jsonl"))
+    let lines = String(decoding: data, as: UTF8.self).split(separator: "\n")
+    XCTAssertEqual(lines.count, 2)
+    let row = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(lines[1].utf8)) as? [String: Any])
+    XCTAssertEqual(row["text_truncated"] as? Bool, true)
+    XCTAssertEqual((row["text"] as? String)?.unicodeScalars.count, 16_384)
+    XCTAssertLessThan(data.count, 128 * 1024)
+  }
+
+  @MainActor func testTextTraceDiskFailureCannotInterruptDictation() async throws {
+    let suite = "VoiceDock.trace-test.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: path) }
+    try Data("existing file".utf8).write(to: path)
+    let trace = DictationTextTrace(directory: path, defaults: defaults, enableIfUnconfigured: true)
+    trace.begin(application: "test")
+    trace.record("recognized_final", text: "still works")
+    await trace.flush()
+    XCTAssertEqual(try String(contentsOf: path, encoding: .utf8), "existing file")
+  }
+}

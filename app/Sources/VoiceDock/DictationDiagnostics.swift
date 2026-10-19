@@ -1,9 +1,139 @@
 import Foundation
 
+/// Only VoiceDock's own hypothesis/replacement may cross this boundary. Never
+/// pass a complete editor value, selected text, a title, or clipboard contents.
+struct DictationWriteEvent: Sendable {
+  enum Kind: String, Sendable { case issued = "write_issued", confirmed = "write_confirmed", blocked = "write_blocked" }
+  let kind: Kind
+  let text: String?
+  let status: String
+  static func issued(_ text: String, method: String) -> Self {
+    Self(kind: .issued, text: text, status: method)
+  }
+  static func confirmed(_ pending: PendingDictationWrite, method: String) -> Self {
+    Self(kind: .confirmed, text: pending.mutation.replacement, status: method)
+  }
+  static func blocked(_ reason: String) -> Self { Self(kind: .blocked, text: nil, status: reason) }
+}
+
+/// Explicitly enabled local text tracing, separate from the numeric diagnostics.
+@MainActor final class DictationTextTrace {
+  static let preferenceKey = "dictationTextTraceEnabled"
+  static var folder: URL {
+    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+      .appendingPathComponent("VoiceDock/DictationDebug", isDirectory: true)
+  }
+  private let defaults: UserDefaults
+  private let writer: DictationTraceWriter
+  private var session = ""
+  private var application = ""
+  private var started = 0.0
+  init(directory: URL? = nil, defaults: UserDefaults = .standard,
+       enableIfUnconfigured: Bool = false, fileLimit: Int = 4 * 1024 * 1024) {
+    self.defaults = defaults
+    writer = DictationTraceWriter(directory: directory ?? Self.folder, limit: fileLimit)
+    if enableIfUnconfigured && defaults.object(forKey: Self.preferenceKey) == nil {
+      defaults.set(true, forKey: Self.preferenceKey)
+    }
+  }
+  func begin(application: String) {
+    session = UUID().uuidString
+    self.application = String(application.prefix(200))
+    started = ProcessInfo.processInfo.systemUptime
+    record("session_started")
+  }
+  func record(_ event: String, text: String? = nil, status: String? = nil) {
+    guard !session.isEmpty, defaults.bool(forKey: Self.preferenceKey) else { return }
+    var row: [String: Any] = ["session_id": session, "event": event,
+      "timestamp": ISO8601DateFormatter().string(from: Date()),
+      "elapsed_ms": Int((ProcessInfo.processInfo.systemUptime - started) * 1000),
+      "application_bundle_id": application]
+    if let status { row["status"] = String(status.prefix(200)) }
+    if let text {
+      // Bound both each event and the writer's pending memory independently.
+      let bounded = String(String.UnicodeScalarView(text.unicodeScalars.prefix(16_384)))
+      row["text"] = bounded
+      row["text_truncated"] = bounded.utf16.count != text.utf16.count
+    }
+    guard var data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]) else { return }
+    data.append(0x0A)
+    writer.append(data)
+  }
+  func flush() async { await writer.flush() }
+}
+
+/// Disk work never runs on the input/animation actor. One scheduled drain and at
+/// most 64 bounded events prevent a slow disk from building an unbounded queue.
+private final class DictationTraceWriter: @unchecked Sendable {
+  private let directory: URL
+  private let limit: Int
+  private let queue = DispatchQueue(label: "VoiceDock.dictation-text-trace", qos: .utility)
+  private let lock = NSLock()
+  private var pending: [Data] = []
+  private var scheduled = false
+  private var dropped = 0
+  init(directory: URL, limit: Int) { self.directory = directory; self.limit = max(1024, limit) }
+  func append(_ data: Data) {
+    lock.lock()
+    if pending.count == 64 { pending.removeFirst(); dropped += 1 }
+    pending.append(data)
+    let needsDrain = !scheduled
+    scheduled = true
+    lock.unlock()
+    if needsDrain { queue.async { self.drain() } }
+  }
+  private func drain() {
+    while true {
+      lock.lock()
+      guard !pending.isEmpty else { scheduled = false; lock.unlock(); return }
+      let batch = pending; pending.removeAll(keepingCapacity: true)
+      let lost = dropped; dropped = 0
+      lock.unlock()
+      if lost > 0 { write(Data("{\"event\":\"trace_events_dropped\",\"count\":\(lost)}\n".utf8)) }
+      for data in batch { write(data) }
+    }
+  }
+  private func write(_ data: Data) {
+    let manager = FileManager.default
+    let current = directory.appendingPathComponent("dictation-text.jsonl")
+    let previous = directory.appendingPathComponent("dictation-text.previous.jsonl")
+    do {
+      try manager.createDirectory(at: directory, withIntermediateDirectories: true,
+        attributes: [.posixPermissions: 0o700])
+      let size = (try? manager.attributesOfItem(atPath: current.path)[.size] as? NSNumber)?.intValue ?? 0
+      guard data.count <= limit else { return }
+      if size + data.count > limit {
+        if manager.fileExists(atPath: previous.path) { try manager.removeItem(at: previous) }
+        try manager.moveItem(at: current, to: previous)
+      }
+      if !manager.fileExists(atPath: current.path) {
+        guard manager.createFile(atPath: current.path, contents: nil,
+          attributes: [.posixPermissions: 0o600]) else { return }
+      }
+      let file = try FileHandle(forWritingTo: current)
+      defer { try? file.close() }
+      try file.seekToEnd(); try file.write(contentsOf: data)
+    } catch { /* Text tracing must never interrupt recording or writing. */ }
+  }
+  func flush() async {
+    await withCheckedContinuation { continuation in
+      queue.async { continuation.resume() }
+    }
+  }
+}
+
 /// Bounded session health only. Never persist speech, selected text, window titles or clipboard data.
 @MainActor final class DictationDiagnostics {
   private let directory: URL?
-  init(directory: URL? = nil) { self.directory = directory }
+  private let textTrace: DictationTextTrace?
+  init(directory: URL? = nil, textTrace: DictationTextTrace? = nil) {
+    self.directory = directory
+    self.textTrace = textTrace
+  }
+  func writeEvent(_ event: DictationWriteEvent) {
+    textTrace?.record(event.kind.rawValue, text: event.text, status: event.status)
+  }
+  func recognizedFinal(_ text: String) { textTrace?.record("recognized_final", text: text) }
   private var state: [String: Any] = [:]
   private var archived = false
   private var frames = 0
@@ -14,6 +144,7 @@ import Foundation
   private var revisionMetrics = DictationRevisionMetrics()
   func begin(focus: String, beganAt: Double? = nil, application: String = "") {
     archiveSession()
+    textTrace?.begin(application: application)
     archived = false
     started = beganAt ?? ProcessInfo.processInfo.systemUptime
     finishing = nil
@@ -59,6 +190,8 @@ import Foundation
   }
   func queuedFor(milliseconds: Double) { state["capture_queue_wait_ms"] = milliseconds }
   func receivedPartial(text: String, contextualReview: Bool = false) {
+    textTrace?.record("recognized_partial", text: text,
+      status: contextualReview ? "context_review" : "acoustic")
     let characters = text.count
     revisionMetrics.observe(text)
     state["recognition_correction_events"] = revisionMetrics.corrections
@@ -144,6 +277,7 @@ import Foundation
     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     try? data.write(to: directory.appendingPathComponent("dictation-status.json"), options: .atomic)
     if ["finished", "cancelled", "recognition_error", "capture_or_connection_error"].contains(stage) {
+      textTrace?.record(stage, status: insertion ?? stage)
       archiveSession()
     }
   }
