@@ -239,3 +239,22 @@ def test_reference_audio_cache_invalidates_after_pipeline_changes(monkeypatch):
     video.create_references(pid,[mid],dict(log=[]))
     assert calls==[64000,64000]
     with store.project_db(pid) as db: assert db.execute('SELECT text FROM candidates').fetchone()[0]=='recognized 2'
+
+
+def test_trim_refreshes_burned_in_subtitle_comparison(monkeypatch):
+    from voicedock.server import update_clip
+    pid,mid,folder=registered(duration=8)
+    video.atomic(folder/'ocr-subtitles.json',dict(cues=[dict(start=0,end=4,text='第一句'),dict(start=4,end=8,text='第二句')]))
+    with store.project_db(pid) as db:
+        db.execute("INSERT INTO candidates(id,media_id,start_ms,end_ms,text,dur_s,subtitle_text) VALUES('trim_ocr',?,0,8000,'第二句',8,'第一句 第二句')",(mid,))
+    monkeypatch.setattr(studio,'measure_clip',lambda *args:{})
+    row=update_clip('trim_ocr',dict(project_id=pid,start_ms=4000,end_ms=8000))
+    assert row['subtitle_text']=='第二句' and row['subtitle_difference']==0
+
+
+def test_dataset_quality_guard_rechecks_trimmed_audio_even_before_rematching():
+    pid,mid,_=registered(duration=8)
+    with store.project_db(pid) as db:
+        db.execute("INSERT INTO candidates(id,media_id,start_ms,end_ms,text,dur_s,status,accomp_ratio) VALUES('trim_bad',?,0,4000,'speech',4,'accepted',.8)",(mid,))
+    video.atomic(store.ROOT/'projects'/pid/'review-queue.json',dict(matched=True,clip_ids=['trim_bad'],excluded={},options=dict(max_accomp=.2)))
+    with pytest.raises(ValueError,match='不适合训练'): video.ensure_training_quality(pid,[dict(id='trim_bad')])

@@ -79,6 +79,10 @@ struct Clip: Codable, Identifiable, Sendable {
   var quality_issues: [String]? = nil
 }
 extension Clip {
+  static func firstCandidate(in clips:[Clip],mediaID:String?) -> Clip? {
+    clips.filter { $0.media_id == mediaID && !$0.id.hasPrefix("reference_") }
+      .min { $0.start_ms < $1.start_ms }
+  }
   var parsedTags: [String] {
     tags?.data(using: .utf8).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
   }

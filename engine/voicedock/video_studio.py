@@ -347,6 +347,16 @@ def exclusions(pid):
 
 
 def ensure_training_quality(pid,clips):
-    excluded=exclusions(pid)
-    invalid=[c['id'] for c in clips if excluded.get(c['id'])]
+    path=store.ROOT/'projects'/pid/'review-queue.json'
+    queue=json.loads(path.read_text()) if path.exists() else {}
+    excluded=queue.get('excluded',{})
+    options=queue.get('options',{})
+    invalid=[]
+    with store.project_db(pid) as db:
+        for clip in clips:
+            # Recheck freshly measured metrics after a trim, even before another match.
+            row=dict(db.execute('SELECT * FROM candidates WHERE id=?',(clip['id'],)).fetchone() or {})
+            if not row: raise ValueError('片段不存在')
+            if excluded.get(row['id']) or (queue.get('matched') and quality_issues(row,options)):
+                invalid.append(row['id'])
     if invalid: raise ValueError('存在已标记为不适合训练的片段，请先拒绝或重新处理这些片段：'+', '.join(invalid[:5]))

@@ -89,4 +89,18 @@ final class VideoStudioTests: XCTestCase {
     player.pause();player.replaceCurrentItem(with:nil)
   }
 
+  func testSwitchingMediaChoosesReviewCandidateRatherThanHigherScoringReference() throws {
+    func clip(_ id:String,_ start:Int,_ score:Double) throws -> Clip {
+      let row:[String:Any]=["id":id,"media_id":"media_a","start_ms":start,"end_ms":start+4000,
+        "text":"speech","dur_s":4,"score":score,"status":"pending","speaker_cluster":"speaker",
+        "seed":id.hasPrefix("reference_") ? 1 : 0,"lufs":-20,"clip_ratio":0]
+      return try JSONDecoder().decode(Clip.self,from:JSONSerialization.data(withJSONObject:row))
+    }
+    let reference=try clip("reference_high",200,1)
+    let later=try clip("candidate_later",8000,0.99)
+    let first=try clip("candidate_first",0,0.8)
+    XCTAssertEqual(Clip.firstCandidate(in:[reference,later,first],mediaID:"media_a")?.id,first.id)
+    XCTAssertNil(Clip.firstCandidate(in:[reference],mediaID:"media_a"))
+  }
+
 }

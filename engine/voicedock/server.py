@@ -468,9 +468,16 @@ def update_clip(cid: str, payload: dict):
     values.update(start_sample=start,end_sample=end,start_ms=round(start/16),end_ms=round(end/16),dur_s=(end-start)/16000)
     if start!=before_start or end!=before_end:
         values.update(studio.measure_clip(pid,dict(row,**values)))
-    if "text" in values and row.get("subtitle_text"):
-        from .subtitles import compare
-        values["subtitle_difference"]=compare([dict(start=0,end=1,text=row["subtitle_text"])],0,1,values["text"])["subtitle_difference"]
+    if start!=before_start or end!=before_end or 'text' in values:
+        from .subtitles import compare,reference_cues
+        folder=store.ROOT/'projects'/pid/'media'/row['media_id']
+        frame_only=(folder/'ocr-subtitles.json').exists()
+        cues=reference_cues(folder,frame_only=frame_only)
+        text=values.get('text',row['text'])
+        if cues or frame_only:
+            values.update(compare(cues,start/16000,end/16000,text))
+        elif row.get('subtitle_text'):
+            values['subtitle_difference']=compare([dict(start=0,end=1,text=row['subtitle_text'])],0,1,text)['subtitle_difference']
     with store.project_db(pid) as db:
         db.execute("UPDATE candidates SET "+",".join(key+"=?" for key in values)+" WHERE id=?",(*values.values(),cid))
         return dict(db.execute("SELECT * FROM candidates WHERE id=?",(cid,)).fetchone())

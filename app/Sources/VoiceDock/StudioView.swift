@@ -179,7 +179,7 @@ struct StudioProjectView: View {
     timelines.values.flatMap(\.selected).contains { $0.duration < 3 || $0.duration > 15.001 }
   }
   private var orderedReview: [Clip] {
-    clips.filter { (matchedIDs?.contains($0.id) ?? true) && $0.status != "rejected" && ($0.quality_issues ?? []).isEmpty }
+    clips.filter { !$0.id.hasPrefix("reference_") && (matchedIDs?.contains($0.id) ?? true) && $0.status != "rejected" && ($0.quality_issues ?? []).isEmpty }
       .sorted { lhs,rhs in
         if lhs.media_id == rhs.media_id { return lhs.start_ms < rhs.start_ms }
         return (media.firstIndex { $0.id == lhs.media_id } ?? 0) < (media.firstIndex { $0.id == rhs.media_id } ?? 0)
@@ -290,6 +290,9 @@ struct StudioProjectView: View {
       store.debug.record("studio_mode_change")
       autoReview=false;preview?.pause();player?.stop()
       preview?.currentItem?.forwardPlaybackEndTime = .invalid
+      if value == "review",current == nil || current?.id.hasPrefix("reference_") == true {
+        selectedClip=Clip.firstCandidate(in:orderedReview,mediaID:selectedMedia)?.id ?? orderedReview.first?.id
+      }
       if value == "output",
         current?.status != "accepted" || !(3...12.1).contains(current?.dur_s ?? 0)
       {
@@ -301,7 +304,7 @@ struct StudioProjectView: View {
       if value == nil,!media.isEmpty { selectedMedia=previous ?? media.first?.id;return }
       visibleVideoStart=0;visibleVideoEnd=nil
       if current?.media_id != selectedMedia {
-        selectedClip=clips.first { $0.media_id == selectedMedia }?.id
+        selectedClip=Clip.firstCandidate(in:clips,mediaID:selectedMedia)?.id
       }
       loadPreview()
       Task { await loadStorage();await loadVideoStatus() }
@@ -1185,8 +1188,8 @@ struct StudioProjectView: View {
       }
       clips = all
       if selectedMedia == nil { selectedMedia = media.first?.id }
-      if !clips.contains(where: { $0.id == selectedClip }) {
-        selectedClip = mode == "review" ? displayed.first?.id : clips.first { $0.media_id == selectedMedia }?.id
+      if !clips.contains(where: { $0.id == selectedClip }) || (mode == "review" && current?.id.hasPrefix("reference_") == true) {
+        selectedClip = mode == "review" ? orderedReview.first?.id : Clip.firstCandidate(in:clips,mediaID:selectedMedia)?.id
       }
       await loadVideoStatus()
       loadPreview()
