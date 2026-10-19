@@ -213,7 +213,7 @@ struct TimelineEditor: View {
         if !compactControls {
           Text("J/K/L 回放 · I/O 入出点 · 拖动圈选").font(.caption).foregroundStyle(.secondary)
         } else if outPoint <= inPoint {
-          Text("拖动选择 3–15 秒").font(.caption).foregroundStyle(.secondary)
+          Text("拖动选择对白，可多选短句").font(.caption).foregroundStyle(.secondary)
         }
         Spacer()
         if outPoint > inPoint {
@@ -224,7 +224,7 @@ struct TimelineEditor: View {
               busy || outPoint - inPoint < 0.1 || outPoint - inPoint > 30)
           }
           Button(compactControls ? "设为目标声音" : "建立种子片段") { createClip() }.disabled(
-            busy || outPoint - inPoint < 3 || outPoint - inPoint > 15)
+            busy || outPoint - inPoint < 0.1 || outPoint - inPoint > 30)
           Button {
             inPoint = 0
             outPoint = 0
@@ -305,10 +305,10 @@ struct TimelineEditor: View {
   }
   private func seedSpeaker(_ speaker: String) {
     let candidates = clips.filter {
-      $0.speaker_cluster == speaker && (3...15).contains($0.dur_s) && ($0.overlap ?? 0) == 0
+      $0.speaker_cluster == speaker && $0.dur_s > 0 && ($0.overlap ?? 0) == 0
     }.sorted { ($0.snr_db ?? 0) > ($1.snr_db ?? 0) }.prefix(3)
     guard !candidates.isEmpty else {
-      failure = "这个说话人没有 3–15 秒的无重叠片段。"
+      failure = "这个说话人没有可用的无重叠片段。"
       return
     }
     busy = true
@@ -535,7 +535,7 @@ struct StudioSourceTimeline: View {
           .controlSize(.mini).padding(.horizontal,16)
       }
       HStack(spacing:14) {
-        Text(review ? "点选候选片段，在上方核对原声与字幕" : tool == "blade" ? "点击切分；切换选择工具高亮目标声音" : tool == "select" ? "拖动框选多段 · ⌘/⇧点击多选 · 拖动边缘裁剪" : "在画面或波形上拖动，圈选多段目标声音（每段 3–15 秒）")
+        Text(review ? "点选候选片段，在上方核对原声与字幕" : tool == "blade" ? "点击切分；切换选择工具高亮目标声音" : tool == "select" ? "拖动框选多段 · ⌘/⇧点击多选 · 拖动边缘裁剪" : "圈选同一角色的多段清晰对白，一两秒的短句也可以")
           .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         Spacer(minLength:0)
         Text("←/→ 逐帧 · I/O 入出点 · Delete 删除").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
@@ -557,7 +557,7 @@ struct StudioSourceTimeline: View {
               Label("\(index+1) · \(timecode(range.start))–\(timecode(range.end))",systemImage:range.selected ? "checkmark.circle.fill" : "circle")
                 .font(.system(.caption2,design:.monospaced))
             }.tint(range.selected ? .accentColor : .secondary)
-              .help(range.duration < 3 || range.duration > 15 ? "需要裁剪到 3–15 秒后匹配" : "点击选中；⌘/⇧点击多选；Delete 删除所选片段")
+              .help("点击选中；⌘/⇧点击多选；Delete 删除所选片段")
               .contextMenu {
                 Button(range.selected ? "取消参考声音" : "用作参考声音") {
                   if let i=state.ranges.firstIndex(where:{ $0.id == range.id }) { state.ranges[i].selected.toggle() }

@@ -143,8 +143,6 @@ struct StudioProjectView: View {
   @State private var clean = false
   @State private var single = false
   @State private var threshold = 0.65
-  @State private var minDuration = 3.0
-  @State private var maxDuration = 15.0
   @State private var penalty = 0.5
   @State private var excludeOverlap = true
   @State private var minSNR = 10.0
@@ -177,9 +175,6 @@ struct StudioProjectView: View {
   @State private var autoReview = false
   @State private var advancingReview = false
   private var referenceCount: Int { timelines.values.reduce(0) { $0+$1.selected.count } }
-  private var invalidReferences: Bool {
-    timelines.values.flatMap(\.selected).contains { $0.duration < 3 || $0.duration > 15.001 }
-  }
   private var orderedReview: [Clip] {
     clips.filter { !$0.id.hasPrefix("reference_") && (matchedIDs?.contains($0.id) ?? true) && $0.status != "rejected" && ($0.quality_issues ?? []).isEmpty }
       .sorted { lhs,rhs in
@@ -196,13 +191,13 @@ struct StudioProjectView: View {
     clips.filter {
       (mode != "review"
         || ((filter == "all" || $0.status == filter) && (matchedIDs?.contains($0.id) ?? true)))
-        && (mode != "timeline" || $0.media_id == selectedMedia) && $0.dur_s >= minDuration
+        && (mode != "timeline" || $0.media_id == selectedMedia)
     }
   }
   private var accepted: [Clip] { clips.filter { $0.status == "accepted" && !$0.id.hasPrefix("reference_") && ($0.quality_issues ?? []).isEmpty } }
   private var acceptedSeconds: Double { accepted.reduce(0) { $0 + $1.dur_s } }
   private var recommended: Clip? {
-    let eligible = accepted.filter { (3...12.1).contains($0.dur_s) && ($0.overlap ?? 0) == 0 }
+    let eligible = accepted.filter { $0.dur_s > 0 && ($0.overlap ?? 0) == 0 }
     func rank(_ clip: Clip) -> Double {
       (clip.dur_s >= 5 ? 2.0 : 0) + (clip.parsedTags.contains("reference") ? 3 : 0)
         + min(40, clip.snr_db ?? 0) / 40 - clip.clip_ratio * 100 - (clip.accomp_ratio ?? 0)
@@ -297,12 +292,11 @@ struct StudioProjectView: View {
         selectedClip=Clip.firstCandidate(in:orderedReview,mediaID:selectedMedia)?.id ?? orderedReview.first?.id
       }
       if value == "output",
-        current?.status != "accepted" || !(3...12.1).contains(current?.dur_s ?? 0)
+        current?.status != "accepted" || (current?.dur_s ?? 0) <= 0
       {
         selectedClip = recommended?.id
       }
     }
-    .onChange(of: minDuration) { _, value in maxDuration = max(maxDuration, value) }
     .onChange(of: selectedMedia) { previous,value in
       if value == nil,!media.isEmpty { selectedMedia=previous ?? media.first?.id;return }
       visibleVideoStart=0;visibleVideoEnd=nil
@@ -598,8 +592,7 @@ struct StudioProjectView: View {
           Task { await toggleWorkspacePlayback() }
         }.help("空格：播放或暂停时间线")
         Label("\(referenceCount) 段参考声音",systemImage:"pin")
-        if invalidReferences { Text("请裁剪到每段 3–15 秒").foregroundStyle(.orange) }
-        else if savingTimeline { Text("正在保存…").foregroundStyle(.secondary) }
+        if savingTimeline { Text("正在保存…").foregroundStyle(.secondary) }
       }
       Spacer(minLength:8)
       if !studioBusy {
@@ -609,7 +602,7 @@ struct StudioProjectView: View {
             .buttonStyle(.borderedProminent)
         } else {
           Button("开始匹配",systemImage:"waveform.badge.magnifyingglass") { startTimelineMatching() }
-            .buttonStyle(.borderedProminent).disabled(referenceCount == 0 || invalidReferences)
+            .buttonStyle(.borderedProminent).disabled(referenceCount == 0)
             .help("分析全部视频，匹配高亮片段的声音，识别画面字幕并检查素材质量")
         }
       }
@@ -990,7 +983,7 @@ struct StudioProjectView: View {
       Section {
         Picker("参考片段", selection: $selectedClip) {
           Text("选择已接受片段").tag(String?.none)
-          ForEach(accepted.filter { (3...12.1).contains($0.dur_s) }) { clip in
+          ForEach(accepted.filter { $0.dur_s > 0 }) { clip in
             Text("\(clip.dur_s, specifier: "%.1f") 秒 · \(clip.text.prefix(24))").tag(
               Optional(clip.id))
           }
@@ -1003,11 +996,11 @@ struct StudioProjectView: View {
         }
         if let current { Text(current.text).foregroundStyle(.secondary).textSelection(.enabled) }
         Button("创建零样本音色…", systemImage: "person.wave.2") { creating = true }.disabled(
-          current?.status != "accepted" || !(3...12.1).contains(current?.dur_s ?? 0))
+          current?.status != "accepted" || (current?.dur_s ?? 0) <= 0)
       } header: {
         Text("创建音色")
       } footer: {
-        Text("选择一句已核对、清晰完整的 3–12 秒录音。这里使用本地零样本音色克隆，创建后即可合成；不会修改模型权重。")
+        Text("选择已核对的清晰对白，一两秒的短句也可使用。这里使用本地零样本音色克隆，创建后即可合成；不会修改模型权重。")
       }
       Section {
         Button("导出本地数据集…", systemImage: "shippingbox") { exportDataset() }.disabled(
@@ -1096,16 +1089,13 @@ struct StudioProjectView: View {
         }
       }
       Section("片段质量") {
-        LabeledContent("最短片段", value: String(format: "%.1f 秒", minDuration))
-        Slider(value: $minDuration, in: 3...12, step: 0.5).accessibilityLabel("最短片段")
+        Text("不按时长排除片段；可多选同一角色的一两秒短对白。").font(.caption).foregroundStyle(.secondary)
         LabeledContent("最低估计信噪比", value: "\(Int(minSNR)) dB")
         Slider(value: $minSNR, in: 0...40).accessibilityLabel("最低估计信噪比")
         LabeledContent("伴奏/人声上限", value: "\(Int(maxAccomp * 100))%")
         Slider(value: $maxAccomp, in: 0...1).accessibilityLabel("伴奏/人声上限")
         LabeledContent("削波上限", value: String(format: "%.1f%%", maxClipping * 100))
         Slider(value: $maxClipping, in: 0...0.1).accessibilityLabel("削波上限")
-        LabeledContent("最长片段", value: String(format: "%.1f 秒", maxDuration))
-        Slider(value: $maxDuration, in: minDuration...30, step: 0.5).accessibilityLabel("最长片段")
         LabeledContent("负样本影响", value: String(format: "%.2f", penalty))
         Slider(value: $penalty, in: 0...1, step: 0.05).accessibilityLabel("负样本影响")
         Toggle("排除重叠说话", isOn: $excludeOverlap)
@@ -1335,7 +1325,7 @@ struct StudioProjectView: View {
     ["ranges":value.ranges.map { ["id":$0.id,"start":$0.start,"end":$0.end,"selected":$0.selected] as [String:Any] }]
   }
   private func startTimelineMatching() {
-    guard referenceCount > 0,!invalidReferences else { return }
+    guard referenceCount > 0 else { return }
     autoReview=false;preview?.pause();player?.stop()
     let snapshot=timelines
     Task {
@@ -1348,7 +1338,7 @@ struct StudioProjectView: View {
         let initial:Job=try await store.engine.call("/v1/projects/\(projectID)/series/run",method:"POST",body:[
           "action":"analyze","media_ids":media.map(\.id),"timeline_references":true,
           "ocr":true,"frame_subtitles_only":true,"word_alignment":false,"clean_recording":clean,"single_speaker":single,
-          "match":["threshold":threshold,"min_duration":minDuration,"max_duration":maxDuration,
+          "match":["threshold":threshold,
                    "min_snr":minSNR,"max_accomp":maxAccomp,"max_clip":maxClipping,"penalty":penalty,
                    "exclude_overlap":excludeOverlap,"reference_only":true]
         ])
@@ -1395,7 +1385,7 @@ struct StudioProjectView: View {
           "/v1/projects/\(projectID)/series/run",method:"POST",body:[
             "action":action,"media_ids":ids,"roi":subtitleRegion.values,
             "ocr":recognizeFrames,"clean_recording":clean,"single_speaker":single,
-            "match":["threshold":threshold,"min_duration":minDuration,"max_duration":maxDuration,
+            "match":["threshold":threshold,
                      "min_snr":minSNR,"max_accomp":maxAccomp,"max_clip":maxClipping,
                      "penalty":penalty,"exclude_overlap":excludeOverlap]
           ])
@@ -1421,7 +1411,7 @@ struct StudioProjectView: View {
         let matches: [Clip] = try await store.engine.call(
           "/v1/projects/\(projectID)/match", method: "POST",
           body: [
-            "threshold": threshold, "min_duration": minDuration, "max_duration": maxDuration,
+            "threshold": threshold,
             "penalty": penalty, "exclude_overlap": excludeOverlap,
             "min_snr": minSNR, "max_accomp": maxAccomp, "max_clip": maxClipping,
             "media_id": matchScope == "current" ? selectedMedia ?? "" : "",

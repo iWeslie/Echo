@@ -45,7 +45,7 @@ struct VoiceLibraryView: View {
         ContentUnavailableView {
           Label(query.isEmpty ? "还没有音色" : "没有搜索结果", systemImage: "person.wave.2")
         } description: {
-          Text(query.isEmpty ? "使用一段 3–12 秒的录音和对应文字创建音色。" : "试试其他关键词，或清除搜索。")
+          Text(query.isEmpty ? "使用清晰录音和对应文字创建音色，短句也可以。" : "试试其他关键词，或清除搜索。")
         } actions: {
           if query.isEmpty {
             Button("创建音色…") { store.newVoiceRequested = true }
@@ -227,7 +227,7 @@ struct CreateVoiceSheet: View {
   @State private var failure: String?
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "创建音色", subtitle: "使用清晰、完整的 3–12 秒参考录音。")
+      SheetHeader(title: "创建音色", subtitle: "使用清晰、完整的参考录音，短句也可以。")
       Form {
         Section {
           TextField("名称", text: $name)

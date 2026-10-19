@@ -155,11 +155,11 @@ def test_timeline_rejects_invalid_edits_without_overwriting_saved_state(ranges):
     assert video.timeline(pid,mid)==saved
 
 
-def test_reference_duration_validated_before_expensive_analysis():
+def test_short_references_are_valid_and_empty_selection_still_rejected():
     pid,mid,_=registered()
     with pytest.raises(ValueError,match='至少一段'): video.validate_references(pid,[mid])
     video.timeline(pid,mid,dict(ranges=[dict(id='short',start=0,end=1,selected=True)]))
-    with pytest.raises(ValueError,match='3–15'): video.validate_references(pid,[mid])
+    assert video.validate_references(pid,[mid])[0][1]['end']==1
 
 
 def test_unsuitable_material_keeps_reasons_and_cannot_enter_training_dataset():
@@ -303,9 +303,97 @@ def test_media_removal_is_project_scoped_idempotent_and_rejects_active_jobs(monk
     assert 'removed_at' not in studio.set_media_removed(pid,mid,False)['data']
 
 
-def test_single_frame_ranges_save_without_becoming_valid_training_references():
+def test_single_frame_ranges_are_valid_but_empty_ranges_are_rejected():
     pid,mid,_=registered()
     value=dict(ranges=[dict(id='one_frame',start=1,end=1.04,selected=True)])
     assert video.timeline(pid,mid,value)==value
-    with pytest.raises(ValueError):video.validate_references(pid,[mid])
+    assert video.validate_references(pid,[mid])==[(mid,value['ranges'][0])]
     with pytest.raises(ValueError):video.timeline(pid,mid,dict(ranges=[dict(id='tiny',start=1,end=1.0001,selected=True)]))
+
+
+def test_multiple_short_and_long_references_keep_every_sample_in_bounded_model_windows():
+    pid,mid,_=registered(duration=40)
+    ranges=[dict(id='short_a',start=0,end=1,selected=True),dict(id='short_b',start=2,end=4,selected=True),
+            dict(id='long',start=5,end=36,selected=True)]
+    video.timeline(pid,mid,dict(ranges=ranges))
+    refs=video.validate_references(pid,[mid])
+    windows=list(video.reference_windows(refs))
+    assert [(r['start'],r['end']) for _,r in windows]==[(0,1),(2,4),(5,20),(20,35),(35,36)]
+    assert windows[0][1]['id']=='short_a' and windows[1][1]['id']=='short_b'
+    assert len({r['id'] for _,r in windows})==5
+    assert sum(round((r['end']-r['start'])*16000) for _,r in windows)==34*16000
+
+
+def test_short_reference_creation_matching_and_dataset_export(monkeypatch,tmp_path):
+    import numpy as np
+    import soundfile as sf
+    pid,mid,folder=registered(duration=5)
+    sf.write(folder/'analysis.flac',np.sin(np.arange(80000)*.1).astype('float32')*.1,16000)
+    sf.write(folder/'master.wav',np.sin(np.arange(80000)*.1).astype('float32')*.1,16000)
+    video.timeline(pid,mid,dict(ranges=[dict(id='a',start=0,end=1,selected=True),dict(id='b',start=2,end=4,selected=True)]))
+    seen=[]
+    def transcribe(audio):seen.append(len(audio));return '短句'
+    monkeypatch.setattr(studio.models,'transcribe',transcribe)
+    monkeypatch.setattr(studio,'measure_clip',lambda *args:dict(embedding='[1,0]',snr_db=20,accomp_ratio=0,clip_ratio=0,overlap=0,lufs=-20))
+    video.create_references(pid,[mid],dict(log=[]))
+    assert seen==[16000,32000]
+    with store.project_db(pid) as db:
+        for name,start,end in [('one',1000,2000),('two',2000,4000)]:
+            db.execute("INSERT INTO candidates(id,media_id,start_ms,end_ms,text,dur_s,status,embedding,snr_db) VALUES(?,?,?,?,?,?,'pending','[1,0]',20)",
+                (name,mid,start,end,'短句',(end-start)/1000))
+    matches=video.match_candidates(pid,dict(reference_only=True,min_snr=10,max_accomp=.2))
+    assert {r['id'] for r in matches}=={'one','two'}
+    assert video.exclusions(pid)=={}
+    with store.project_db(pid) as db:db.execute("UPDATE candidates SET status='accepted' WHERE id IN ('one','two')")
+    result=studio.dataset(pid)
+    assert result['train']+result['val']==2
+
+
+def test_new_candidate_stage_recovers_short_cached_transcripts_without_repeating_acoustic_work(monkeypatch):
+    pid,mid,folder=registered()
+    info=dict(fingerprint='fixture',format=dict(duration='35'),streams=[dict(codec_type='video')])
+    signature=studio.pipeline_signature(info,{},studio.models.active_asr)
+    assert studio.pipeline_signature(info,dict(min_duration=0),studio.models.active_asr)==signature
+    markers={}
+    for stage in range(1,11):
+        marker=folder/f'stage-{stage}.done';marker.write_text(json.dumps(dict(signature=signature,completed_at='previous')))
+        markers[stage]=marker.read_bytes()
+    (folder/'transcripts.json').write_text(json.dumps([dict(start=0,end=1.2,speaker='a',text='短句'),dict(start=2,end=4,speaker='b',text='另一句'),dict(start=5,end=5,speaker='a',text='empty'),dict(start=5,end=4,speaker='a',text='invalid')]))
+    monkeypatch.setattr(studio,'measure_clip',lambda *args:dict(embedding='[1,0]',snr_db=20,overlap=0,lufs=-20))
+    monkeypatch.setattr(studio,'probe',lambda *args:pytest.fail('cached source must not be reprocessed'))
+    studio.JOBS['short_cached']=dict(log=[])
+    studio.pipeline(pid,mid,{},'short_cached')
+    with store.project_db(pid) as db:assert sorted(r[0] for r in db.execute('SELECT dur_s FROM candidates'))==[1.2,2]
+    assert all((folder/f'stage-{stage}.done').read_bytes()==markers[stage] for stage in range(1,9))
+    assert all((folder/f'stage-{stage}.done').read_bytes()!=markers[stage] for stage in [9,10])
+
+
+def test_duration_quality_is_unrestricted_by_default_but_other_quality_checks_remain():
+    row=dict(dur_s=1,text='短句',snr_db=20,overlap=0,accomp_ratio=0,clip_ratio=0)
+    for duration in [.04,1,2,16,60]: assert video.quality_issues(dict(row,dur_s=duration),{})==[]
+    assert video.quality_issues(dict(row,overlap=1,accomp_ratio=.8),dict(exclude_overlap=True,max_accomp=.2))==['重叠说话','背景音乐偏高']
+    assert video.quality_issues(row,dict(min_duration=3,max_duration=15))==['时长不符']
+
+
+def test_short_voice_references_create_and_append_without_truncating_long_recording(tmp_path):
+    import numpy as np
+    import soundfile as sf
+    source=tmp_path/'short-reference.wav';sf.write(source,np.sin(np.arange(24000)*.1).astype('float32')*.1,24000)
+    voice=studio.create_voice(dict(name='短对白测试',audio_path=str(source),text='短句'))
+    assert voice['references'][0]['duration_s']==pytest.approx(1,.01)
+    updated=studio.add_reference(voice['id'],dict(audio_path=str(source),text='短句',emotion='calm'))
+    assert len(updated['references'])==2 and updated['references'][1]['duration_s']==pytest.approx(1,.01)
+    long=tmp_path/'long-reference.wav';sf.write(long,np.zeros(24*16000,dtype='float32'),16000)
+    longer=studio.create_voice(dict(name='完整参考测试',audio_path=str(long),text='测试参考原文'))
+    assert longer['references'][0]['duration_s']==pytest.approx(24,.01)
+
+
+def test_single_frame_reference_reaches_quality_measurement_without_duration_gate(monkeypatch):
+    import numpy as np
+    import soundfile as sf
+    from voicedock import analysis
+    pid,mid,folder=registered(duration=1)
+    sf.write(folder/'analysis.flac',np.sin(np.arange(16000)*.1).astype('float32')*.1,16000)
+    monkeypatch.setattr(analysis,'overlap_ratio',lambda audio:0)
+    metrics=studio.measure_clip(pid,dict(media_id=mid,start_ms=0,end_ms=40))
+    assert metrics['lufs']>-70

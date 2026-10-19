@@ -285,15 +285,24 @@ def timeline(pid, mid, value=None):
 def validate_references(pid,mids):
     references=[(mid,item) for mid in mids for item in timeline(pid,mid)['ranges'] if item['selected']]
     if not references: raise ValueError('请在时间线上选择至少一段目标声音')
-    if any(not 3<=item['end']-item['start']<=15.001 for _,item in references):
-        raise ValueError('每段目标声音需要 3–15 秒，请裁剪或切分高亮选区')
     return references
+
+
+def reference_windows(references):
+    # Long user selections stay intact in the timeline. Bound each model call
+    # to 15 seconds while retaining every part, including a short final phrase.
+    for mid,item in references:
+        start,end=round(item['start']*16000),round(item['end']*16000)
+        for offset in range(start,end,240000):
+            stop=min(end,offset+240000)
+            identity=item['id'] if end-start<=240000 else f"{item['id']}_{offset}_{stop}"
+            yield mid,dict(item,id=identity,start=offset/16000,end=stop/16000)
 
 
 def create_references(pid,mids,job):
     from .subtitles import compare, reference_cues
     import soundfile as sf
-    for mid,item in validate_references(pid,mids):
+    for mid,item in reference_windows(validate_references(pid,mids)):
         check(job)
         _,folder=media(pid,mid)
         cid='reference_'+mid+'_'+item['id']
@@ -324,7 +333,7 @@ def create_references(pid,mids,job):
         cache[cid]=identity
         atomic(cache_path,cache)
     # Only the highlighted timeline references participate in this workflow.
-    active={'reference_'+mid+'_'+item['id'] for mid,item in validate_references(pid,mids)}
+    active={'reference_'+mid+'_'+item['id'] for mid,item in reference_windows(validate_references(pid,mids))}
     with store.project_db(pid) as db:
         for row in db.execute('SELECT id FROM candidates WHERE seed=1').fetchall():
             if row['id'] not in active: db.execute('UPDATE candidates SET seed=0 WHERE id=?',(row['id'],))
@@ -332,7 +341,7 @@ def create_references(pid,mids,job):
 
 def quality_issues(row,options):
     issues=[]
-    if not options.get('min_duration',3)<=row['dur_s']<=options.get('max_duration',15): issues.append('时长不符')
+    if not options.get('min_duration',0)<=row['dur_s']<=options.get('max_duration',math.inf): issues.append('时长不符')
     if options.get('exclude_overlap',True) and row.get('overlap'): issues.append('重叠说话')
     if (row.get('snr_db') or 0)<float(options.get('min_snr',0)): issues.append('疑似噪声偏高')
     if (row.get('accomp_ratio') or 0)>float(options.get('max_accomp',1)): issues.append('背景音乐偏高')

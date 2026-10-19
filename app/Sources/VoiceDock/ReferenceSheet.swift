@@ -28,7 +28,7 @@ struct ReferenceSheet: View {
             Text("悲伤").tag("sad")
           }
         } footer: {
-          Text("使用同一位说话人的 3–12 秒清晰录音。")
+          Text("使用同一位说话人的清晰录音，短句也可以。")
         }
         Section {
           TextEditor(text: $text).scrollContentBackground(.hidden).padding(6).frame(height: 130)

@@ -171,7 +171,7 @@ def measure_clip(pid, row):
     start=int(row.get("start_sample") if row.get("start_sample") is not None else row["start_ms"]*16)
     end=int(row.get("end_sample") if row.get("end_sample") is not None else row["end_ms"]*16)
     with sf.SoundFile(source) as stream:
-        if start<0 or end>len(stream) or not 1600 <= end-start <= 480000: raise ValueError("请选择素材内 0.1–30 秒的裁剪范围")
+        if start<0 or end>len(stream) or not 1 <= end-start <= 480000: raise ValueError("请选择素材内的有效裁剪范围，单次质量分析最多 30 秒")
         stream.seek(start);x=stream.read(end-start,dtype="float32")
     if x.ndim>1: x=x.mean(axis=1)
     energy=float(np.mean(x*x))
@@ -202,9 +202,18 @@ def pipeline_signature(info,options,asr):
         min_duration=3,pyannote=False,cluster_threshold=0.65,word_alignment=True,frame_subtitles_only=False)
     # OCR region and matching thresholds do not change acoustic inference.
     settings={key:options.get(key,value) for key,value in defaults.items()}
+    # Preserve existing acoustic cache identities. Duration filtering belongs
+    # to the candidate stage and no longer invalidates separation/ASR.
+    settings['min_duration']=3
     return hashlib.sha256(json.dumps(dict(pipeline_version=7,source=info.get('fingerprint'),
         options=settings,audio_stream=info.get('audio_stream',0),subtitle_stream=info.get('subtitle_stream'),
         asr=asr),sort_keys=True).encode()).hexdigest()
+
+
+def pipeline_stage_signature(acoustic_signature,index,options):
+    if index<9: return acoustic_signature
+    return hashlib.sha256(json.dumps(dict(acoustic=acoustic_signature,candidate_version=2,
+        min_duration=options.get('min_duration',0)),sort_keys=True).encode()).hexdigest()
 
 
 def pipeline(pid, mid, options, jid):
@@ -237,15 +246,16 @@ def pipeline(pid, mid, options, jid):
         job.update(stage=index, message=label)
         progress(0)
         cached = False
+        stage_signature=pipeline_stage_signature(signature,index,options)
         if marker.exists():
             try:
-                cached = json.loads(marker.read_text()).get("signature") == signature
+                cached = json.loads(marker.read_text()).get("signature") == stage_signature
             except (ValueError, AttributeError):
                 pass
         if not cached or index >= int(options.get("rerun_from", 11)):
             fn()
             marker.write_text(
-                json.dumps({"signature": signature, "completed_at": store.now()})
+                json.dumps({"signature": stage_signature, "completed_at": store.now()})
             )
         job["log"].append(f"S{index} {label}")
         with store.project_db(pid) as db:
@@ -437,7 +447,7 @@ def pipeline(pid, mid, options, jid):
             for part in parts:
                 check()
                 dur = part["end"] - part["start"]
-                if dur < options.get("min_duration", 3):
+                if not math.isfinite(dur) or dur <= 0 or dur < options.get("min_duration", 0):
                     continue
                 cid = f"clip_{mid}_{int(part['start'] * 1000)}"
                 db.execute(
@@ -649,8 +659,6 @@ def create_voice(payload):
                 "error",
                 "-i",
                 str(source),
-                "-t",
-                "12",
                 "-ar",
                 "24000",
                 "-ac",
@@ -664,8 +672,8 @@ def create_voice(payload):
     if not text:
         raise ValueError("参考文字不能为空，请填写与参考音频一致的原文")
     duration = sf.info(path).duration
-    if duration < 3:
-        raise ValueError("参考音频至少需要 3 秒")
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("参考音频没有有效采样")
     data = dict(
         id=vid,
         name=payload.get("name", "新音色"),
@@ -696,8 +704,8 @@ def add_reference(vid, payload):
     if not text or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", emotion):
         raise ValueError("请填写参考文字并选择语气")
     duration = float(probe(source)["format"]["duration"])
-    if not 3 <= duration <= 12.1:
-        raise ValueError("参考录音需要 3–12 秒，请先裁剪到完整句子")
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("参考录音没有有效采样")
     relative = "ref/" + store.uid("reference") + ".wav"
     root = store.ROOT / "voices" / vid
     run([FFMPEG, "-y", "-v", "error", "-i", str(source), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(root/relative)])

@@ -16,7 +16,7 @@ struct WelcomeView: View {
       VStack(alignment: .leading, spacing: 22) {
         row("square.stack.3d.up", "准备模型", "选择适合这台 Mac 的模型档位，下载后即可离线使用。")
         row("hand.raised", "设置权限", "麦克风用于采集语音；全局听写还需要输入监控和辅助功能。")
-        row("person.wave.2", "创建音色", "录下或导入一段 3–12 秒的清晰录音，配上对应文字。")
+        row("person.wave.2", "创建音色", "录下或导入清晰录音，配上对应文字。")
       }.padding(.horizontal, 32).padding(.bottom, 28)
       BottomBar {
         Button("稍后设置") {

@@ -6,7 +6,7 @@ struct StudioStatisticsView: View {
   private var accepted: [Clip] { clips.filter { $0.status == "accepted" } }
   private var seconds: Double { accepted.reduce(0) { $0 + $1.dur_s } }
   private var reference: Clip? {
-    accepted.filter { (3...12.1).contains($0.dur_s) && ($0.overlap ?? 0) == 0 }.max {
+    accepted.filter { $0.dur_s > 0 && ($0.overlap ?? 0) == 0 }.max {
       $0.snr_db ?? 0 < $1.snr_db ?? 0
     }
   }
@@ -16,7 +16,7 @@ struct StudioStatisticsView: View {
         LabeledContent("片段", value: "\(accepted.count) 条")
         LabeledContent("时长", value: String(format: "%.1f 分钟", seconds / 60))
         ProgressView(value: min(10, reference?.dur_s ?? 0), total: 10) {
-          Text("零样本参考 · 一条清晰的 3–12 秒录音").font(.caption)
+          Text("零样本参考 · 使用清晰的完整对白").font(.caption)
         }
         if let reference {
           Label(String(format: "已有 %.1f 秒参考候选", reference.dur_s), systemImage: "checkmark.circle")
