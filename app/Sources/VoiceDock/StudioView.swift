@@ -437,7 +437,8 @@ struct StudioProjectView: View {
                     clips:clips.filter { $0.media_id == mid && !$0.id.hasPrefix("reference_") },state:Binding(
                       get:{ timelines[mid] ?? StudioTimelineState() },set:{ timelines[mid]=$0 }),
                     selection:$selectedClip,busy:studioBusy || autoReview,review:mode == "review",matched:matchedIDs ?? [],waveRevision:(videoStatus?.prepared == true ? 1 : 0)+clips.count,
-                    onInteract:{ autoReview=false },onPlay:{ clip in Task { await play(clip) } })
+                    onInteract:{ autoReview=false },onPlay:{ clip in Task { await play(clip) } },
+                    onTogglePlayback:{ Task { await toggleWorkspacePlayback() } })
                     .id(mid).disabled(autoReview)
                 }
                 if mode == "review" { candidateStrip }
@@ -570,7 +571,7 @@ struct StudioProjectView: View {
         Button("暂停",systemImage:"pause.fill") { pausePipeline() }.labelStyle(.iconOnly)
       } else if mode == "review" {
         Button(playing ? "暂停" : "播放片段",systemImage:playing ? "pause.fill" : "play.fill") {
-          autoReview=false;if let current { Task { await play(current) } }
+          Task { await toggleWorkspacePlayback() }
         }.disabled(current == nil)
         Button(autoReview ? "停止连播" : "自动连播",systemImage:autoReview ? "stop.fill" : "play.rectangle.on.rectangle") {
           if autoReview { autoReview=false;preview?.pause();player?.stop() }
@@ -578,6 +579,9 @@ struct StudioProjectView: View {
         }.disabled(orderedReview.isEmpty)
         Button("下一段",systemImage:"forward.end") { advanceReview() }.labelStyle(.iconOnly).disabled(orderedReview.isEmpty)
       } else {
+        Button(playing ? "暂停" : "播放",systemImage:playing ? "pause.fill" : "play.fill") {
+          Task { await toggleWorkspacePlayback() }
+        }.help("空格：播放或暂停时间线")
         Label("\(referenceCount) 段参考声音",systemImage:"pin")
         if invalidReferences { Text("请裁剪到每段 3–15 秒").foregroundStyle(.orange) }
         else if savingTimeline { Text("正在保存…").foregroundStyle(.secondary) }
@@ -1426,6 +1430,29 @@ struct StudioProjectView: View {
         if autoReview,let next { await play(next, toggle:false) }
       }
     }
+  }
+  private func toggleWorkspacePlayback() async {
+    if let preview {
+      autoReview=false
+      if preview.rate != 0 { preview.pause();playing=false;return }
+      player?.stop()
+      let time=preview.currentTime().seconds
+      if mode == "review",let current {
+        let a=Double(current.start_ms)/1000,b=Double(current.end_ms)/1000
+        preview.currentItem?.forwardPlaybackEndTime=CMTime(seconds:b,preferredTimescale:16000)
+        if !time.isFinite || time < a || time >= b-0.01 {
+          await preview.seek(to:CMTime(seconds:a,preferredTimescale:16000),toleranceBefore:.zero,toleranceAfter:.zero)
+        }
+      } else {
+        preview.currentItem?.forwardPlaybackEndTime = .invalid
+        let end=preview.currentItem?.duration.seconds ?? .infinity
+        if time.isFinite,end.isFinite,time >= end-0.01 {
+          await preview.seek(to:.zero,toleranceBefore:.zero,toleranceAfter:.zero)
+        }
+      }
+      preview.play();playing=true
+      store.debug.record("studio_space_play",values:["ms":Int(max(0,preview.currentTime().seconds.isFinite ? preview.currentTime().seconds : 0)*1000)])
+    } else if let current { await play(current) }
   }
   private func play(_ clip: Clip, toggle: Bool = true) async {
     if selectedMedia != clip.media_id { selectedMedia=clip.media_id;loadPreview() }

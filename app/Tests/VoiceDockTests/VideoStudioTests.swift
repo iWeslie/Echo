@@ -103,4 +103,109 @@ final class VideoStudioTests: XCTestCase {
     XCTAssertNil(Clip.firstCandidate(in:[reference],mediaID:"media_a"))
   }
 
+  func testPinchPreservesTimeUnderPointerAndCanReturnToOriginalZoom() {
+    let initial=StudioTimelineViewport(duration:120,start:20,zoom:4)
+    let next=initial.magnifying(delta:0.3,anchor:0.7)
+    XCTAssertGreaterThan(next.zoom,initial.zoom)
+    XCTAssertEqual(next.start+next.span*0.7,initial.start+initial.span*0.7,accuracy:0.000001)
+    let back=next.magnifying(delta:-0.3,anchor:0.7)
+    XCTAssertEqual(back.start,initial.start,accuracy:0.000001)
+    XCTAssertEqual(back.zoom,initial.zoom,accuracy:0.000001)
+  }
+  func testHorizontalScrollTracksVisibleScaleAndClampsAtSourceBounds() {
+    let initial=StudioTimelineViewport(duration:120,start:20,zoom:4)
+    XCTAssertEqual(initial.scrolling(delta:-100,width:1000).start,23,accuracy:0.000001)
+    XCTAssertEqual(initial.scrolling(delta:10000,width:1000).start,0)
+    XCTAssertEqual(initial.scrolling(delta:-10000,width:1000).start,90)
+    let full=StudioTimelineViewport(duration:120,start:0,zoom:1)
+    XCTAssertEqual(full.scrolling(delta:-200,width:1000).start,0)
+  }
+  func testLongVideoZoomReachesFineTrimScaleWithoutInvalidViewport() {
+    let initial=StudioTimelineViewport(duration:2257,start:0,zoom:1)
+    let fine=initial.settingZoom(1e9,anchor:0.5)
+    XCTAssertEqual(fine.span,0.1,accuracy:0.00001)
+    let full=fine.settingZoom(1,anchor:0.5)
+    XCTAssertEqual(full.start,0)
+    XCTAssertEqual(full.span,2257)
+    XCTAssertEqual(initial.magnifying(delta:.nan,anchor:0.5),initial)
+    XCTAssertEqual(initial.scrolling(delta:10,width:0),initial)
+  }
+  func testDeletingFocusedRangeKeepsOtherReferencesAndSourceTimes() {
+    let initial=StudioTimelineState().adding(start:1,end:5).adding(start:8,end:12).adding(start:14,end:18)
+    let next=initial.removing(id:initial.ranges[1].id)
+    XCTAssertEqual(next.ranges,[initial.ranges[0],initial.ranges[2]])
+    XCTAssertEqual(initial.removing(id:"missing"),initial)
+  }
+  @MainActor func testNativeKeysConsumeTransportAndDeletionButLeaveTextEditingAlone() throws {
+    let window=NSWindow(contentRect:NSRect(x:0,y:0,width:500,height:300),styleMask:[.titled],backing:.buffered,defer:false)
+    window.isReleasedWhenClosed=false
+    defer { window.close() }
+    let view=StudioTimelineInputView(frame:NSRect(x:0,y:0,width:500,height:200))
+    window.contentView?.addSubview(view)
+    var spaces=0,deletes=0
+    view.onSpace={ spaces+=1 };view.onDelete={ deletes+=1;return true }
+    func key(_ code:UInt16,_ text:String,flags:NSEvent.ModifierFlags=[],repeatKey:Bool=false) throws -> NSEvent {
+      try XCTUnwrap(NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:flags,timestamp:0,
+        windowNumber:window.windowNumber,context:nil,characters:text,charactersIgnoringModifiers:text,isARepeat:repeatKey,keyCode:code))
+    }
+    XCTAssertNil(view.handle(try key(49," ")))
+    XCTAssertEqual(spaces,1)
+    XCTAssertNil(view.handle(try key(49," ",repeatKey:true)))
+    XCTAssertEqual(spaces,1)
+    XCTAssertNil(view.handle(try key(51,"\u{7f}")))
+    XCTAssertNil(view.handle(try key(117,"\u{f728}")))
+    XCTAssertEqual(deletes,2)
+    let modified=try key(51,"\u{7f}",flags:.command)
+    XCTAssertTrue(view.handle(modified) === modified)
+    let text=NSTextView(frame:NSRect(x:0,y:220,width:400,height:60))
+    window.contentView?.addSubview(text);XCTAssertTrue(window.makeFirstResponder(text))
+    let space=try key(49," "),delete=try key(51,"\u{7f}")
+    XCTAssertTrue(view.handle(space) === space)
+    XCTAssertTrue(view.handle(delete) === delete)
+    XCTAssertEqual(spaces,1);XCTAssertEqual(deletes,2)
+    view.stopMonitoring()
+  }
+
+  @MainActor func testNativeGestureRoutingIsPointerAnchoredAndScopedToTimeline() {
+    let window=NSWindow(contentRect:NSRect(x:0,y:0,width:800,height:500),styleMask:[.titled],backing:.buffered,defer:false)
+    window.isReleasedWhenClosed=false;defer { window.close() }
+    let view=StudioTimelineInputView(frame:NSRect(x:100,y:100,width:600,height:200))
+    window.contentView?.addSubview(view)
+    var viewport=StudioTimelineViewport(duration:120,start:20,zoom:4)
+    view.onMagnify={ delta,anchor in viewport=viewport.magnifying(delta:delta,anchor:anchor) }
+    view.onScroll={ delta,width in viewport=viewport.scrolling(delta:delta,width:width) }
+    let event=StudioGestureTestEvent();event.targetWindow=window;event.point=NSPoint(x:550,y:150)
+    event.magnify=0.2
+    let anchorTime=viewport.start+viewport.span*0.75
+    XCTAssertNil(view.handle(event))
+    XCTAssertEqual(viewport.start+viewport.span*0.75,anchorTime,accuracy:0.00001)
+    event.kind = .scrollWheel;event.testDeltaX = -100
+    let oldStart=viewport.start,span=viewport.span
+    XCTAssertNil(view.handle(event))
+    XCTAssertEqual(viewport.start,oldStart+100/600*span,accuracy:0.00001)
+    let after=viewport;event.point=NSPoint(x:30,y:30)
+    XCTAssertTrue(view.handle(event) === event);XCTAssertEqual(viewport,after)
+    event.point=NSPoint(x:550,y:150);event.testDeltaX=0;event.testDeltaY=20
+    XCTAssertTrue(view.handle(event) === event)
+    view.stopMonitoring()
+  }
+
+}
+
+
+@MainActor private final class StudioGestureTestEvent:NSEvent {
+  var kind:NSEvent.EventType = .magnify
+  var targetWindow:NSWindow?
+  var point=NSPoint.zero
+  var magnify:CGFloat=0
+  var testDeltaX:CGFloat=0
+  var testDeltaY:CGFloat=0
+  override var type:NSEvent.EventType { kind }
+  override var window:NSWindow? { targetWindow }
+  override var locationInWindow:NSPoint { point }
+  override var magnification:CGFloat { magnify }
+  override var scrollingDeltaX:CGFloat { testDeltaX }
+  override var scrollingDeltaY:CGFloat { testDeltaY }
+  override var hasPreciseScrollingDeltas:Bool { true }
+  override var modifierFlags:NSEvent.ModifierFlags { [] }
 }
