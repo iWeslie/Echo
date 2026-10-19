@@ -147,6 +147,54 @@ struct SettingsView: View {
 
   private var dictation: some View {
     Form {
+      Section {
+        Toggle(isOn: $store.removeFillers) {
+          HStack(spacing: 12) {
+            Image(systemName: "text.badge.checkmark")
+              .font(.title3).foregroundStyle(.tint)
+              .frame(width: 36, height: 36)
+              .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+              .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+              Text("自动清理语气词").font(.body.weight(.medium))
+              Text("边说边清理常见停顿词和口头重复。")
+                .font(.caption).foregroundStyle(.secondary)
+            }
+          }.padding(.vertical, 3)
+        }
+        .toggleStyle(.switch)
+        .accessibilityLabel("自动清理语气词")
+        .accessibilityHint("默认开启，修改后从下一次听写生效")
+        VStack(alignment: .leading, spacing: 12) {
+          HStack {
+            Text("效果示例").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            Spacer()
+            Label(store.removeFillers ? "轻量清理" : "原样输出",
+                  systemImage: store.removeFillers ? "checkmark.circle.fill" : "waveform")
+              .font(.caption).foregroundStyle(store.removeFillers ? Color.accentColor : Color.secondary)
+          }
+          HStack(alignment: .center, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+              Text("说出的话").font(.caption).foregroundStyle(.secondary)
+              Text("呃我想，嗯，然后，然后测试 Siri Glass。")
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "arrow.right").foregroundStyle(.tertiary)
+              .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+              Text("输出的文字").font(.caption).foregroundStyle(.secondary)
+              Text(store.removeFillers ? "我想，然后测试 Siri Glass。" : "呃我想，嗯，然后，然后测试 Siri Glass。")
+                .fixedSize(horizontal: false, vertical: true)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+          }
+        }
+        .padding(12)
+        .background(.quinary, in: RoundedRectangle(cornerRadius: 10))
+      } header: {
+        Text("文字整理")
+      } footer: {
+        Text("保留数字、否定表达和引号、代码中的原文，不主动改写整句。在本机完成，无需额外模型；下次听写生效。")
+      }
       Section("快捷键") {
         Picker("听写快捷键", selection: $shortcut) {
           Text("Fn / 地球键").tag("fn")
@@ -173,9 +221,6 @@ struct SettingsView: View {
         }
       }
       Section("识别与上屏") {
-        Toggle("清理语气词和口头重复", isOn: $store.removeFillers)
-        Text("边说边清理常见停顿词和重复连接词，保留引号内的原文。")
-          .font(.caption).foregroundStyle(.secondary)
         LabeledContent("识别语言", value: "中文、英文（可混说）")
         Picker("上屏方式", selection: $store.insertionMode) {
           Text("边说边上屏").tag("stream")
