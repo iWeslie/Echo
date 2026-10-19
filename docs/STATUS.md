@@ -440,3 +440,9 @@ c6719ee 已完成 Release 构建与固定证书签名；39 个可执行段与构
 采用保守 HUD 策略：有限 potential>1，同时有 reference>1 或当前屏幕色彩空间明确使用 PQ／HLG 才允许 EDR。其他及未知情况始终 SDR，包含报告有限 EDR 余量的普通 Apple 屏幕；无法明确识别的 HDR 配置也保持 SDR。图层创建即使用标准 linear-sRGB、关闭 EDR、清除 EDR metadata、着色器余量=1，macOS 26+ 还明确 standard 动态范围和 content headroom=1。HDR 路径保留 extended-linear 渲染。检测使用光效所在窗口的屏幕；未挂载视图不借用主屏幕能力。挂载、换屏、屏幕参数／色彩配置通知及已有定时快照都会更新图层和着色器，避免从 HDR 屏移回 SDR 后残留高亮标志。不修改系统亮度、显示预设或全局 HDR 设置。
 
 原 Metal shader 与用户压缩包仍逐字一致，rgba16Float 精度、波形模型、辉光和完整模糊均未更改；语音识别和输入路径没有变化。14 项 SiriGlass 原生测试通过，包括普通屏幕 potential=2／reference=0、HDR→SDR→HDR、未知／无效余量、实际本机窗口配置、脱离窗口后强制 SDR、背景绘制／松手清理、12 组 GPU 画面读回及原模糊覆盖。实际本机图层 EDR=false、shader headroom=1；主线程阻塞 0.75 秒仍有后台 45 帧、46 次模糊更新。上述结果不冒充物理亮度计测量或全部外接 HDR 显示器实测。证据见 `outputs/sdr-display-native-tests.log`、`outputs/qa/siri-display-range.json`、`outputs/qa/siri-render-main-stall.json`。正式构建、签名与安装随后读回。
+
+### SDR 修复版安装及本人视觉复测通过
+
+8ee6e7c 已完成 Release、同一固定证书签名和 39 个执行段核对，实际安装并启动于 `/Applications/VoiceDock.app`；备份原 987cb70 于 `outputs/qa/installed-before-sdr-display.app`。安装可执行文件 SHA-256 为 bfb10ae079a7ea5e04a86b21608adffc95deca430d21c39bcb80e757369ce3a9，与候选包一致。启动后通过自身设置实际读回三项已授权、Fn 监听已启动；调试／文字／性能记录开启，导出文字关闭。随后隐藏设置并让出焦点，视觉复测期间不操作界面。
+
+用户在该安装版上回复：目前看起来没有变暗／闪烁，并明确同意“先进入通过，后面再有问题再告诉你”。因此本机 Air 普通屏幕的本轮 SDR 视觉复测记为用户通过；不冒充仪器测量、长期稳定性或外接 HDR 真机验收。没有进一步削弱辉光或模糊。保留自动检测策略和本机调试，后续若出现新现象再按新证据处理。当前声学模型与 QQ 输入源代码均未变；上一 987cb70 的 QQ 本人上屏通过记录作为回归基线保留，未在本轮重复声学或 QQ 全流程实测。
