@@ -330,17 +330,24 @@ enum VoiceDockInputEvent {
   private var revisionEpoch = 0
   private var axWriteUnavailable = false
   private var originalSelection = ""
+  private var preparation = InitialDictationPreparation()
+  var preparationRefreshes: Int { preparation.refreshes }
+  private var focusObservation: [String: Int] = [:]
   private(set) var liveRevisionStatus = "not_attempted"
   private(set) var writeObservation: [String: Int] = [:]
   private func blocked(_ reason: String, observedValue: String? = nil) -> LiveRevisionResult {
     liveRevisionChosen = true
     liveRevisionStatus = reason
-    if writeObservation.isEmpty, liveRevisionWritten, let target, stillFocused(target),
+    guard writeObservation.isEmpty else { return .blocked }
+    writeObservation = focusObservation
+    writeObservation["write_issued"] = liveRevisionWritten ? 1 : 0
+    writeObservation["preparation_refreshes"] = preparation.refreshes
+    if let target, stillFocused(target),
       let expected = pendingWrite?.mutation.resultingValue ?? revision?.expectedValue,
       let actual = observedValue ?? textValue(target) {
       let began = ProcessInfo.processInfo.systemUptime
       let selection = selectedRange(target)
-      writeObservation = DictationWriteObservation.counts(expected: expected, actual: actual, selection: selection)
+      writeObservation.merge(DictationWriteObservation.counts(expected: expected, actual: actual, selection: selection)) { _, new in new }
       writeObservation["owned_location"] = revision?.range.location ?? -1
       writeObservation["owned_length"] = revision?.range.length ?? -1
       writeObservation["edit_location"] = pendingWrite?.mutation.editRange.location ?? -1
@@ -392,12 +399,18 @@ enum VoiceDockInputEvent {
     return (ref as? String).map { EditorTextValue.actual($0, placeholder: targetPlaceholder) }
   }
   private func stillFocused(_ element: AXUIElement) -> Bool {
-    guard !secure, !IsSecureEventInputEnabled(),
-      NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID else { return false }
+    let protected = secure || IsSecureEventInputEnabled()
+    let sameApplication = NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID
+    focusObservation = ["secure_input": protected ? 1 : 0,
+                        "same_application": sameApplication ? 1 : 0]
+    guard !protected, sameApplication else { return false }
     var focused: CFTypeRef?
     let application = AXUIElementCreateApplication(targetPID)
-    return AXUIElementCopyAttributeValue(application, kAXFocusedUIElementAttribute as CFString, &focused) == .success
-      && focused.map { CFEqual($0, element) } == true
+    let result = AXUIElementCopyAttributeValue(application, kAXFocusedUIElementAttribute as CFString, &focused)
+    let sameElement = focused.map { CFEqual($0, element) } == true
+    focusObservation["focus_query_result"] = Int(result.rawValue)
+    focusObservation["same_element"] = sameElement ? 1 : 0
+    return result == .success && sameElement
   }
   private func select(_ range: NSRange, in element: AXUIElement) -> Bool {
     var raw = CFRange(location: range.location, length: range.length)
@@ -532,8 +545,19 @@ enum VoiceDockInputEvent {
       try? await Task.sleep(for: .milliseconds(10))
     }
     guard epoch == revisionEpoch else { return .blocked }
-    guard stillFocused(target), textValue(target)?.utf16.elementsEqual(current.utf16) == true else {
-      return blocked("focus_or_value_changed")
+    guard stillFocused(target) else { return blocked("focus_changed_before_write") }
+    guard let preparedValue = textValue(target) else { return blocked("value_unavailable_before_write") }
+    if !preparedValue.utf16.elementsEqual(current.utf16) {
+      if !cancelling,
+        let refreshed = preparation.refresh(tracked, value: preparedValue, selection: selectedRange(target),
+          writesIssued: liveRevisionWritten, sameTarget: stillFocused(target)) {
+        revision = refreshed
+        initialRange = CFRange(location: refreshed.range.location, length: 0)
+        // No AX text write, deletion or Unicode key has been issued. Recompute
+        // from the settled value instead of dropping the whole utterance.
+        return await reviseLive(text, finalizing: finalizing)
+      }
+      return blocked("value_changed_before_write", observedValue: preparedValue)
     }
     guard selectedRange(target) == desiredSelection else {
       return blocked("selection_changed_during_write")
@@ -592,6 +616,8 @@ enum VoiceDockInputEvent {
     originalSelection = ""
     liveRevisionStatus = "not_attempted"
     writeObservation = [:]
+    focusObservation = [:]
+    preparation = InitialDictationPreparation()
     rule = AppRules.rule(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
     secure = IsSecureEventInputEnabled()
     let front = NSWorkspace.shared.frontmostApplication

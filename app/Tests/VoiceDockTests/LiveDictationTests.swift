@@ -4,6 +4,37 @@ import AppKit
 @testable import VoiceDock
 
 final class LiveDictationTests: XCTestCase {
+  func testInitialPreparationRebasesBeforeSendingAndKeepsAllExistingText() throws {
+    let before = try XCTUnwrap(TrackedTextRevision(value: "先前文字\n", range: NSRange(location: 4, length: 0)))
+    var preparation = InitialDictationPreparation()
+    let settled = "先前文字\n\n"
+    let refreshed = try XCTUnwrap(preparation.refresh(before, value: settled,
+      selection: NSRange(location: 4, length: 0), writesIssued: false, sameTarget: true))
+    let mutation = try XCTUnwrap(refreshed.mutation(currentValue: settled, replacement: "喂喂喂你好"))
+    XCTAssertEqual(mutation.resultingValue, "先前文字喂喂喂你好\n\n")
+    XCTAssertEqual(preparation.refreshes, 1)
+  }
+  func testInitialPreparationNeverRebasesAfterSendingOrAcrossFocusAndSelectionChanges() throws {
+    let before = try XCTUnwrap(TrackedTextRevision(value: "原来的文字", range: NSRange(location: 5, length: 0)))
+    var preparation = InitialDictationPreparation()
+    XCTAssertNil(preparation.refresh(before, value: "原来的文字首词", selection: NSRange(location: 7, length: 0), writesIssued: true, sameTarget: true))
+    XCTAssertNil(preparation.refresh(before, value: "另一个输入框", selection: NSRange(location: 6, length: 0), writesIssued: false, sameTarget: false))
+    XCTAssertNil(preparation.refresh(before, value: "用户选中的文字", selection: NSRange(location: 0, length: 7), writesIssued: false, sameTarget: true))
+    let selected = try XCTUnwrap(TrackedTextRevision(value: "保留选中的字", range: NSRange(location: 0, length: 3)))
+    XCTAssertNil(preparation.refresh(selected, value: "异步改变的内容", selection: NSRange(location: 7, length: 0), writesIssued: false, sameTarget: true))
+    XCTAssertEqual(preparation.refreshes, 0)
+  }
+  func testUnstableInitialSnapshotHasBoundedRetriesAndCanStillSettleForNextUpdate() throws {
+    var before = try XCTUnwrap(TrackedTextRevision(value: "", range: NSRange(location: 0, length: 0)))
+    var preparation = InitialDictationPreparation()
+    for value in ["\n", "\n\n"] {
+      before = try XCTUnwrap(preparation.refresh(before, value: value,
+        selection: NSRange(location: 0, length: 0), writesIssued: false, sameTarget: true))
+    }
+    XCTAssertNil(preparation.refresh(before, value: "\n\n\n", selection: NSRange(location: 0, length: 0), writesIssued: false, sameTarget: true))
+    XCTAssertEqual(preparation.refreshes, 2)
+    XCTAssertEqual(before.mutation(currentValue: "\n\n", replacement: "整句文字")?.resultingValue, "整句文字\n\n")
+  }
   func testNumericWriteObservationFindsSameLengthDifferenceWithoutRetainingText() throws {
     let expected = "前文：我去吃饭\n\n"
     let actual = "前文：\n我去吃饭\n"

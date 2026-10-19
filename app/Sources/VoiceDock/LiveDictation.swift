@@ -229,6 +229,19 @@ extension TrackedTextRevision {
   }
 }
 
+/// A delayed AX snapshot may settle after preparing the first caret. Refresh
+/// only before sending any text, at a collapsed caret in the same target.
+struct InitialDictationPreparation {
+  private(set) var refreshes = 0
+  mutating func refresh(_ revision: TrackedTextRevision, value: String, selection: NSRange?,
+                       writesIssued: Bool, sameTarget: Bool) -> TrackedTextRevision? {
+    guard !writesIssued, sameTarget, refreshes < 2, let selection,
+      let updated = revision.startingAtCurrentCaret(value: value, selection: selection) else { return nil }
+    refreshes += 1
+    return updated
+  }
+}
+
 enum TextWriteConfirmation {
   case applied, unchanged, diverged
   static func classify(before: String, after: String, expected: String) -> Self {

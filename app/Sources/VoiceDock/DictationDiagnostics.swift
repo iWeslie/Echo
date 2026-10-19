@@ -90,7 +90,8 @@ import Foundation
       if let value = summary[key] as? NSNumber { state["context_review_" + key] = value }
     }
   }
-  func editorObservation(_ counts: [String: Int]) {
+  func editorObservation(_ counts: [String: Int], preparationRefreshes: Int = 0) {
+    if preparationRefreshes > 0 { state["editor_preparation_refreshes"] = preparationRefreshes }
     guard !counts.isEmpty else { return }
     // Only the first failed write in this hold. The type enforces numeric values.
     if state["editor_write_observation"] == nil { state["editor_write_observation"] = counts }

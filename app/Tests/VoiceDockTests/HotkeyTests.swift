@@ -39,7 +39,8 @@ final class HotkeyTests: XCTestCase {
     let diagnostics = DictationDiagnostics(directory: directory)
     diagnostics.begin(focus: "editable", application: "com.anthropic.claudefordesktop")
     diagnostics.editorObservation(DictationWriteObservation.counts(
-      expected: "private speech", actual: "private change", selection: NSRange(location: 2, length: 0)))
+      expected: "private speech", actual: "private change", selection: NSRange(location: 2, length: 0)),
+      preparationRefreshes: 2)
     diagnostics.editorObservation(["expected_utf16": 999])
     diagnostics.partial(characters: 14, insertion: "target_value_changed", writeDurationMS: 1)
     diagnostics.note("finished", insertion: "target_value_changed", characters: 14)
@@ -47,6 +48,7 @@ final class HotkeyTests: XCTestCase {
     let sessions = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
     let state = try XCTUnwrap(sessions.last)
     XCTAssertEqual(state["application_bundle_id"] as? String, "com.anthropic.claudefordesktop")
+    XCTAssertEqual(state["editor_preparation_refreshes"] as? Int, 2)
     let counts = try XCTUnwrap(state["editor_write_observation"] as? [String: Int])
     XCTAssertEqual(counts["expected_utf16"], 14)
     XCTAssertEqual(counts["first_difference_utf16"], 8)
@@ -58,6 +60,7 @@ final class HotkeyTests: XCTestCase {
       directory.appendingPathComponent("dictation-status.json"))) as? [String: Any])
     XCTAssertNil(next["application_bundle_id"])
     XCTAssertNil(next["editor_write_observation"])
+    XCTAssertNil(next["editor_preparation_refreshes"])
     XCTAssertNil(next["no_text_reason"])
   }
   @MainActor func testTestHostCannotAutomaticallyStartGlobalShortcutOrEngine() {
