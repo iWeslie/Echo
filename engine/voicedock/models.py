@@ -415,9 +415,16 @@ models = Models()
 
 def context_hint(context):
     if not isinstance(context, dict):
-        return str(context)[:300]
+        return ""
     words = context.get("hotwords", [])
-    parts = [" ".join(str(w)[:80] for w in words[:100]), str(context.get("app", "")),
-             str(context.get("window_title", "")), str(context.get("before_text", ""))[-200:],
-             " ".join(str(x) for x in context.get("recent", [])[:3])]
+    if not isinstance(words, list): words = []
+    recent = context.get("recent", [])
+    if not isinstance(recent, list): recent = []
+    before = context.get("before_text", "")
+    if not isinstance(before, str): before = ""
+    # Application/window names describe the destination, not the sound. Never
+    # prime the acoustic decoder to recite those metadata fields as speech.
+    parts = [" ".join(w.strip()[:80] for w in words[:100] if isinstance(w,str) and w.strip()),
+             before[-200:],
+             " ".join(x for x in recent[:3] if isinstance(x,str))]
     return " ".join(p for p in parts if p).strip()[:300]

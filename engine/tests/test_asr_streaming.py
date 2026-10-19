@@ -393,3 +393,92 @@ def test_foreign_second_pass_and_cleanup_never_reach_final_or_partial(monkeypatc
         assert final['language_policy']['allowed']==['zh','en']
         assert final['language_policy']['rejected_updates']>=2
     asyncio.run(run())
+
+
+def test_loud_non_speech_cannot_decode_or_echo_the_prompt(monkeypatch):
+    install_fakes(monkeypatch)
+    class NonSpeech:
+        seen_speech = False
+        endpoint = False
+        def feed(self, audio): pass
+    created = []
+    class Echo:
+        def __init__(self, context):
+            from voicedock.models import context_hint
+            created.append(True)
+            self.text = context_hint(context)
+        def feed(self, audio): return self.text, self.text
+        def finish(self): return self.text, {}
+    monkeypatch.setattr(asr, 'StreamingVAD', NonSpeech)
+    monkeypatch.setattr(asr, 'Decoder', Echo)
+    async def run():
+        ws, events = Socket(), Events()
+        noise = np.random.default_rng(19).normal(0, 300, 16000).astype('<i2').tobytes()
+        await ws.queue.put({'bytes': noise})
+        await ws.queue.put({'text': '{"type":"stop"}'})
+        await asr.session(ws, events, {'context': {'app': 'WeChat', 'hotwords': ['Qwen', 'MLX', 'SwiftUI', 'VoiceDock']}}, {'history_enabled': False})
+        assert not created, 'RMS alone must not start speech decoding'
+        assert not [v for k,v in events.items if k == 'partial' and v['text']]
+        assert next(v for k,v in events.items if k == 'final')['text'] == ''
+    asyncio.run(run())
+
+
+def test_delayed_voice_detection_keeps_audio_from_inside_the_hold(monkeypatch):
+    install_fakes(monkeypatch)
+    received = []
+    class DelayedVoice:
+        seen_speech = False
+        endpoint = False
+        def feed(self, audio): self.seen_speech |= bool(np.any(audio > .2))
+    class Inspect:
+        def __init__(self, context): pass
+        def feed(self, audio): received.append(audio.copy()); return '今天测试中文。', ''
+        def finish(self): return '今天测试中文。', {}
+    monkeypatch.setattr(asr, 'StreamingVAD', DelayedVoice)
+    monkeypatch.setattr(asr, 'Decoder', Inspect)
+    packets = [np.full(640, 300, dtype='<i2') for _ in range(3)] + [np.full(640, 9000, dtype='<i2') for _ in range(3)]
+    async def run():
+        ws, events = Socket(), Events()
+        for p in packets: await ws.queue.put({'bytes': p.tobytes()})
+        await ws.queue.put({'text': '{"type":"stop"}'})
+        await asr.session(ws, events, {'two_pass': False}, {'history_enabled': False})
+        np.testing.assert_array_equal(np.concatenate(received), np.concatenate(packets).astype(np.float32) / 32768)
+        assert next(v for k,v in events.items if k=='final')['text']=='今天测试中文。'
+    asyncio.run(run())
+
+
+def test_onset_buffer_is_bounded_and_does_not_keep_whole_noise_recording(monkeypatch):
+    install_fakes(monkeypatch)
+    received = []
+    class DelayedVoice:
+        seen_speech = False
+        endpoint = False
+        def feed(self, audio): self.seen_speech |= bool(np.any(audio > .2))
+    class Inspect:
+        def __init__(self, context): pass
+        def feed(self, audio): received.append(audio.copy()); return '中文。', ''
+        def finish(self): return '中文。', {}
+    monkeypatch.setattr(asr, 'StreamingVAD', DelayedVoice)
+    monkeypatch.setattr(asr, 'Decoder', Inspect)
+    async def run():
+        ws, events = Socket(), Events()
+        for _ in range(100): await ws.queue.put({'bytes':np.full(640,300,dtype='<i2').tobytes()})
+        for _ in range(3): await ws.queue.put({'bytes':np.full(640,9000,dtype='<i2').tobytes()})
+        await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws,events,{'two_pass':False},{'history_enabled':False})
+        assert sum(len(x) for x in received)==asr.VOICE_ONSET_PREROLL_SAMPLES+3*640
+    asyncio.run(run())
+
+
+def test_actually_spoken_technical_words_are_not_a_keyword_blacklist(monkeypatch):
+    install_fakes(monkeypatch)
+    spoken='Qwen MLX SwiftUI VoiceDock WeChat'
+    monkeypatch.setattr(Decoder,'feed',lambda self,a:(spoken,spoken))
+    monkeypatch.setattr(Decoder,'finish',lambda self:(spoken,{}))
+    async def run():
+        ws, events=Socket(),Events()
+        await ws.queue.put({'bytes':np.full(16000,9000,dtype='<i2').tobytes()})
+        await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws,events,{'two_pass':False},{'history_enabled':False})
+        assert next(v for k,v in events.items if k=='final')['text']==spoken
+    asyncio.run(run())

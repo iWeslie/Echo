@@ -284,7 +284,9 @@ struct SettingsView: View {
           .font(.caption).foregroundStyle(.secondary)
         Text("听写不保留按下前的音频，空闲时不启动麦克风。")
           .font(.caption).foregroundStyle(.secondary)
-        TextField("热词", text: $store.hotwords, prompt: Text("用逗号分隔"))
+        TextField("热词", text: $store.hotwords, prompt: Text("可选，用逗号分隔"))
+        Text("只填写常用的人名或专有名词，也可以留空。")
+          .font(.caption).foregroundStyle(.secondary)
       }
       Section("历史") {
         Toggle("保留本地听写历史", isOn: $store.saveHistory)

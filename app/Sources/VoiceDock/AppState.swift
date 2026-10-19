@@ -111,7 +111,7 @@ import SwiftUI
   var conversationAcceptAudio = false
   var conversationTurnID = ""
   private var memoryPressure: DispatchSourceMemoryPressure?
-  @AppStorage("hotwords") var hotwords = "Qwen, MLX, SwiftUI, VoiceDock"
+  @AppStorage("hotwords") var hotwords = ""
   @AppStorage("readContext") var readContext = true
   @AppStorage("twoPass") var twoPass = true
   @AppStorage("fullRefinement") var fullRefinement = false
@@ -126,6 +126,7 @@ import SwiftUI
   }
   init(dictationDiagnostics: DictationDiagnostics = DictationDiagnostics()) {
     self.dictationDiagnostics = dictationDiagnostics
+    DictationHotwords.removeLegacyDemo(from: .standard)
     let pressure = DispatchSource.makeMemoryPressureSource(
       eventMask: [.warning, .critical], queue: .main)
     pressure.setEventHandler { [weak self] in

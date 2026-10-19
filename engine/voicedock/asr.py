@@ -15,6 +15,7 @@ from .asr_language import FORCED_LANGUAGE, SnapshotGuard, supported, DecodeBudge
 # Bound saved refinement audio separately, without restarting live ASR every 28 s.
 MAX_STREAM_CHUNK_SAMPLES = 120 * 16000
 MAX_REFINEMENT_SECONDS = 2.5
+VOICE_ONSET_PREROLL_SAMPLES = 8000  # 500 ms, all captured inside this hold.
 
 
 class StreamingVAD:
@@ -185,6 +186,8 @@ async def session(ws, events, start, config):
     last_text = ""
     committed = ""
     pending = np.empty(0, dtype=np.float32)
+    onset_audio = np.empty(0, dtype=np.float32)
+    speech_detected = False
     second_pass_ms = 0.0
     refinement_failures = 0
     cleanup_failed = False
@@ -254,14 +257,22 @@ async def session(ws, events, start, config):
             audio = np.frombuffer(packet, dtype="<i2").astype(np.float32) / 32768
             total_samples += len(audio)
             rms = float(np.sqrt(np.mean(audio * audio))) if len(audio) else 0
-            if vad is None and rms > 0.002:
+            if vad is None and rms > 0.0002:
                 vad = await asyncio.to_thread(StreamingVAD)
             if vad:
                 vad.feed(audio)
-            if decoder is None and rms <= 0.002:
-                continue
+                speech_detected |= vad.seen_speech
             if decoder is None:
+                if vad is None or not vad.seen_speech:
+                    # Loud fan/keyboard/background noise is not speech. Keep
+                    # only a small onset buffer so VAD latency cannot eat the
+                    # beginning of a quiet word or capture anything before Fn.
+                    onset_audio = np.concatenate([onset_audio, audio])[-VOICE_ONSET_PREROLL_SAMPLES:]
+                    continue
                 decoder = await compute(Decoder, context)
+                if len(onset_audio):
+                    audio = np.concatenate([onset_audio, audio])
+                    onset_audio = np.empty(0, dtype=np.float32)
             audio_parts.append(audio)
             sample_count += len(audio)
             pending = np.concatenate([pending, audio])
@@ -341,6 +352,7 @@ async def session(ws, events, start, config):
                           latency_ms=dict(tail=tail_ms, second_pass=second_pass_ms),
                           refinement_failures=refinement_failures, cleanup_failed=cleanup_failed,
                           refinement_budget_exhausted=refinement_budget_exhausted,
+                          speech_detected=bool(speech_detected),
                           filler_cleanup_enabled=remove_fillers,
                           filler_cleanup_updates=cleaned_updates,
                           filler_removed_characters=before_cleanup-len(committed),

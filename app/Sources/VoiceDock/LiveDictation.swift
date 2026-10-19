@@ -2,6 +2,18 @@ import Foundation
 import AppKit
 import SwiftUI
 
+enum DictationHotwords {
+  static func removeLegacyDemo(from defaults: UserDefaults) {
+    guard !defaults.bool(forKey: "removedDemoHotwordsV1") else { return }
+    let words = (defaults.string(forKey: "hotwords") ?? "")
+      .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+    if words == ["qwen", "mlx", "swiftui", "voicedock"] {
+      defaults.removeObject(forKey: "hotwords")
+    }
+    defaults.set(true, forKey: "removedDemoHotwordsV1")
+  }
+}
+
 enum DictationAudioSender {
   nonisolated static func start(
     _ stream: AsyncStream<Data>, send: @escaping @Sendable (Data) async throws -> Void

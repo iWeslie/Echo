@@ -35,7 +35,7 @@ import Foundation
   }
   func processingSummary(_ event: [String: Any]) {
     for key in ["refinement_failures", "cleanup_failed", "refinement_budget_exhausted",
-                "filler_cleanup_enabled", "filler_cleanup_updates", "filler_removed_characters"] {
+                "filler_cleanup_enabled", "filler_cleanup_updates", "filler_removed_characters", "speech_detected"] {
       if let value = event[key] as? NSNumber { state[key] = value }
     }
     for (group, keys) in ["performance": ["max_decode_ms", "max_inbox_packets"],

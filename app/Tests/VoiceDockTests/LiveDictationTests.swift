@@ -4,6 +4,21 @@ import AppKit
 @testable import VoiceDock
 
 final class LiveDictationTests: XCTestCase {
+  func testLegacyDemoHotwordsAreRemovedOnceAndCustomVocabularySurvives() throws {
+    let suite = "com.weslie.voicedock.hotword-test." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set("Qwen, MLX, SwiftUI, VoiceDock", forKey: "hotwords")
+    DictationHotwords.removeLegacyDemo(from: defaults)
+    XCTAssertNil(defaults.string(forKey: "hotwords"))
+    defaults.set("Qwen, MLX, SwiftUI, VoiceDock", forKey: "hotwords")
+    DictationHotwords.removeLegacyDemo(from: defaults)
+    XCTAssertEqual(defaults.string(forKey: "hotwords"), "Qwen, MLX, SwiftUI, VoiceDock")
+    defaults.removeObject(forKey: "removedDemoHotwordsV1")
+    defaults.set("Siri Glass, 项目专名", forKey: "hotwords")
+    DictationHotwords.removeLegacyDemo(from: defaults)
+    XCTAssertEqual(defaults.string(forKey: "hotwords"), "Siri Glass, 项目专名")
+  }
   @MainActor func testMissingEditorAndFailedReplacementNeverChangeClipboard() {
     let pb = NSPasteboard(name: .init("VoiceDock-no-auto-copy-" + UUID().uuidString))
     defer { pb.releaseGlobally() }
