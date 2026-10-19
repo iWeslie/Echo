@@ -7,9 +7,11 @@ import Security
   @Published var health: Health?
   var port = 0
   var token = ""
-  private var process: Process?
+  private(set) var process: Process?
   private var intentionalStop = false
   private var restarts = 0
+  private var generation:UInt64 = 0
+  private var recovery:Task<Void,Never>?
   var dataDirectory: URL?
   var root: URL
   init() {
@@ -18,8 +20,12 @@ import Security
         forInfoDictionaryKey: "VoiceDockDevelopmentRoot") as? String ?? Bundle.main.resourcePath
         ?? ".")
   }
-  func start() async {
+  func start(recovering:Bool=false) async {
     if process?.isRunning == true { return }
+    recovery?.cancel();recovery=nil
+    generation &+= 1
+    let attempt=generation
+    if !recovering { restarts=0 }
     intentionalStop = false
     let p = Process()
     let stdout = Pipe()
@@ -66,25 +72,31 @@ import Security
     p.arguments = ["-m", "voicedock"]
     p.standardOutput = stdout
     p.standardError = stderr
-    p.terminationHandler = { [weak self] _ in
+    p.terminationHandler = { [weak self] finished in
       Task { @MainActor in
-        guard let self, !self.intentionalStop else { return }
-        self.health = nil
-        self.process = nil
+        guard let self, self.generation == attempt, self.process === finished,
+              !self.intentionalStop else { return }
+        self.health=nil;self.port=0;self.token="";self.process=nil
         self.state = "引擎意外退出"
         if self.restarts < 3 {
           self.restarts += 1
-          try? await Task.sleep(for: .seconds(2))
-          await self.start()
+          self.recovery=Task { @MainActor [weak self] in
+            do { try await Task.sleep(for:.seconds(2)) } catch { return }
+            guard let self, !Task.isCancelled, self.generation == attempt,
+                  !self.intentionalStop, self.process == nil else { return }
+            self.recovery=nil
+            await self.start(recovering:true)
+          }
         }
       }
     }
     // Consume stderr without exposing credentials or blocking a full pipe.
     stderr.fileHandleForReading.readabilityHandler = { handle in _ = handle.availableData }
     do {
-      try p.run()
       process = p
+      try p.run()
       let data = await Task.detached { stdout.fileHandleForReading.availableData }.value
+      guard generation == attempt, process === p, !intentionalStop else { return }
       guard let line = String(data: data, encoding: .utf8)?.components(separatedBy: "\n").first,
         let bytes = line.data(using: .utf8),
         let hello = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
@@ -97,18 +109,32 @@ import Security
       stdout.fileHandleForReading.readabilityHandler = { handle in _ = handle.availableData }
       for _ in 0..<40 {
         do {
-          health = try await get("/v1/health")
+          let result:Health = try await get("/v1/health")
+          guard generation == attempt, process === p, !intentionalStop else { return }
+          health=result
           state = "本地引擎已连接"
           return
-        } catch { try? await Task.sleep(for: .milliseconds(200)) }
+        } catch {
+          guard generation == attempt, process === p, !intentionalStop else { return }
+          try? await Task.sleep(for: .milliseconds(200))
+        }
       }
       throw NSError(domain: "Engine", code: 2, userInfo: [NSLocalizedDescriptionKey: "引擎启动超时"])
-    } catch { state = error.localizedDescription }
+    } catch {
+      guard generation == attempt, process === p, !intentionalStop else { return }
+      p.terminationHandler=nil
+      if p.isRunning { p.terminate() }
+      process=nil;health=nil;port=0;token=""
+      state = error.localizedDescription
+    }
   }
   func stop() {
     intentionalStop = true
-    process?.terminate()
-    process = nil
+    generation &+= 1
+    recovery?.cancel();recovery=nil
+    let previous=process
+    process=nil;health=nil;port=0;token="";restarts=0
+    if previous?.isRunning == true { previous?.terminate() }
     state = "已停止"
   }
   func request(_ path: String, method: String = "GET", body: [String: Any]? = nil) throws

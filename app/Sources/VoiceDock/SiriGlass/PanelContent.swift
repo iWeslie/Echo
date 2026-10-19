@@ -23,6 +23,11 @@ struct MetalWaveView: NSViewRepresentable {
         return container
     }
     func updateNSView(_ nsView: NSView, context: Context) {}
+    static func dismantleNSView(_ nsView:NSView,coordinator:Coordinator) {
+        (nsView as? WaveContainerView)?.shutdown()
+        coordinator.renderer?.shutdown()
+        coordinator.renderer=nil
+    }
 }
 
 @available(macOS 15.0, *)
@@ -30,6 +35,7 @@ final class WaveContainerView: NSView {
     let blurSurface = WaveBlurSurface()
     private let waveView: NSView
     private var presentationActive = false
+    private var destroyed = false
     private var occlusionObserver: NSObjectProtocol?
     isolated deinit { if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) } }
     weak var renderer: WaveRenderer? {
@@ -58,7 +64,16 @@ final class WaveContainerView: NSView {
         (waveView as? WaveMTKView)?.publishConfiguration()
         blurSurface.layout(bounds)
     }
+    func shutdown() {
+        guard !destroyed else { return }
+        setPresented(false)
+        destroyed=true
+        renderer?.shutdown();renderer=nil
+        if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
+        occlusionObserver=nil
+    }
     func setPresented(_ visible: Bool) {
+        guard !destroyed else { return }
         presentationActive = visible
         renderer?.isPaused = !visible || window?.occlusionState.contains(.visible) != true
         CATransaction.begin(); CATransaction.setDisableActions(true)
@@ -70,7 +85,15 @@ final class WaveContainerView: NSView {
         super.viewDidMoveToWindow()
         if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
         occlusionObserver = nil
-        guard let window else { return }
+        guard !destroyed, let window else {
+            // Detaching does not always post a window occlusion notification.
+            // Stop asking the detached surface for drawables before AppKit releases it.
+            renderer?.isPaused=true
+            waveView.isHidden=true
+            blurSurface.setPresented(false)
+            return
+        }
+        setPresented(presentationActive)
         let update: @MainActor @Sendable () -> Void = { [weak self, weak window] in
             guard let self, let window else { return }
             self.renderer?.isPaused = !self.presentationActive || !window.occlusionState.contains(.visible)

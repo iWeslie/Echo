@@ -66,6 +66,77 @@ final class SiriGlassTests: XCTestCase {
     XCTAssertGreaterThan(blurAfter.background - blurBefore.background, 5)
   }
 
+  @MainActor func testRemovingPresentedViewPausesDrawingAndClearsBlur() throws {
+    let view = try XCTUnwrap(WaveRenderer.makeView())
+    let renderer = try XCTUnwrap(WaveRenderer(view:view,levelProvider:{ 0.6 }))
+    let container = WaveContainerView(waveView:view)
+    container.renderer = renderer
+    let panel = NSPanel(contentRect:NSRect(x:0,y:0,width:640,height:168),
+      styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+    panel.isReleasedWhenClosed=false
+    defer { renderer.isPaused=true;panel.close() }
+    panel.contentView=container;container.layoutSubtreeIfNeeded()
+    container.setSiriGlassPresented(true)
+    // Explicitly exercise a running renderer even on an occluded/locked display.
+    renderer.isPaused=false
+    container.updateBlur(envelope:[Float](repeating:28,count:96))
+    panel.contentView=nil
+    XCTAssertNil(container.window)
+    XCTAssertTrue(renderer.isPaused,"A detached view must not keep requesting drawables")
+    XCTAssertTrue(view.isHidden)
+    XCTAssertTrue(container.blurSurface.layer?.isHidden ?? true)
+  }
+
+  @MainActor func testDismantledAnimationCannotRestartThroughLateCallbacks() throws {
+    let view=try XCTUnwrap(WaveRenderer.makeView())
+    let renderer=try XCTUnwrap(WaveRenderer(view:view,levelProvider:{ 0.6 }))
+    let container=WaveContainerView(waveView:view);container.renderer=renderer
+    container.frame=CGRect(x:0,y:0,width:640,height:168);container.layoutSubtreeIfNeeded()
+    let coordinator=MetalWaveView.Coordinator();coordinator.renderer=renderer
+    container.setPresented(true)
+    container.updateBlur(envelope:[Float](repeating:28,count:96))
+    MetalWaveView.dismantleNSView(container,coordinator:coordinator)
+    XCTAssertNil(coordinator.renderer)
+    XCTAssertTrue(renderer.isPaused)
+    XCTAssertNil(renderer.onEnvelope);XCTAssertNil(renderer.onInactive)
+    renderer.isPaused=false;renderer.shutdown();container.setPresented(true)
+    XCTAssertTrue(renderer.isPaused,"Late window callbacks cannot restart a dismantled renderer")
+    XCTAssertTrue(view.isHidden)
+    XCTAssertTrue(container.blurSurface.layer?.isHidden ?? true)
+    XCTAssertNil(renderer.onEnvelope);XCTAssertNil(renderer.onInactive)
+  }
+
+  private final class DisplayDelegate: NSObject, CAMetalDisplayLinkDelegate {
+    func metalDisplayLink(_ link:CAMetalDisplayLink,needsUpdate update:CAMetalDisplayLink.Update) {}
+  }
+  private final class WeakLoop {
+    weak var loop:WaveDisplayLoop?
+    weak var layer:CAMetalLayer?
+    init(_ loop:WaveDisplayLoop,_ layer:CAMetalLayer) { self.loop=loop;self.layer=layer }
+  }
+  @MainActor func testDisplayLinkStartStopRacesReleaseLayerAndWorker() async throws {
+    let device=try XCTUnwrap(MTLCreateSystemDefaultDevice())
+    let delegate=DisplayDelegate()
+    var references:[WeakLoop]=[]
+    for iteration in 0..<80 {
+      autoreleasepool {
+        let layer=CAMetalLayer();layer.device=device;layer.drawableSize=CGSize(width:640,height:168)
+        let loop=WaveDisplayLoop(layer:layer,delegate:delegate)
+        references.append(WeakLoop(loop,layer))
+        if iteration % 2 == 0 { loop.start() }
+        loop.setPaused(false);loop.start();loop.setPaused(true)
+        loop.stop();loop.stop();loop.setPaused(false);loop.start()
+      }
+      if iteration % 10 == 0 { try await Task.sleep(for:.milliseconds(20)) }
+    }
+    for _ in 0..<100 {
+      if references.allSatisfy({ $0.loop == nil && $0.layer == nil }) { break }
+      try await Task.sleep(for:.milliseconds(20))
+    }
+    XCTAssertEqual(references.filter { $0.loop != nil }.count,0,"No worker retained after shutdown")
+    XCTAssertEqual(references.filter { $0.layer != nil }.count,0,"Layer lifetime extends through invalidation, then ends")
+  }
+
   func testAudioSignalUsesPhysicalWindowAndRejectsLateOlderSession() {
     let signal = WaveAudioSignal()
     let old = HeldDictationSession(at: 1)

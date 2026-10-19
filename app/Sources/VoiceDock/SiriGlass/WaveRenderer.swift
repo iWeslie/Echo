@@ -112,6 +112,7 @@ final class WaveMTKView: NSView {
     nonisolated let frameMetrics: WaveFrameMetrics
     private weak var view: WaveMTKView?
     private var settingsTimer: Timer?
+    private var stopped=false
     var onEnvelope: (@Sendable ([Float]) -> Void)? {
         get { core.envelopeCallback }
         set { core.setEnvelopeCallback(newValue) }
@@ -152,6 +153,7 @@ final class WaveMTKView: NSView {
     var isPaused: Bool {
         get { core.isPaused }
         set {
+            guard !stopped else { return }
             if !newValue {
                 view?.publishConfiguration()
                 CATransaction.flush()
@@ -162,7 +164,14 @@ final class WaveMTKView: NSView {
     func auditPixels(width: Int, height: Int, scale: Float, light: Bool, level: Float) -> [SIMD4<Float>]? {
         core.auditPixels(width: width, height: height, scale: scale, light: light, level: level)
     }
-    isolated deinit { settingsTimer?.invalidate() }
+    func shutdown() {
+        guard !stopped else { return }
+        stopped=true
+        settingsTimer?.invalidate();settingsTimer=nil
+        view?.displayConfigurationChanged=nil
+        core.shutdown()
+    }
+    isolated deinit { settingsTimer?.invalidate();core.shutdown() }
 }
 
 /// All model state, GPU encoders and mutable frame buffers have one drawing
@@ -184,6 +193,7 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
     private let stateLock = NSLock()
     private var configuration = WaveDisplayConfiguration()
     private var paused = true
+    private var stopped = false
     private var generation = 0
     private var callback: (@Sendable ([Float]) -> Void)?
     private var inactive: (@Sendable () -> Void)?
@@ -225,7 +235,9 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
     }
     var isPaused: Bool { stateLock.lock(); defer { stateLock.unlock() }; return paused }
     func setPaused(_ value: Bool) {
-        stateLock.lock(); paused = value; generation += 1; stateLock.unlock()
+        stateLock.lock()
+        guard !stopped else { stateLock.unlock();return }
+        paused = value; generation += 1; stateLock.unlock()
         loop.setPaused(value)
         if !value { loop.start() }
     }
@@ -236,10 +248,17 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
         stateLock.lock(); defer { stateLock.unlock() }; return inactive
     }
     func setEnvelopeCallback(_ value: (@Sendable ([Float]) -> Void)?) {
-        stateLock.lock(); callback = value; stateLock.unlock()
+        stateLock.lock(); if !stopped { callback = value }; stateLock.unlock()
     }
     func setInactiveCallback(_ value: (@Sendable () -> Void)?) {
-        stateLock.lock(); inactive = value; stateLock.unlock()
+        stateLock.lock(); if !stopped { inactive = value }; stateLock.unlock()
+    }
+    func shutdown() {
+        stateLock.lock()
+        guard !stopped else { stateLock.unlock();return }
+        stopped=true;paused=true;generation += 1;callback=nil;inactive=nil
+        stateLock.unlock()
+        loop?.stop()
     }
     deinit { loop?.stop() }
     func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
