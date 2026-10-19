@@ -117,6 +117,8 @@ final class SiriGlassTests: XCTestCase {
     guard let data = try? Data(contentsOf: controlURL),
       let control = try JSONSerialization.jsonObject(with: data) as? [String: Any],
       control["active"] as? Bool == true,
+      control["balloon_mb"] as? Int == 4096,
+      control["pressure_level"] as? Int == 2,
       let updated = control["epoch"] as? Double, Date().timeIntervalSince1970 - updated < 120
     else { throw XCTSkip("Run with the bounded dictation pressure probe") }
     let signal = WaveAudioSignal()

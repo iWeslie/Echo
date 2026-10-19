@@ -45,6 +45,27 @@ def available_memory_mb():
         return None
 
 
+@functools.lru_cache(maxsize=1)
+def _pressure_kernel():
+    lib = ctypes.CDLL('/usr/lib/libSystem.B.dylib')
+    lib.sysctlbyname.argtypes = [ctypes.c_char_p,ctypes.c_void_p,ctypes.POINTER(ctypes.c_size_t),ctypes.c_void_p,ctypes.c_size_t]
+    lib.sysctlbyname.restype = ctypes.c_int
+    return lib
+
+
+def system_memory_pressure_level():
+    """Read-only dispatch flags (1/2/4); unknown must not mean recovered."""
+    if sys.platform != 'darwin':
+        return None
+    try:
+        value, size = ctypes.c_uint32(), ctypes.c_size_t(4)
+        if _pressure_kernel().sysctlbyname(b'kern.memorystatus_vm_pressure_level',ctypes.byref(value),ctypes.byref(size),None,0):
+            return None
+        return value.value if size.value == 4 and value.value in (1,2,4) else None
+    except (AttributeError,OSError,ValueError):
+        return None
+
+
 def track_background(pid, role):
     with _BACKGROUND_LOCK: _BACKGROUND_PROCESSES[pid]=role
 

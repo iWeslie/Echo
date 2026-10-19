@@ -168,6 +168,7 @@ def record_memory_sample():
 
 async def memory_sampling():
     while True:
+        correction_worker.check_memory_budget()
         try:
             await asyncio.to_thread(record_memory_sample)
         except (OSError,sqlite3.Error):

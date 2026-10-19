@@ -200,7 +200,7 @@ final class PhysicalDictationTrace: @unchecked Sendable {
                 "realtime_priority_active", "refinement_skipped_for_latency"] {
       if let value = event[key] as? NSNumber { state[key] = value }
     }
-    for (group, keys) in ["performance": ["max_decode_ms", "max_inbox_packets", "max_finish_ms", "max_decoder_init_ms", "max_owner_wait_ms", "speech_residency_mb"],
+    for (group, keys) in ["performance": ["max_decode_ms", "max_inbox_packets", "max_finish_ms", "max_decoder_init_ms", "max_owner_wait_ms", "speech_residency_mb", "coalesced_audio_packets"],
                           "latency_ms": ["tail", "second_pass"]] {
       guard let values = event[group] as? [String: Any] else { continue }
       for key in keys {

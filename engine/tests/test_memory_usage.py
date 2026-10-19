@@ -6,6 +6,18 @@ import pytest
 from types import SimpleNamespace
 from voicedock import memory_usage as m
 
+
+@pytest.mark.parametrize('raw,size,result,expected',[(1,4,0,1),(2,4,0,2),(4,4,0,4),(3,4,0,None),(2,2,0,None),(2,4,1,None)])
+def test_system_pressure_reads_exported_flags_without_modifying_system(monkeypatch,raw,size,result,expected):
+    class API:
+        def sysctlbyname(self,name,value,length,new,new_length):
+            assert name==b'kern.memorystatus_vm_pressure_level' and new is None and new_length==0
+            value._obj.value=raw;length._obj.value=size
+            return result
+    monkeypatch.setattr(m.sys,'platform','darwin')
+    monkeypatch.setattr(m,'_pressure_kernel',lambda:API())
+    assert m.system_memory_pressure_level()==expected
+
 def test_memory_history_is_bounded_persistent_and_uses_only_own_processes(tmp_path,monkeypatch):
     clock=[100000.0]
     monkeypatch.setattr(m.time,'time',lambda:clock[0])

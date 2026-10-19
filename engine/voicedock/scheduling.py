@@ -5,6 +5,7 @@ import importlib
 import sys
 
 _counts = dict(started=0, ended=0, unavailable=0)
+SPEECH_RESIDENCY_IDLE_SECONDS = 45
 
 
 @functools.lru_cache(maxsize=1)

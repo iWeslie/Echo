@@ -22,7 +22,7 @@ class Events:
 
 class Decoder:
     def __init__(self, context): pass
-    def feed(self, audio): return '语音', ''
+    def feed(self, audio, catch_up=False): return '语音', ''
     def finish(self): return '语音。', {'chunks_processed': 1}
 
 
@@ -101,6 +101,50 @@ def test_cancellation_during_residency_acquisition_still_releases_lease(monkeypa
             await asr.session(Socket(),Events(),{},dict(history_enabled=False))
     asyncio.run(run())
     assert calls==['acquire','release'] and all(f.closed for f in temporary)
+
+
+@pytest.mark.parametrize('auto_endpoint',[False,True])
+def test_pressure_catchup_retains_every_sample_and_stop_marker_without_changing_auto_endpoint(monkeypatch,auto_endpoint):
+    install_fakes(monkeypatch)
+    monkeypatch.setattr(asr.correction_worker,'memory_pressure',True)
+    received=[];modes=[]
+    def feed(self,audio,catch_up=False):
+        received.append(audio.copy());modes.append(catch_up)
+        return '完整语音',''
+    monkeypatch.setattr(Decoder,'feed',feed)
+    async def run():
+        ws,events=Socket(),Events()
+        audio=(np.arange(48*320)%4000+1000).astype('<i2')
+        for offset in range(0,len(audio),320):
+            await ws.queue.put({'bytes':audio[offset:offset+320].tobytes()})
+        await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws,events,dict(two_pass=False,auto_endpoint=auto_endpoint),dict(history_enabled=False))
+        np.testing.assert_array_equal(np.concatenate(received),audio.astype(np.float32)/32768)
+        assert len(modes)==(3 if auto_endpoint else 1)
+        assert modes==([False]*3 if auto_endpoint else [True])
+        final=next(v for k,v in events.items if k=='final')
+        assert final['performance']['coalesced_audio_packets']==(0 if auto_endpoint else 47)
+    asyncio.run(run())
+
+
+def test_decoder_catchup_encodes_all_buffered_audio_in_one_refresh(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    decoded=[]
+    def initialize(**kwargs):
+        return SimpleNamespace(chunk_id=8,chunk_size_samples=10240,buffer=np.zeros(5120),text='',stable_text='')
+    def feed(audio,state,model):
+        state.buffer=np.concatenate([state.buffer,audio])
+        while len(state.buffer)>=state.chunk_size_samples:
+            decoded.append(state.chunk_size_samples)
+            state.buffer=state.buffer[state.chunk_size_samples:];state.chunk_id+=1
+        return state
+    monkeypatch.setitem(sys.modules,'mlx_qwen3_asr.streaming',SimpleNamespace(init_streaming=initialize,feed_audio=feed))
+    monkeypatch.setattr(asr.models,'load',lambda mid:None)
+    monkeypatch.setitem(asr.models.paths,asr.models.active_asr,'cached-test-model')
+    monkeypatch.setitem(asr.models.loaded,asr.models.active_asr,object())
+    decoder=asr.Decoder({});decoder.feed(np.zeros(16000),catch_up=True)
+    assert decoded==[21120] and len(decoder.state.buffer)==0
 
 
 def test_pressure_skips_optional_passes_but_keeps_every_word_and_final(monkeypatch):

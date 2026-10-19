@@ -7,7 +7,7 @@ import threading
 import time
 from pathlib import Path
 from .models import models
-from .memory_usage import available_memory_mb
+from .memory_usage import available_memory_mb, system_memory_pressure_level
 
 
 class CorrectionWorker:
@@ -24,6 +24,7 @@ class CorrectionWorker:
         self.model_id = None
         self.idle_released = False
         self.memory_pressure = False
+        self.system_pressure_limited = False
         self.latency_limited = False
         self.healthy_decodes = 0
         self.pause_task = None
@@ -33,7 +34,7 @@ class CorrectionWorker:
 
     @property
     def realtime_limited(self):
-        return self.memory_pressure or self.memory_budget_limited or self.latency_limited or time.monotonic() < self.cooldown_until
+        return self.memory_pressure or self.system_pressure_limited or self.memory_budget_limited or self.latency_limited or time.monotonic() < self.cooldown_until
 
     def pause_review(self):
         if self.pause_task is None or self.pause_task.done():
@@ -44,6 +45,13 @@ class CorrectionWorker:
         if not force and now - self.last_memory_check < 1:
             return
         self.last_memory_check = now
+        pressure = system_memory_pressure_level()
+        if pressure in (2,4):
+            self.system_pressure_limited = True
+            self.pause_review()
+        elif pressure == 1 and self.system_pressure_limited:
+            self.system_pressure_limited = False
+            self.cooldown_until = max(self.cooldown_until, now + 15)
         available = available_memory_mb()
         if available is not None and available < 3072:
             self.memory_budget_limited = True

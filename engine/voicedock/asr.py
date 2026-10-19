@@ -11,7 +11,7 @@ from .models import models, compute, context_hint
 from . import store
 from .asr_language import FORCED_LANGUAGE, SnapshotGuard, supported, DecodeBudgetExceeded
 from .context_worker_client import worker as correction_worker
-from .scheduling import speech_call, SpeechResidency
+from .scheduling import speech_call, SpeechResidency, SPEECH_RESIDENCY_IDLE_SECONDS
 
 speech_memory = SpeechResidency()
 
@@ -99,7 +99,7 @@ class Decoder:
             self.state.text = text
         return text, self.state.stable_text
 
-    def feed(self, audio):
+    def feed(self, audio, catch_up=False):
         from mlx_qwen3_asr.streaming import feed_audio
 
         # Keep the first words fast, then amortize repeated window decoding so
@@ -107,6 +107,12 @@ class Decoder:
         # feed_audio retains any partial batch; no input samples are discarded.
         if self.state.chunk_id >= 8 or (self.state.chunk_id >= 1 and correction_worker.realtime_limited):
             self.state.chunk_size_samples = 10240
+        else:
+            self.state.chunk_size_samples = 5120
+        if catch_up:
+            # Skip stale intermediate hypotheses, never audio. Encode the full
+            # retained prefix plus every queued sample in one refresh.
+            self.state.chunk_size_samples = max(self.state.chunk_size_samples, len(self.state.buffer) + len(audio))
         self.state = feed_audio(audio, self.state, model=self.model)
         return self._text()
 
@@ -216,6 +222,7 @@ async def session(ws, events, start, config):
     max_decoder_init_ms = 0.0
     max_owner_wait_ms = 0.0
     max_inbox_packets = 0
+    coalesced_audio_packets = 0
     correction_worker.check_memory_budget(force=True)
     latency_constrained = correction_worker.realtime_limited
     accuracy_cancelled = AccuracyCancellation(cancelled)
@@ -284,6 +291,7 @@ async def session(ws, events, start, config):
 
     receiver = asyncio.create_task(receive())
     residency_acquired = False
+    input_stopped = False
     try:
         # compute drains submitted owner work before rethrowing cancellation.
         # Pair its lease even if cancellation arrives during acquisition.
@@ -292,12 +300,30 @@ async def session(ws, events, start, config):
         if corrector:
             await corrector.begin()
         while not cancelled.is_set():
+            if input_stopped:
+                break
             max_inbox_packets = max(max_inbox_packets, inbox.qsize())
             packet = await inbox.get()
             if isinstance(packet, Exception):
                 raise packet
             if packet is None:
                 break
+            catch_up = False
+            if not start.get('auto_endpoint',False) and inbox.qsize() >= 16 and (latency_constrained or correction_worker.realtime_limited):
+                packets, queued_bytes = [packet], len(packet)
+                while not inbox.empty() and queued_bytes < 40960:
+                    queued = inbox.get_nowait()
+                    if isinstance(queued,Exception):
+                        raise queued
+                    if queued is None:
+                        input_stopped = True
+                        break
+                    packets.append(queued)
+                    queued_bytes += len(queued)
+                if len(packets) > 1:
+                    coalesced_audio_packets += len(packets)-1
+                    packet = b''.join(packets)
+                    catch_up = True
             audio = np.frombuffer(packet, dtype="<i2").astype(np.float32) / 32768
             total_samples += len(audio)
             rms = float(np.sqrt(np.mean(audio * audio))) if len(audio) else 0
@@ -324,7 +350,10 @@ async def session(ws, events, start, config):
             pending = np.concatenate([pending, audio])
             if len(pending) >= 5120:
                 decode_began = time.monotonic()
-                text, stable = await measured_voice(decoder.feed, pending)
+                if catch_up:
+                    text, stable = await measured_voice(decoder.feed, pending, True)
+                else:
+                    text, stable = await measured_voice(decoder.feed, pending)
                 elapsed_ms = (time.monotonic() - decode_began) * 1000
                 max_decode_ms = max(max_decode_ms, elapsed_ms)
                 latency_constrained |= correction_worker.note_decode(elapsed_ms, len(pending) / 16, inbox.qsize())
@@ -437,7 +466,7 @@ async def session(ws, events, start, config):
                           filler_cleanup_enabled=remove_fillers,
                           filler_cleanup_updates=cleaned_updates,
                           filler_removed_characters=before_cleanup-len(committed),
-                          performance=dict(max_decode_ms=max_decode_ms,max_inbox_packets=max_inbox_packets,
+                          performance=dict(max_decode_ms=max_decode_ms,max_inbox_packets=max_inbox_packets,coalesced_audio_packets=coalesced_audio_packets,
                               max_finish_ms=max_finish_ms,max_decoder_init_ms=max_decoder_init_ms,max_owner_wait_ms=max_owner_wait_ms,
                               speech_residency_mb=speech_memory.limit/1048576),
                           language_policy=dict(allowed=["zh","en"],rejected_updates=language_guard.rejected+sum(m.get("language_rejected_updates",0) for m in metrics)),
@@ -464,7 +493,7 @@ async def session(ws, events, start, config):
                 generation = speech_memory.release()
                 if generation is not None:
                     def arm_restore():
-                        loop.call_later(15, lambda: asyncio.create_task(
+                        loop.call_later(SPEECH_RESIDENCY_IDLE_SECONDS, lambda: asyncio.create_task(
                             compute(speech_memory.restore_if_idle, generation)))
                     loop.call_soon_threadsafe(arm_restore)
             await compute(release_residency)

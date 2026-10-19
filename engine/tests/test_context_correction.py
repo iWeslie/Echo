@@ -11,6 +11,28 @@ def stable_test_memory_headroom(monkeypatch):
     monkeypatch.setattr(context_worker_client,'available_memory_mb',lambda:8192)
 
 
+def test_live_system_pressure_without_native_notification_pauses_review_and_recovers_after_cooldown(monkeypatch):
+    from voicedock import context_worker_client as client
+    clock=[100.0];level=[2];closed=[]
+    monkeypatch.setattr(client.time,'monotonic',lambda:clock[0])
+    monkeypatch.setattr(client,'system_memory_pressure_level',lambda:level[0])
+    async def run():
+        worker=client.CorrectionWorker()
+        async def close():closed.append(True)
+        monkeypatch.setattr(worker,'close',close)
+        worker.check_memory_budget(force=True)
+        await asyncio.sleep(0)
+        assert worker.realtime_limited and closed and not worker.memory_pressure
+        assert not await worker.prepare()
+        level[0]=None;clock[0]+=2;worker.check_memory_budget(force=True)
+        assert worker.realtime_limited, 'Failed reads cannot signal recovery'
+        level[0]=1;clock[0]+=2;worker.check_memory_budget(force=True)
+        assert worker.realtime_limited and not worker.system_pressure_limited
+        clock[0]+=16;worker.check_memory_budget(force=True)
+        assert not worker.realtime_limited
+    asyncio.run(run())
+
+
 def test_cold_review_model_is_not_loaded_with_insufficient_working_memory(monkeypatch):
     from voicedock import context_worker_client
     worker=context_worker_client.CorrectionWorker()

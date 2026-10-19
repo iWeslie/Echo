@@ -5,8 +5,8 @@ engine under test. Memory is opt-in, capped at 4 GiB, and released on exit.
 """
 import argparse
 import asyncio
-import ctypes
 import json
+import importlib.metadata
 import mmap
 import os
 from pathlib import Path
@@ -46,7 +46,7 @@ if not models_link.exists():
 os.environ.update(VOICEDOCK_DATA=str(data_root), HF_HOME=str(args.cache_root/'huggingface'),
                   HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONDONTWRITEBYTECODE='1')
 sys.path.insert(0, str(args.module_root))
-from voicedock.memory_usage import available_memory_mb, process_memory, mlx_memory, configure_cache
+from voicedock.memory_usage import available_memory_mb, process_memory, mlx_memory, configure_cache, system_memory_pressure_level
 from voicedock.context_worker_client import worker
 from voicedock import asr, scheduling
 import numpy as np
@@ -54,16 +54,8 @@ import soundfile as sf
 probe_stop = None
 
 MIB = 1048576
-lib = ctypes.CDLL('/usr/lib/libSystem.B.dylib')
-lib.sysctlbyname.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t), ctypes.c_void_p, ctypes.c_size_t]
-
-
-def pressure_level():
-    # The sysctl converts internal levels to dispatch flags: 1/2/4.
-    value, size = ctypes.c_uint32(), ctypes.c_size_t(4)
-    if lib.sysctlbyname(b'kern.memorystatus_vm_pressure_level', ctypes.byref(value), ctypes.byref(size), None, 0):
-        return None
-    return value.value
+# Use the production read path; no simulated pressure notifications.
+pressure_level = system_memory_pressure_level
 
 
 def write_json(path, value):
@@ -182,22 +174,16 @@ async def main():
     for signum in [signal.SIGINT, signal.SIGTERM]:
         loop.add_signal_handler(signum, stopped.set)
     async def monitor():
-        previous_pressure = None
         while not stopped.is_set():
-            if time.monotonic()-began > 210:
+            if time.monotonic()-began > 270:
                 raise TimeoutError('Bounded probe time limit')
             if args.balloon_mb:
                 await asyncio.to_thread(balloon.adjust)
-            level = pressure_level()
-            if level != previous_pressure:
-                if level in [2, 4]:
-                    await worker.set_memory_pressure(True)
-                elif level == 1 and previous_pressure in [2, 4]:
-                    await worker.set_memory_pressure(False)
-                previous_pressure = level
+            worker.check_memory_budget()
             sample = dict(epoch=time.time(), available_mb=available_memory_mb(), pressure_level=pressure_level(),
                 balloon_mb=balloon.mb, reviewer_ready=worker.ready,
-                reviewer_memory_mb=worker.memory_mb, realtime_limited=worker.realtime_limited)
+                reviewer_memory_mb=worker.memory_mb, realtime_limited=worker.realtime_limited,
+                native_pressure_notified=worker.memory_pressure, polled_pressure_limited=worker.system_pressure_limited)
             samples.append(sample)
             if len(samples)>600: samples.pop(0)
             if armed[0]: write_json(args.control, dict(active=True, pid=os.getpid(), **sample))
@@ -209,8 +195,6 @@ async def main():
     try:
         if not args.hold_seconds:
             await asr.compute(configure_cache)
-            if pressure_level() in [2, 4]:
-                await worker.set_memory_pressure(True)
             # Warm review before ASR to exercise real release of its weights.
             reviewer_warmed = await worker.prepare()
             prepared = await asr.compute(asr.prepare)
@@ -244,7 +228,7 @@ async def main():
                 trials.append(await replay(audio_file(path), 'handoff_'+str(index+1)))
             balloon.release()
             trials.append(await replay(fixture, 'after_release'))
-            await asyncio.sleep(16)  # Verify the speech-only residency grace ends.
+            await asyncio.sleep(scheduling.SPEECH_RESIDENCY_IDLE_SECONDS + 1)
     except BaseException as exc:
         error = repr(exc)
         raise
@@ -255,7 +239,9 @@ async def main():
         balloon.release()
         await worker.close()
         write_json(args.control, dict(active=False, epoch=time.time(), pid=os.getpid(), balloon_mb=0))
-        result = dict(module=asr.__file__, duration_seconds=time.monotonic()-began, trials=trials, samples=samples,
+        result = dict(compute_runtime={name:importlib.metadata.version(name) for name in ['mlx','mlx-metal']},
+            residency_refresh_interval_ms=os.getenv('MLX_METAL_RESIDENCY_REFRESH_INTERVAL_MS'),
+            module=asr.__file__, duration_seconds=time.monotonic()-began, trials=trials, samples=samples,
             max_balloon_mb=balloon.peak_mb, safety_releases=balloon.safety_releases,
             reviewer_warmed=reviewer_warmed, all_balloon_memory_released=not balloon.blocks,
             speech_qos=scheduling.metrics(),
@@ -265,6 +251,6 @@ async def main():
 
 
 async def bounded():
-    await asyncio.wait_for(main(), 210)
+    await asyncio.wait_for(main(), 270)
 
 asyncio.run(bounded())
