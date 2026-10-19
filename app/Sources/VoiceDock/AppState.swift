@@ -156,7 +156,8 @@ import SwiftUI
       }
       guard !self.recording else { return }
       self.insertion.lockTarget(readContext: self.readContext)
-      self.hud.anchor = self.insertion.caretRect()
+      self.hud.anchor = UserDefaults.standard.string(forKey: "hudPosition") == "caret"
+        ? self.insertion.caretRect() : nil
       self.hud.show("按住开始听写")
     }
     hotkey.onDown = { [weak self] in
@@ -322,7 +323,10 @@ import SwiftUI
       queuedDictations.removeAll { $0 === pending }
       return
     }
-    hud.anchor = pending.target.caretRect()
+    // The bottom waveform needs no editor bounds. Avoid a synchronous AX
+    // round-trip before starting recognition unless caret placement is selected.
+    hud.anchor = UserDefaults.standard.string(forKey: "hudPosition") == "caret"
+      ? pending.target.caretRect() : nil
     if session.window.isHeld {
       hud.show("正在聆听")
       hud.state.listening = true
