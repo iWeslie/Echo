@@ -478,3 +478,9 @@ c6719ee 已完成 Release 构建与固定证书签名；39 个可执行段与构
 核对本机 macOS 27 SDK 的 CGEventKeyboardSetUnicodeString 声明，并参考 Hammerspoon `keyStrokes` 为 down／up 都设置 Unicode 的实现：https://github.com/Hammerspoon/hammerspoon/blob/master/extensions/eventtap/libeventtap.m 。该 SDK 明确部分框架可能自行翻译虚拟按键，因此事件构造测试不能替代 QQ 下双拼／英文的本人写入复测。没有操作系统设置隐藏全局输入提示，也未加入剪贴板路径。原声学引擎、实时调度、SiriGlass／模糊／SDR 策略均不变。新增事件回归检查中英、Emoji、换行、长分块、down/up 一致、空更新不产生 A、修饰键和本应用标记；原生回归、正式安装与输入法视觉复测随后读回。
 
 输入法稳定核心 2c190b3 已完成 109 项原生回归、Release、固定证书签名及 39 个执行段核对，并更新启动于 `/Applications/VoiceDock.app`；三项权限与 Fn 监听已通过自身设置读回。安装 SHA-256 为 aa172c16d115fd170b5d84b2fdb25116e815d3bda1b82bc59298ad24f8abfa0f；35 份内置引擎文件一致，引擎源码相对 841068b 未改动，保留该版 426 项引擎测试基线。实际安装可执行文件的未定义符号中已没有 TISSelectInputSource。旧版备份 `outputs/qa/installed-before-input-source-stability.app`。已隐藏应用并请求本人在 QQ 双拼／英文下各做一次 Fn；菜单栏、蓝色 A 和实际写入的视觉验收仍等待结果，未记为通过。复测期间仅只读本机日志，不操作 QQ 或探测输入框结构。
+
+### QQ 双拼／英文输入法本人复测通过
+
+用户明确回复“两种都稳定，文字完整且持续出现”。据此，2c190b3 在 QQ 的双拼／英文菜单栏图标保持、蓝色 A 不再反复出现及本人可见完整连续出字，本轮验收通过。只读日志对应本机 18:31（Europe/Rome）的四条 QQ 记录，三条有人声并产生文字，一条 1.2 秒短按记录为 no_speech_detected；均保留原始结果。两条收尾有 caret_or_focus_changed／editor_write_unconfirmed，未记录具体物理原因，不擅自归因，也不把本人视觉通过改写成全部机器尾稿确认。日志未额外读取或关联每段的输入法标识。没有操作 QQ 界面、发送消息或探测输入框结构。
+
+关闭本次输入法反复切换及蓝色 A 反复出现的已复现场景；不据此推断任意编辑器、所有内存压力或长期稳定性全部通过。实时优先标志在本轮 QQ 日志中生效，保留高负载专项验收的独立边界。证据 `outputs/qa/input-source-stability-physical-acceptance.json`，交付汇总 `outputs/input-source-stability-delivery-verification.json`。本轮只更新验收记录，应用和引擎代码不变，无需重装或重新授权。
