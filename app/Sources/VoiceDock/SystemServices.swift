@@ -336,6 +336,13 @@ enum VoiceDockInputEvent {
   private var originalSelection = ""
   private var preparation = InitialDictationPreparation()
   var preparationRefreshes: Int { preparation.refreshes }
+  var targetPreparation: [String: Int] {
+    ["caret_owned_keyboard": caretWriter == nil ? 0 : 1,
+     "tracked_revision": revision == nil ? 0 : 1,
+     "initial_selection_location": initialRange?.location ?? -1,
+     "initial_selection_length": initialRange?.length ?? -1,
+     "input_method": rule.method == "ax" ? 1 : rule.method == "unicode" ? 2 : rule.method == "auto" ? 0 : 3]
+  }
   private var focusObservation: [String: Int] = [:]
   private(set) var liveRevisionStatus = "not_attempted"
   private(set) var writeObservation: [String: Int] = [:]
@@ -688,8 +695,8 @@ enum VoiceDockInputEvent {
         initialRange = CFRange(location: selection.location, length: selection.length)
         revision = TrackedTextRevision(value: value, range: selection)
         if let span = Range(selection, in: value) { originalSelection = String(value[span]) }
-        if bundleIdentifier == "com.tencent.qq", ["auto", "unicode"].contains(rule.method),
-          selection.length == 0, let revision {
+        if DictationKeyboardCompatibility.usesOwnedCaret(application: bundleIdentifier, method: rule.method),
+          let revision {
           let identity = targetIdentity
           caretWriter = CaretOwnedDictationWriter(revision: revision,
             allowed: { [weak self] in

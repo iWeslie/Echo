@@ -316,7 +316,7 @@ import SwiftUI
     if target == nil { pending.target.lockTarget(readContext: false, caretGeneration: session.caretGeneration) }
     pending.targetReady = ProcessInfo.processInfo.systemUptime
     debug.record("hold_target_ready", values: ["secure": pending.target.secure ? 1 : 0,
-      "enabled": pending.target.rule.enabled ? 1 : 0], capture: session.id)
+      "enabled": pending.target.rule.enabled ? 1 : 0].merging(pending.target.targetPreparation) { _, new in new }, capture: session.id)
     guard pending.target.rule.enabled, !pending.target.secure else {
       hotkey.fnRecorder.discard(session)
       if queuedCapture === pending { queuedCapture = nil }
@@ -407,7 +407,7 @@ import SwiftUI
     hypothesis = DictationHypothesis(text: "", stableScalars: 0)
     debug.record("recognition_starting", capture: buffered?.session.id)
     dictationDiagnostics.begin(focus: insertion.focusStatus, beganAt: buffered?.began,
-      application: insertion.bundleIdentifier)
+      application: insertion.bundleIdentifier, preparation: insertion.targetPreparation)
     insertion.onWriteEvent = { [weak self] event in
       guard let self, self.dictationGeneration == generation else { return }
       self.dictationDiagnostics.writeEvent(event)

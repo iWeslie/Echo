@@ -390,6 +390,7 @@ final class SiriWaveIOS9Tests: XCTestCase {
 @MainActor private final class CaretEditorFixture {
   var value: String
   var caret: Int
+  var selectionLength = 0
   var focused = true
   let interactions = DictationCaretInteractions()
   var sends = 0
@@ -411,8 +412,8 @@ final class SiriWaveIOS9Tests: XCTestCase {
     return insert(text)
   }
   private func insert(_ text: String) -> Bool {
-    guard let range = Range(NSRange(location: caret, length: 0), in: value) else { return false }
-    value.replaceSubrange(range, with: text); caret += text.utf16.count; return true
+    guard let range = Range(NSRange(location: caret, length: selectionLength), in: value) else { return false }
+    value.replaceSubrange(range, with: text); caret += text.utf16.count; selectionLength = 0; return true
   }
   func delete(_ count: Int) -> Bool {
     guard let end = Range(NSRange(location: caret, length: 0), in: value)?.lowerBound else { return false }
@@ -422,10 +423,10 @@ final class SiriWaveIOS9Tests: XCTestCase {
     let start = value.index(end, offsetBy: -count)
     value.removeSubrange(start..<end); caret -= removed.utf16.count; deletions += count; return true
   }
-  func writer(predictedCaret: Int? = nil) throws -> CaretOwnedDictationWriter {
+  func writer(predictedCaret: Int? = nil, predictedSelectionLength: Int = 0) throws -> CaretOwnedDictationWriter {
     let generation = interactions.generation
     let revision = try XCTUnwrap(TrackedTextRevision(value: value,
-      range: NSRange(location: predictedCaret ?? caret, length: 0)))
+      range: NSRange(location: predictedCaret ?? caret, length: predictedSelectionLength)))
     return CaretOwnedDictationWriter(revision: revision,
       allowed: { self.focused && self.interactions.generation == generation },
       read: {
@@ -439,6 +440,63 @@ final class SiriWaveIOS9Tests: XCTestCase {
 }
 
 extension LiveDictationTests {
+  func testQQKeyboardCompatibilityDoesNotDependOnAnInitialCollapsedSelection() {
+    XCTAssertTrue(DictationKeyboardCompatibility.usesOwnedCaret(application: "com.tencent.qq", method: "auto"))
+    XCTAssertTrue(DictationKeyboardCompatibility.usesOwnedCaret(application: "com.tencent.qq", method: "unicode"))
+    XCTAssertFalse(DictationKeyboardCompatibility.usesOwnedCaret(application: "com.tencent.qq", method: "ax"))
+    XCTAssertFalse(DictationKeyboardCompatibility.usesOwnedCaret(application: "other.editor", method: "auto"))
+  }
+  @MainActor func testQQFirstInputReplacesRealSelectionWithoutBackspacingOrDroppingCommonPrefix() async throws {
+    let editor = CaretEditorFixture(prefix: "保留：", suffix: "测试旧词。后文")
+    editor.selectionLength = 4
+    let writer = try editor.writer(predictedSelectionLength: 4)
+    let first = await writer.update("测试新词")
+    XCTAssertTrue(first)
+    XCTAssertEqual(editor.value, "保留：测试新词。后文")
+    XCTAssertEqual(editor.deletions, 0)
+    let second = await writer.update("测试正确的新词", finalizing: true)
+    XCTAssertTrue(second)
+    XCTAssertEqual(editor.value, "保留：测试正确的新词。后文")
+  }
+  @MainActor func testQQStaleNonemptySelectionUsesActualCaretAndPreservesEntireOriginalText() async throws {
+    let editor = CaretEditorFixture(prefix: "原文：", suffix: "。后文")
+    let writer = try editor.writer(predictedCaret: 0, predictedSelectionLength: 3)
+    let first = await writer.update("完整听写")
+    XCTAssertTrue(first)
+    XCTAssertEqual(editor.value, "原文：完整听写。后文")
+    XCTAssertEqual(editor.deletions, 0)
+    let second = await writer.update("完整且连续的听写", finalizing: true)
+    XCTAssertTrue(second)
+    XCTAssertEqual(editor.value, "原文：完整且连续的听写。后文")
+  }
+  @MainActor func testQQEmptyFirstHypothesisKeepsSelectedTextAndEqualReplacementStillOwnsItsSpan() async throws {
+    let editor = CaretEditorFixture(prefix: "保留：", suffix: "太牛。后文")
+    editor.selectionLength = 2
+    let writer = try editor.writer(predictedSelectionLength: 2)
+    let empty = await writer.update("")
+    XCTAssertTrue(empty)
+    XCTAssertEqual(editor.value, "保留：太牛。后文")
+    XCTAssertEqual(editor.sends, 0)
+    let first = await writer.update("太牛")
+    XCTAssertTrue(first)
+    XCTAssertEqual(editor.sends, 1)
+    XCTAssertTrue(writer.hasConfirmed)
+    let second = await writer.update("太牛了，简直！", finalizing: true)
+    XCTAssertTrue(second)
+    XCTAssertEqual(editor.value, "保留：太牛了，简直！。后文")
+    XCTAssertEqual(editor.deletions, 0)
+  }
+  @MainActor func testQQStaleSelectionWaitsForChunkedInsertionWithoutResending() async throws {
+    let editor = CaretEditorFixture(); editor.delayReads = 5
+    let writer = try editor.writer(predictedCaret: 0, predictedSelectionLength: 3)
+    let first = await writer.update("连续完整的一句话")
+    XCTAssertTrue(first)
+    let final = await writer.update("连续完整的一句话", finalizing: true)
+    XCTAssertTrue(final)
+    XCTAssertEqual(editor.value, "原文：连续完整的一句话。后文")
+    XCTAssertEqual(editor.sends, 1)
+    XCTAssertEqual(editor.deletions, 0)
+  }
   @MainActor func testQQCaretWriterWritesWholeSentenceWithoutSelectionAPIsAndReanchorsFirstCaret() async throws {
     let editor = CaretEditorFixture()
     let writer = try editor.writer(predictedCaret: 0)

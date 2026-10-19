@@ -168,7 +168,8 @@ struct TrackedTextRevision {
     guard range.length == 0, selection.length == 0 else { return nil }
     return Self(value: value, range: selection)
   }
-  func mutation(currentValue: String, replacement: String, preserveSuffix: Bool = true) -> Mutation? {
+  func mutation(currentValue: String, replacement: String, preserveSuffix: Bool = true,
+                preservePrefix: Bool = true) -> Mutation? {
     guard currentValue.utf16.elementsEqual(expectedValue.utf16),
       let swiftRange = Range(range, in: currentValue)
     else {
@@ -181,7 +182,7 @@ struct TrackedTextRevision {
     let owned = String(currentValue[swiftRange])
     var prefix = owned.startIndex
     var next = replacement.startIndex
-    while prefix < owned.endIndex, next < replacement.endIndex,
+    while preservePrefix, prefix < owned.endIndex, next < replacement.endIndex,
       String(owned[prefix]).utf16.elementsEqual(String(replacement[next]).utf16) {
       prefix = owned.index(after: prefix)
       next = replacement.index(after: next)
@@ -316,6 +317,7 @@ struct PendingDictationWrite {
   var allowsInitialValueRefresh = false
   var allowsIntermediateKeyboardInput = false
   var allowsOwnedCaretRelocation = false
+  var allowsFirstKeyboardInsertion = false
   enum Acknowledgement {
     case applied(TrackedTextRevision)
     case waiting
@@ -358,10 +360,15 @@ struct PendingDictationWrite {
     }
     if allowsOwnedCaretRelocation,
       let relocated = ownedInsertion(in: value) { return relocated }
+    // A stale selected range can describe a nonempty selection while the real
+    // keyboard caret is collapsed. The first key event deletes nothing: accept
+    // its exact insertion only if the entire original document is preserved.
+    if allowsFirstKeyboardInsertion,
+      let inserted = ownedInsertion(in: value, preserving: before.expectedValue) { return inserted }
     // A first edit can replace an editor's stale, presentation-only AX value.
     // Adopt only when the ENTIRE observed field is exactly our newly inserted
     // text (optionally its terminal newline). No other text can be overwritten.
-    if allowsInitialValueRefresh, before.range.length == 0,
+    if allowsInitialValueRefresh, (before.range.length == 0 || allowsFirstKeyboardInsertion),
       !mutation.replacement.isEmpty {
       let inserted = mutation.replacement
       if value.utf16.elementsEqual(inserted.utf16)
@@ -381,6 +388,9 @@ struct PendingDictationWrite {
     guard let span = Range(before.range, in: before.expectedValue) else { return nil }
     var old = before.expectedValue
     old.removeSubrange(span)
+    return ownedInsertion(in: value, preserving: old)
+  }
+  private func ownedInsertion(in value: String, preserving old: String) -> Acknowledgement? {
     let added = value.utf16.count - old.utf16.count
     let full = mutation.replacement
     guard added > 0, added <= full.utf16.count else { return nil }
@@ -410,6 +420,12 @@ struct PendingDictationWrite {
     return .applied(revision)
   }
 
+}
+
+enum DictationKeyboardCompatibility {
+  static func usesOwnedCaret(application: String, method: String) -> Bool {
+    application == "com.tencent.qq" && ["auto", "unicode"].contains(method)
+  }
 }
 
 /// Some custom text fields expose their placeholder as AXValue while empty.
@@ -496,21 +512,29 @@ final class DictationCaretInteractions: @unchecked Sendable {
       if !failed && (finalizing || cancelling) { return block("editor_write_timeout") }
       return !failed
     }
+    if !hasSent && text.isEmpty { status = "verified_unchanged"; return true }
     guard let value = read() else { return block("target_value_unavailable") }
     if !hasSent, !value.utf16.elementsEqual(revision.expectedValue.utf16),
       let fresh = TrackedTextRevision(value: value, range: NSRange(location: 0, length: 0)) {
       revision = fresh
     }
-    guard let mutation = revision.mutation(currentValue: value, replacement: text, preserveSuffix: false) else {
+    let firstKeyboardWrite = !hasSent
+    guard let mutation = revision.mutation(currentValue: value, replacement: text,
+      preserveSuffix: false, preservePrefix: !firstKeyboardWrite) else {
       return block("target_value_changed", actual: value)
     }
-    if mutation.resultingValue.utf16.elementsEqual(value.utf16) { status = "verified_unchanged"; return true }
+    if !firstKeyboardWrite, mutation.resultingValue.utf16.elementsEqual(value.utf16) {
+      status = "verified_unchanged"; return true
+    }
     guard let span = Range(mutation.editRange, in: value) else { return block("invalid_edit_span") }
-    let count = value[span].count
+    // First input naturally replaces the real keyboard selection. Never send
+    // backspaces based on the editor's possibly stale initial selected range.
+    let count = firstKeyboardWrite ? 0 : value[span].count
     guard count <= 4096, !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
     pending = PendingDictationWrite(before: revision, mutation: mutation,
       issuedAt: ProcessInfo.processInfo.systemUptime, allowsInitialValueRefresh: !hasConfirmed,
-      allowsIntermediateKeyboardInput: true, allowsOwnedCaretRelocation: true)
+      allowsIntermediateKeyboardInput: true, allowsOwnedCaretRelocation: true,
+      allowsFirstKeyboardInsertion: firstKeyboardWrite)
     pendingTrace = !cancelling
     hasSent = true
     if !cancelling { event(.issued(text, method: "caret_owned_keyboard")) }

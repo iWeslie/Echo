@@ -169,7 +169,7 @@ final class PhysicalDictationTrace: @unchecked Sendable {
   private var finishing: Double?
   private var lastPartial: Double?
   private var revisionMetrics = DictationRevisionMetrics()
-  func begin(focus: String, beganAt: Double? = nil, application: String = "") {
+  func begin(focus: String, beganAt: Double? = nil, application: String = "", preparation: [String: Int] = [:]) {
     archiveSession()
     textTrace?.begin(application: application)
     persistsSession = controls.map(DebugModePreferences.enabled) != false
@@ -183,6 +183,7 @@ final class PhysicalDictationTrace: @unchecked Sendable {
     state = ["started_at": ISO8601DateFormatter().string(from: Date()),
              "partials": 0, "recognized_characters": 0, "focus": focus]
     if !application.isEmpty { state["application_bundle_id"] = String(application.prefix(200)) }
+    if !preparation.isEmpty { state["target_preparation"] = preparation }
     note("connecting")
   }
   func audio(level: Double) {
