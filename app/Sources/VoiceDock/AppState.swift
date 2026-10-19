@@ -4,12 +4,19 @@ import Carbon
 import SwiftUI
 
 @MainActor final class PendingHeldDictation {
-  let began = ProcessInfo.processInfo.systemUptime
-  let audio = BufferedDictationAudio()
-  let target = TextInsertion()
-  var released = false
-  var captureStarted = 0.0
+  let session: HeldDictationSession
+  let target: TextInsertion
+  let insert: Bool
+  var began: Double { session.began }
+  var audio: BufferedDictationAudio { session.audio }
+  var released: Bool { !session.window.isHeld }
+  var captureStarted: Double { session.captureStarted }
   var targetReady = 0.0
+  init(_ session: HeldDictationSession, target: TextInsertion? = nil, insert: Bool = true) {
+    self.insert = insert
+    self.session = session
+    self.target = target ?? TextInsertion()
+  }
 }
 
 @MainActor final class AppState: ObservableObject {
@@ -42,6 +49,8 @@ import SwiftUI
   @Published var benchmarkRequested = false
   @Published var error: String?
   @Published var memoryPressureNotice: String?
+  @Published var dictationQueueNotice: String?
+  var pendingDictationCount: Int { queuedDictations.count }
   @Published var projects: [Project] = []
   @Published var voices: [Voice] = []
   @Published var history: [HistoryEntry] = []
@@ -85,7 +94,8 @@ import SwiftUI
   private var dictationStarting = false
   @Published private var dictationStopRequested = false
   private var dictationStopSent = false
-  private var queuedDictations: [PendingHeldDictation] = []
+  @Published private var queuedDictations: [PendingHeldDictation] = []
+  var pendingDictationIDs: [UUID] { queuedDictations.map { $0.session.id } }
   @Published private var queuedCapture: PendingHeldDictation?
   private var activeBufferedCapture: PendingHeldDictation?
   var asrSocket: URLSessionWebSocketTask?
@@ -129,7 +139,10 @@ import SwiftUI
     hotkey.onPress = { [weak self] in
       guard let self else { return }
       if self.usesHeldFn {
-        if !self.recording || self.dictationStopRequested { self.queueHeldDictation() }
+        if let session = self.hotkey.eventSession { self.queueHeldDictation(session) }
+        else if self.hotkey.fnRecorder.pendingCount >= 32 {
+          self.dictationQueueNotice = "已有 32 段等待处理，请等前面的听写完成。"
+        }
         return
       }
       guard !self.recording else { return }
@@ -145,8 +158,28 @@ import SwiftUI
         Task { await self.beginDictation(preserveTarget: true) }
       }
     }
-    hotkey.onUp = { [weak self] in self?.endDictation() }
-    hotkey.onCancel = { [weak self] in self?.cancelDictation() }
+    hotkey.onUp = { [weak self] in
+      guard let self else { return }
+      if let session = self.hotkey.eventSession { self.releaseHeldDictation(session) }
+      else if !self.usesHeldFn { self.endDictation() }
+      else { self.hud.hide() }
+    }
+    hotkey.onCancel = { [weak self] in
+      guard let self else { return }
+      if let session = self.hotkey.eventSession { self.cancelHeldDictation(session) }
+      else if !self.usesHeldFn { self.cancelDictation() }
+    }
+    hotkey.fnRecorder.configure(enabled: false) { [weak self] session, level in
+      Task { @MainActor in
+        guard let self else { return }
+        let pending = self.queuedCapture ?? self.activeBufferedCapture
+        guard pending?.session === session else { return }
+        if session.failure != nil { self.dictationQueueNotice = "本次收音未完整完成，请查看听写记录后重试。" }
+        guard session.window.isHeld else { return }
+        self.rms = level
+        self.hud.state.rms = level
+      }
+    }
   }
   func boot() async {
     let defaults = UserDefaults.standard
@@ -234,80 +267,59 @@ import SwiftUI
     if queuedCapture == nil { capture.stop() }
   }
   private var usesHeldFn: Bool { !hotkey.custom && hotkey.keyCode == 63 && !hotkey.toggle }
-  private func queueHeldDictation() {
-    guard queuedCapture == nil, hotkey.fnAudioWindow.isHeld else { return }
-    guard permissions.microphone else {
-      UserDefaults.standard.set("privacy", forKey: "settingsTab")
-      page = .settings
-      error = "请先在设置中授权麦克风"
+  func queueHeldDictation(_ session: HeldDictationSession, target: TextInsertion? = nil, insert: Bool = true) {
+    guard !session.isCancelled else { hotkey.fnRecorder.discard(session); return }
+    if recording && activeBufferedCapture == nil && !dictationStopRequested { finishActiveDictation() }
+    if !remotePlaybackID.isEmpty { cancelRemotePlayback() }
+    if conversationMic { setConversationMicrophone(false) }
+    guard queuedDictations.count < 32 else {
+      hotkey.fnRecorder.discard(session)
+      dictationQueueNotice = "已有 32 段等待处理，本次未收音。请等前面的听写完成。"
       return
     }
-    guard !IsSecureEventInputEnabled() else { return }
-    guard queuedDictations.count < 4 else {
-      error = "前面的听写仍在处理，请稍候再说。"
-      return
-    }
-    let pending = PendingHeldDictation()
+    let pending = PendingHeldDictation(session, target: target, insert: insert)
     queuedDictations.append(pending)
-    queuedCapture = pending
-    do {
-      if !remotePlaybackID.isEmpty { cancelRemotePlayback() }
-      if conversationMic { setConversationMicrophone(false) }
-      let audio = pending.audio
-      let levels = DictationCaptureLevels()
-      // Start I/O before synchronous AX queries: a slow editor must not discard
-      // the beginning of a short utterance. Host-time clipping still gates Fn.
-      try capture.start(window: hotkey.fnAudioWindow) { [weak self, weak pending] frame, level in
-        let accepted = audio.append(frame, level: level)
-        guard !accepted || levels.record(level) else { return }
-        Task { @MainActor in
-          guard let self, let pending else { return }
-          if !accepted && audio.overflowed &&
-            (self.queuedCapture === pending || self.activeBufferedCapture === pending) {
-            self.error = "听写等待时间过长，已停止收音；已收到的内容会继续处理。"
-            self.endDictation()
-          }
-          guard !pending.released,
-            self.queuedCapture === pending || self.activeBufferedCapture === pending else { return }
-          self.rms = level
-          self.hud.state.rms = level
-        }
-      }
-      pending.captureStarted = ProcessInfo.processInfo.systemUptime
-      pending.target.lockTarget(readContext: false)
-      pending.targetReady = ProcessInfo.processInfo.systemUptime
-      guard pending.target.rule.enabled, !pending.target.secure else {
-        capture.stop()
-        pending.audio.finish()
-        queuedCapture = nil
-        queuedDictations.removeAll { $0 === pending }
-        return
-      }
-      hud.anchor = pending.target.caretRect()
-      if hotkey.fnAudioWindow.isHeld {
-        hud.show("正在聆听")
-        hud.state.listening = true
-      } else {
-        // The physical release can arrive while AX is blocked on this actor.
-        pending.released = true
-        capture.stop()
-        pending.audio.finish()
-      }
-    } catch {
-      capture.stop()
-      pending.audio.finish()
-      queuedCapture = nil
+    if session.window.isHeld { queuedCapture = pending }
+    // Microphone I/O has already started on its own queue. AX cannot gate it.
+    if target == nil { pending.target.lockTarget(readContext: false) }
+    pending.targetReady = ProcessInfo.processInfo.systemUptime
+    guard pending.target.rule.enabled, !pending.target.secure else {
+      hotkey.fnRecorder.discard(session)
+      if queuedCapture === pending { queuedCapture = nil }
       queuedDictations.removeAll { $0 === pending }
-      self.error = error.localizedDescription
-      hud.hide()
+      return
+    }
+    hud.anchor = pending.target.caretRect()
+    if session.window.isHeld {
+      hud.show("正在聆听")
+      hud.state.listening = true
     }
   }
-  private func resumeQueuedDictation() async {
+  private func releaseHeldDictation(_ session: HeldDictationSession) {
+    if queuedCapture?.session === session { queuedCapture = nil }
+    hud.hide()
+    if activeBufferedCapture?.session === session { finishActiveDictation() }
+    else { Task { await resumeQueuedDictation() } }
+  }
+  func cancelHeldDictation(_ session: HeldDictationSession) {
+    if let pending = queuedDictations.first(where: { $0.session === session }) {
+      queuedDictations.removeAll { $0 === pending }
+      hotkey.fnRecorder.discard(session)
+      if queuedCapture === pending { queuedCapture = nil }
+      hud.hide()
+      Task { await resumeQueuedDictation() }
+    } else if activeBufferedCapture?.session === session {
+      cancelDictation(onlyActive: true)
+    } else {
+      hotkey.fnRecorder.discard(session)
+    }
+  }
+  func resumeQueuedDictation() async {
     guard !recording, !queuedDictations.isEmpty else { return }
     let pending = queuedDictations.removeFirst()
     if queuedCapture === pending { queuedCapture = nil }
     insertion = pending.target
-    await beginDictation(preserveTarget: true, buffered: pending)
+    await beginDictation(insert: pending.insert, preserveTarget: true, buffered: pending)
   }
   private func finishDictationHUD(_ text: String, error: Bool = false) {
     if queuedCapture == nil { hud.finish(text, error: error) }
@@ -318,7 +330,6 @@ import SwiftUI
   ) async {
     let strictFn = buffered != nil || (preserveTarget && !hotkey.custom && hotkey.keyCode == 63 && !hotkey.toggle)
     guard !recording else {
-      if strictFn && dictationStopRequested { queueHeldDictation() }
       return
     }
     if strictFn && buffered == nil && !hotkey.fnAudioWindow.isHeld { return }
@@ -348,13 +359,15 @@ import SwiftUI
     hypothesis = DictationHypothesis(text: "", stableScalars: 0)
     dictationDiagnostics.begin(focus: insertion.focusStatus, beganAt: buffered?.began)
     if let buffered {
+      dictationDiagnostics.captureOutcome(buffered.session)
+      if buffered.session.failure != nil { dictationQueueNotice = "本次收音未完整完成，请查看听写记录后重试。" }
       dictationDiagnostics.queuedFor(milliseconds: (ProcessInfo.processInfo.systemUptime - buffered.began) * 1000)
       dictationDiagnostics.captureStarted(milliseconds: (buffered.captureStarted - buffered.began) * 1000,
         targetReadyMS: (buffered.targetReady - buffered.began) * 1000)
     }
     dictationMode = insertionMode
     dictationTarget = insert
-    if queuedCapture == nil && buffered?.released != true { hud.show("正在连接本地识别") }
+    if queuedCapture == nil && buffered == nil { hud.show("正在连接本地识别") }
     recording = true
     dictationStarting = true
     dictationStopRequested = buffered?.released ?? false
@@ -419,6 +432,16 @@ import SwiftUI
         return
       }
       audioSender = DictationAudioSender.start(stream) { try await ws.send(.data($0)) }
+      if buffered != nil {
+        let sender = audioSender
+        Task { [weak self] in
+          do {
+            try await sender?.value
+            guard let self, self.dictationGeneration == generation else { return }
+            if !self.dictationStopSent { self.finishActiveDictation() }
+          } catch { /* The receive/error path owns recovery for this session. */ }
+        }
+      }
       dictationStarting = false
       if dictationStopRequested { finishActiveDictation() }
       Task { [weak self] in
@@ -467,6 +490,7 @@ import SwiftUI
                 if let buffered {
                   let stats = buffered.audio.statistics
                   dictationDiagnostics.bufferedAudio(frames: stats.frames, peak: stats.peak)
+                  dictationDiagnostics.captureOutcome(buffered.session)
                 } else {
                   let stats = captureLevels.statistics
                   dictationDiagnostics.bufferedAudio(frames: stats.frames, peak: stats.peak)
@@ -510,6 +534,7 @@ import SwiftUI
                 if forConversation && !final.isEmpty { await sendConversation(final) }
                 dictationDiagnostics.note("finished", insertion: insertion.liveRevisionChosen ? insertion.liveRevisionStatus : insertion.usedFallback ? "copied" : insert ? "fallback_write_sent" : "preview_only", characters: final.count)
                 recording = false
+                if let activeBufferedCapture { hotkey.fnRecorder.complete(activeBufferedCapture.session) }
                 activeBufferedCapture = nil
                 prepareMicrophone()
                 await resumeQueuedDictation()
@@ -521,12 +546,14 @@ import SwiftUI
         } catch {
           guard dictationGeneration == generation else { return }
           recording = false
+          if let activeBufferedCapture { hotkey.fnRecorder.discard(activeBufferedCapture.session) }
           parkMicrophone()
           prepareMicrophone()
           audioContinuation?.finish()
           audioSender?.cancel()
           finishDictationHUD(error.localizedDescription, error: true)
-          self.error = error.localizedDescription
+          if buffered != nil { dictationQueueNotice = "一段听写未完成，后续段落会继续处理。" }
+          else { self.error = error.localizedDescription }
           dictationDiagnostics.note("recognition_error")
           activeBufferedCapture = nil
           await resumeQueuedDictation()
@@ -538,6 +565,7 @@ import SwiftUI
       guard dictationGeneration == generation else { return }
       dictationStarting = false
       recording = false
+      if let activeBufferedCapture { hotkey.fnRecorder.discard(activeBufferedCapture.session) }
       parkMicrophone()
       audioContinuation?.finish()
       audioSender?.cancel()
@@ -545,7 +573,8 @@ import SwiftUI
       asrSocket = nil
       prepareMicrophone()
       finishDictationHUD(error.localizedDescription, error: true)
-      self.error = error.localizedDescription
+      if buffered != nil { dictationQueueNotice = "一段听写连接失败，后续段落会继续处理。" }
+      else { self.error = error.localizedDescription }
       dictationDiagnostics.note("capture_or_connection_error")
       activeBufferedCapture = nil
       await resumeQueuedDictation()
@@ -577,21 +606,14 @@ import SwiftUI
   }
   func endDictation() {
     if let pending = queuedCapture {
-      pending.released = true
-      capture.stop()
-      pending.audio.finish()
-      queuedCapture = nil
-      hud.state.listening = false
-      hud.state.rms = 0
-      hud.hide()
+      _ = hotkey.fnRecorder.release(at: ProcessInfo.processInfo.systemUptime)
+      releaseHeldDictation(pending.session)
       return
     }
-    guard recording else {
-      // A very short press can release before the async start task runs.
-      hud.hide()
-      return
+    guard recording else { hud.hide(); return }
+    if let activeBufferedCapture, !activeBufferedCapture.released {
+      _ = hotkey.fnRecorder.release(at: ProcessInfo.processInfo.systemUptime)
     }
-    activeBufferedCapture?.released = true
     finishActiveDictation()
   }
   private func finishActiveDictation() {
@@ -603,7 +625,8 @@ import SwiftUI
       hud.state.rms = 0
     }
     parkMicrophone()
-    audioContinuation?.finish()
+    // The I/O queue flushes the clipped tail before finishing a physical hold.
+    if activeBufferedCapture == nil { audioContinuation?.finish() }
     hud.state.text = "正在收尾"
     guard let ws = asrSocket else {
       recording = false
@@ -617,35 +640,42 @@ import SwiftUI
       do {
         try await sender?.value
         try await engine.send(ws, ["type": "stop"])
-      } catch { if asrSocket === ws { self.error = error.localizedDescription } }
+      } catch {
+        if asrSocket === ws {
+          if activeBufferedCapture != nil { dictationQueueNotice = "本段发送失败，后续段落会继续处理。" }
+          else { self.error = error.localizedDescription }
+          ws.cancel(with: .goingAway, reason: nil)
+        }
+      }
     }
   }
-  func cancelDictation() {
-    if let pending = queuedCapture {
-      pending.released = true
-      capture.stop()
-      pending.audio.finish()
-      queuedCapture = nil
-      queuedDictations.removeAll { $0 === pending }
-      hud.hide()
+  func cancelDictation(onlyActive: Bool = false) {
+    if !onlyActive, let pending = queuedCapture {
+      cancelHeldDictation(pending.session)
       return
     }
-    for pending in queuedDictations { pending.audio.finish() }
-    queuedDictations.removeAll()
+    if let activeBufferedCapture { hotkey.fnRecorder.discard(activeBufferedCapture.session) }
     activeBufferedCapture = nil
     dictationDiagnostics.note("cancelled")
-    insertion.cancelLiveRevision()
+    let rollback = insertion.cancelLiveRevision()
     dictationStarting = false
     dictationStopRequested = true
     dictationGeneration = UUID()
+    let cancelledGeneration = dictationGeneration
     parkMicrophone()
     audioContinuation?.finish()
     audioSender?.cancel()
     asrSocket?.cancel(with: .goingAway, reason: nil)
     asrSocket = nil
-    recording = false
-    prepareMicrophone()
-    hud.hide()
+    recording = rollback != nil
+    if queuedCapture == nil { hud.hide() }
+    Task {
+      await rollback?.value
+      guard dictationGeneration == cancelledGeneration else { return }
+      recording = false
+      prepareMicrophone()
+      await resumeQueuedDictation()
+    }
   }
   func synthesize(_ text: String, speed: Double = 1, volume: Double = 1) async {
     guard !synthesizing else { return }

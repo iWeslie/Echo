@@ -532,12 +532,12 @@ enum VoiceDockInputEvent {
     case .blocked: return .blocked
     }
   }
-  func cancelLiveRevision() {
+  @discardableResult func cancelLiveRevision() -> Task<Void, Never>? {
     revisionEpoch += 1
-    guard liveRevisionWritten else { return }
+    guard liveRevisionWritten else { return nil }
     let epoch = revisionEpoch
     let original = originalSelection
-    Task { [weak self] in
+    return Task { [weak self] in
       try? await Task.sleep(for: .milliseconds(60))
       guard let self, self.revisionEpoch == epoch else { return }
       _ = await self.reviseLive(original, cancelling: true)
@@ -868,22 +868,33 @@ nonisolated func voiceDockPhysicalEventCallback(
   let code = event.getIntegerValueField(.keyboardEventKeycode)
   let flags = event.flags.rawValue
   let sourceTag = event.getIntegerValueField(.eventSourceUserData)
+  var heldSession: HeldDictationSession?
   if sourceTag != VoiceDockInputEvent.tag {
     let timestamp = InputAudioClock.seconds(eventTimestamp: event.timestamp)
     if type == .flagsChanged && code == 63 {
       if CGEventFlags(rawValue: flags).contains(.maskSecondaryFn) {
         service.fnAudioWindow.press(at: timestamp)
+        heldSession = service.secureInput() ? nil : service.fnRecorder.press(at: timestamp)
       } else {
         service.fnAudioWindow.release(at: timestamp)
+        heldSession = service.fnRecorder.release(at: timestamp)
       }
     } else if type == .keyDown {
       service.fnAudioWindow.release(at: timestamp)
+      heldSession = service.fnRecorder.release(at: timestamp, cancel: true)
+    } else if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+      service.fnAudioWindow.release(at: timestamp)
+      heldSession = service.fnRecorder.release(at: timestamp)
+      heldSession?.fail("input_monitor_interrupted")
     }
   }
+  let physicalSession = heldSession
   // Dispatch preserves the physical event order; independent actor tasks may
   // otherwise overtake each other when a quick release and next press arrive.
   DispatchQueue.main.async {
+    service.eventSession = physicalSession
     service.handle(type: type, code: code, flags: flags, sourceTag: sourceTag)
+    service.eventSession = nil
   }
   return Unmanaged.passUnretained(event)
 }
@@ -902,12 +913,24 @@ nonisolated func voiceDockPhysicalEventCallback(
   var toggle = false
   var holdMs = 0
   nonisolated let fnAudioWindow = HeldAudioWindow()
+  nonisolated let fnRecorder: HeldDictationRecorder
+  var eventSession: HeldDictationSession?
+  var physicalRecordingEnabled = true
+  nonisolated let secureInput: @Sendable () -> Bool
+  init(recorder: HeldDictationRecorder = HeldDictationRecorder(),
+       secureInput: @escaping @Sendable () -> Bool = { IsSecureEventInputEnabled() }) {
+    fnRecorder = recorder
+    self.secureInput = secureInput
+  }
   private var tap: CFMachPort?
   private var source: CFRunLoopSource?
   private var pending: Task<Void, Never>?
   private var active = false
   private var pressed = false
   func start() {
+    fnRecorder.configure(enabled: physicalRecordingEnabled && !custom && keyCode == 63 && !toggle
+      && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+      && CGPreflightListenEventAccess())
     guard CGPreflightListenEventAccess() else {
       status = "输入监控权限未生效"
       return
@@ -938,6 +961,9 @@ nonisolated func voiceDockPhysicalEventCallback(
     guard sourceTag != VoiceDockInputEvent.tag else { return }
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
       if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+      pending?.cancel()
+      pressed = false
+      if active { active = false; onUp?() }
       return
     }
     if custom {

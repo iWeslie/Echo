@@ -15,6 +15,7 @@
 		23C0F84DE1BB4A091298927D /* FileExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8304445E87D590ABC148134 /* FileExportTests.swift */; };
 		2CE1D93F173782E520A55372 /* ClipEditHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = E64F82A40C44604FDBC18E82 /* ClipEditHistory.swift */; };
 		32830EBB59258F748941B783 /* TextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92B8D10DFA5698F70AC4F0F8 /* TextTests.swift */; };
+		32D94F771C39CA0575335144 /* HeldDictationRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDD2E4101D680244538AC85E /* HeldDictationRecorder.swift */; };
 		33B83EF6DA538A011EEC12B9 /* DictationDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24BEA8544D8E3E1825E0C067 /* DictationDiagnostics.swift */; };
 		4906D6E50AE52F63B3EDAC4E /* FileExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFB3A79BEC81AE8A21198E3F /* FileExport.swift */; };
 		4CC818A9756147AB9A46EC0C /* DictationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B67A85A4C4122BD346BBEE64 /* DictationView.swift */; };
@@ -31,6 +32,7 @@
 		7EED940A6EFB10E6B4187D66 /* HeldAudioWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4230AF228C8578F798575356 /* HeldAudioWindow.swift */; };
 		930D396A5A2A7806148C9EE7 /* Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D3BAB0E5633D1F56953A118 /* Views.swift */; };
 		9337E53A33FF02BA640B823E /* HotkeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A112870FE582ADA40558B23B /* HotkeyTests.swift */; };
+		97EF3CFC3467A3002268497C /* HeldDictationRecorderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A43949B749DAB0AC8CB1D75F /* HeldDictationRecorderTests.swift */; };
 		99FDA9D89DDBD31F668BC39A /* MemoryHistorySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFA6BB5EB35205C3957A90E8 /* MemoryHistorySheet.swift */; };
 		9A01FE1D2B8DA4E65212949E /* WaveRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8BDB8CD5A0A2330A63AA1C6 /* WaveRenderer.swift */; };
 		9B296701DBC3308CE2A5E8FE /* AudioDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDAD6C787141B1ECC787451F /* AudioDevices.swift */; };
@@ -96,6 +98,7 @@
 		A112870FE582ADA40558B23B /* HotkeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyTests.swift; sourceTree = "<group>"; };
 		A153D3EE90B6890668CF5283 /* VoiceDockApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDockApp.swift; sourceTree = "<group>"; };
 		A2FDEDF3E61169F9815C3C24 /* ShortcutRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutRecorder.swift; sourceTree = "<group>"; };
+		A43949B749DAB0AC8CB1D75F /* HeldDictationRecorderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeldDictationRecorderTests.swift; sourceTree = "<group>"; };
 		A4B54296DA7581A027CE8473 /* RecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecorderView.swift; sourceTree = "<group>"; };
 		ACCF9DB2C934AA626F0838A1 /* SystemServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemServices.swift; sourceTree = "<group>"; };
 		AFA6BB5EB35205C3957A90E8 /* MemoryHistorySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryHistorySheet.swift; sourceTree = "<group>"; };
@@ -116,6 +119,7 @@
 		E9393E68A042EFEB22BF8F09 /* AppRulePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRulePicker.swift; sourceTree = "<group>"; };
 		EDAD6C787141B1ECC787451F /* AudioDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioDevices.swift; sourceTree = "<group>"; };
 		FDBC7E6DD68920C166DA9AE0 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		FDD2E4101D680244538AC85E /* HeldDictationRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeldDictationRecorder.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -144,6 +148,7 @@
 				E81AF27DCADF52197C9DBD08 /* Engine.swift */,
 				BFB3A79BEC81AE8A21198E3F /* FileExport.swift */,
 				4230AF228C8578F798575356 /* HeldAudioWindow.swift */,
+				FDD2E4101D680244538AC85E /* HeldDictationRecorder.swift */,
 				253F7E25342BD09CAE0E55CD /* InsetPanel.swift */,
 				CB54C567A613D8BFF584D186 /* LiveDictation.swift */,
 				91693501933F7E1E2EEEA4BD /* MaintenanceViews.swift */,
@@ -189,6 +194,7 @@
 				CBFBF0288BE1AD2F1619DD5F /* AudioCaptureTests.swift */,
 				D2D5FE3CCB7F9387E1FD69C2 /* ClipEditHistoryTests.swift */,
 				E8304445E87D590ABC148134 /* FileExportTests.swift */,
+				A43949B749DAB0AC8CB1D75F /* HeldDictationRecorderTests.swift */,
 				A112870FE582ADA40558B23B /* HotkeyTests.swift */,
 				BF401C904EF380DFA6EE0A1A /* LiveDictationTests.swift */,
 				0D4EC5651B1E30A5680873E2 /* MacPlaybackTests.swift */,
@@ -291,6 +297,7 @@
 				722BA9D26FD30BF85E489D2E /* AudioCaptureTests.swift in Sources */,
 				5C7D67C50C78A97AABFB0EF4 /* ClipEditHistoryTests.swift in Sources */,
 				23C0F84DE1BB4A091298927D /* FileExportTests.swift in Sources */,
+				97EF3CFC3467A3002268497C /* HeldDictationRecorderTests.swift in Sources */,
 				9337E53A33FF02BA640B823E /* HotkeyTests.swift in Sources */,
 				C8F331FB4C5D1088CD46B27C /* LiveDictationTests.swift in Sources */,
 				F03555EAA1954D36B79344D6 /* MacPlaybackTests.swift in Sources */,
@@ -314,6 +321,7 @@
 				76BCD083A29DE642DB54D1D9 /* Engine.swift in Sources */,
 				4906D6E50AE52F63B3EDAC4E /* FileExport.swift in Sources */,
 				7EED940A6EFB10E6B4187D66 /* HeldAudioWindow.swift in Sources */,
+				32D94F771C39CA0575335144 /* HeldDictationRecorder.swift in Sources */,
 				9E6B29F08B7F73F71D252686 /* InsetPanel.swift in Sources */,
 				B0FE8456B77CD6B5B9D7AB88 /* LiveDictation.swift in Sources */,
 				D2C6F01E1E35F84D56C2249A /* MaintenanceViews.swift in Sources */,

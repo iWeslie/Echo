@@ -128,6 +128,16 @@ final class HotkeyTests: XCTestCase {
     XCTAssertEqual(count, 1)
     hotkey.handle(type: .flagsChanged, code: 63, flags: 0)
   }
+  @MainActor func testInterruptedEventTapFinishesCurrentHoldAndAcceptsNextPress() {
+    let hotkey = HotkeyService()
+    var down = 0; var up = 0
+    hotkey.onDown = { down += 1 }; hotkey.onUp = { up += 1 }
+    hotkey.handle(type: .flagsChanged, code: 63, flags: CGEventFlags.maskSecondaryFn.rawValue)
+    hotkey.handle(type: .tapDisabledByTimeout, code: 0, flags: 0)
+    hotkey.handle(type: .flagsChanged, code: 63, flags: CGEventFlags.maskSecondaryFn.rawValue)
+    hotkey.handle(type: .flagsChanged, code: 63, flags: 0)
+    XCTAssertEqual(down, 2); XCTAssertEqual(up, 2)
+  }
   @MainActor func testUnmatchedFnReleaseCannotCancelAnotherSession() {
     let hotkey = HotkeyService()
     var cancelled = 0

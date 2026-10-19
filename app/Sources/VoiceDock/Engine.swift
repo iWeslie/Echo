@@ -10,6 +10,7 @@ import Security
   private var process: Process?
   private var intentionalStop = false
   private var restarts = 0
+  var dataDirectory: URL?
   var root: URL
   init() {
     root = URL(
@@ -35,6 +36,7 @@ import Security
     env["PYTHONUNBUFFERED"] = "1"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["VOICEDOCK_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
+    if let dataDirectory { env["VOICEDOCK_DATA"] = dataDirectory.path }
     env["PATH"] = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     if let resources = Bundle.main.resourceURL, bundled != nil {
       env["PYTHONPATH"] =

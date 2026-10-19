@@ -50,6 +50,12 @@ import Foundation
     state["capture_start_ms"] = milliseconds
     state["target_ready_ms"] = targetReadyMS
   }
+  func captureOutcome(_ session: HeldDictationSession) {
+    state["capture_id"] = session.id.uuidString
+    state["capture_cancelled"] = session.isCancelled
+    state["capture_failure"] = session.failure ?? "none"
+    state["capture_start_ms"] = session.captureStarted > 0 ? (session.captureStarted - session.began) * 1000 : -1
+  }
   func queuedFor(milliseconds: Double) { state["capture_queue_wait_ms"] = milliseconds }
   func receivedPartial(text: String, contextualReview: Bool = false) {
     let characters = text.count

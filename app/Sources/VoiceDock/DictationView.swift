@@ -87,8 +87,13 @@ struct DictationView: View {
             }
           }.frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
         }
+        if let notice = store.dictationQueueNotice {
+          Label(notice, systemImage: "exclamationmark.circle").font(.callout)
+            .foregroundStyle(.secondary).padding(12)
+        }
         BottomBar {
           Text("\(entries.count) 条记录")
+          if store.pendingDictationCount > 0 { Text("\(store.pendingDictationCount) 段等待处理") }
           Spacer()
           Label(store.saveHistory ? "历史保存在本机" : "历史已关闭", systemImage: "internaldrive")
         }
@@ -182,6 +187,6 @@ struct DictationTestSheet: View {
           dismiss()
         }.keyboardShortcut(.defaultAction)
       }
-    }.frame(width: 560).onDisappear { if store.recording { store.cancelDictation() } }
+    }.frame(width: 560).onDisappear { if store.recording && !store.dictationTarget { store.cancelDictation(onlyActive: true) } }
   }
 }
