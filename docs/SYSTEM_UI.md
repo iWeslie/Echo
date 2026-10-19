@@ -22,3 +22,8 @@
 Release 候选包、DMG、源码归档与安装状态以 `outputs/system-ui-delivery-verification.json` 为准。Mac 锁屏时无法正常退出旧 App，因此不覆盖正在运行的安装版；不能把候选包完成当成安装和实机验收完成。
 
 参考：[Apple Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars)、[Materials](https://developer.apple.com/design/human-interface-guidelines/materials)、[Adopting Liquid Glass](https://developer.apple.com/documentation/TechnologyOverviews/adopting-liquid-glass)。
+
+
+## 解锁后的实际窗口复验
+
+修复核心 10bba3a 已正式安装；六类设置和六主页面已实际切换，真实浅色与系统深色窗口已截图观察，侧栏颜色、图标和原生播放视频图层可见，原有离屏图片的黑色选中行/播放器不代表实际窗口。外观已恢复跟随系统。另实际导入两段生成视频并播放，字幕框拖动还原、2/2 视频准备、精细裁剪返回及各工作区切换通过；包含已有五片段的核对列表。具体矩阵见 `outputs/qa/crash-fixed-installed-ui.json`。未把该次冒烟复验扩写成所有小窗口、无障碍组合或完整处理工作流全通过；真实 Fn 复测仍待反馈。
