@@ -440,6 +440,7 @@ struct StudioSourceTimeline: View {
   var review = false
   var matched: Set<String> = []
   var waveRevision = 0
+  var onInteract: () -> Void = {}
   var onPlay: (Clip) -> Void
   @State private var tool = "range"
   @State private var zoom = 1.0
@@ -466,9 +467,9 @@ struct StudioSourceTimeline: View {
           Label("选择",systemImage:"cursorarrow").tag("select")
           Label("范围",systemImage:"selection.pin.in.out").tag("range")
           Label("切分",systemImage:"scissors").tag("blade")
-        }.pickerStyle(.segmented).labelsHidden().frame(width:210).disabled(busy)
+        }.pickerStyle(.segmented).labelsHidden().frame(width:210).disabled(busy || review)
         Button { precision.toggle() } label: { Image(systemName:"clock") }
-          .help("输入精确入点和出点").popover(isPresented:$precision) {
+          .disabled(busy || review).help("输入精确入点和出点").popover(isPresented:$precision) {
             VStack(alignment:.leading,spacing:14) {
               Text("新建参考选区").font(.headline)
               TextField("入点（秒）",value:$inputStart,format:.number).accessibilityLabel("选区入点秒")
@@ -481,7 +482,7 @@ struct StudioSourceTimeline: View {
           }
         Button("删除选区",systemImage:"trash") {
           state.ranges.removeAll { $0.id == focusedRange };focusedRange=nil
-        }.labelStyle(.iconOnly).disabled(busy || focusedRange == nil).help("删除当前选区")
+        }.labelStyle(.iconOnly).disabled(busy || review || focusedRange == nil).help("删除当前选区")
         Spacer(minLength:4)
         Text(timecode(cursor)).font(.system(.caption,design:.monospaced)).monospacedDigit()
         Image(systemName:"minus.magnifyingglass").foregroundStyle(.secondary)
@@ -494,21 +495,24 @@ struct StudioSourceTimeline: View {
         ZStack(alignment:.topLeading) {
           AppSurface.content
           StudioFilmstrip(source:source,player:player,start:start,end:finish)
-            .frame(height:44).padding(.top,28).allowsHitTesting(false)
+            .frame(height:44).padding(.top,28).allowsHitTesting(false).accessibilityHidden(true)
           timelineCanvas(size:geo.size)
         }.clipped().contentShape(Rectangle())
           .gesture(DragGesture(minimumDistance:0).onChanged { value in
-            guard !busy else { return }
+            guard !busy,NSEvent.pressedMouseButtons & 1 != 0 else { return }
             let a=seconds(value.startLocation.x,width:geo.size.width)
             let b=seconds(value.location.x,width:geo.size.width)
             if original == nil {
+              store.debug.record("studio_gesture_begin",values:["ms":Int(b*1000),"buttons":Int(NSEvent.pressedMouseButtons),"source_pid":Int(NSApp.currentEvent?.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) ?? -1)])
               original=state;player.pause()
+              if review { cursor=b;return }
               if tool == "select",value.startLocation.y >= 94,value.startLocation.y < 141,
                  let range=state.ranges.first(where: { a >= $0.start-8/geo.size.width*span && a <= $0.end+8/geo.size.width*span }) {
                 if abs(a-range.start)/span*geo.size.width < 8 { trimID=range.id;trimEdge="start" }
                 else if abs(a-range.end)/span*geo.size.width < 8 { trimID=range.id;trimEdge="end" }
               }
             }
+            if review { cursor=b;return }
             if let id=trimID,let index=state.ranges.firstIndex(where: { $0.id == id }) {
               let sorted=state.ranges.sorted { $0.start < $1.start }
               let before=sorted.filter { $0.end <= state.ranges[index].start && $0.id != id }.map(\.end).max() ?? 0
@@ -518,9 +522,15 @@ struct StudioSourceTimeline: View {
             } else if tool == "range" { dragStart=min(a,b);dragEnd=max(a,b) }
             cursor=b
           }.onEnded { value in
+            guard original != nil else { return }
             defer { original=nil;trimID=nil;trimEdge="";dragStart=nil;dragEnd=nil }
             guard !busy else { return }
+            store.debug.record("studio_gesture_end",values:["buttons":Int(NSEvent.pressedMouseButtons)])
             let time=seconds(value.location.x,width:geo.size.width)
+            if review {
+              if value.location.y >= 147,let clip=clips.first(where: { Double($0.start_ms)/1000 <= time && Double($0.end_ms)/1000 >= time }) { selection=clip.id }
+              seek(time);return
+            }
             if trimID != nil { return }
             if tool == "blade" {
               state=state.cutting(at:time,duration:duration)
@@ -552,6 +562,7 @@ struct StudioSourceTimeline: View {
           ForEach(Array(state.ranges.enumerated()),id:\.element.id) { index,range in
             Button {
               guard !busy,let i=state.ranges.firstIndex(where: { $0.id == range.id }) else { return }
+              if review { seek(range.start);return }
               state.ranges[i].selected.toggle();focusedRange=range.id
               if range.start < start || range.end > finish { start=min(max(0,duration-span),max(0,range.start-1)) }
               seek(range.start)
@@ -562,7 +573,7 @@ struct StudioSourceTimeline: View {
               .help(range.duration < 3 || range.duration > 15 ? "需要裁剪到 3–15 秒后匹配" : "点击切换是否作为目标声音")
               .contextMenu {
                 Button("删除选区",role:.destructive) { state.ranges.removeAll { $0.id == range.id } }
-                  .disabled(busy)
+                  .disabled(busy || review)
               }
           }
         }.padding(.horizontal,16).padding(.bottom,9)
@@ -587,7 +598,9 @@ struct StudioSourceTimeline: View {
     HStack(spacing:4) { Circle().fill(color).frame(width:5,height:5);Text(title) }.font(.caption2).foregroundStyle(.secondary)
   }
   private func seconds(_ x:Double,width:Double) -> Double { max(0,min(duration,start+max(0,min(1,x/width))*(finish-start))) }
-  private func seek(_ time:Double) { player.pause();player.seek(to:CMTime(seconds:time,preferredTimescale:16000),toleranceBefore:.zero,toleranceAfter:.zero) }
+  private func seek(_ time:Double) {
+    store.debug.record("studio_manual_seek",values:["ms":Int(time*1000),"buttons":Int(NSEvent.pressedMouseButtons),"source_pid":Int(NSApp.currentEvent?.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) ?? -1)])
+    onInteract();player.pause();player.seek(to:CMTime(seconds:time,preferredTimescale:16000),toleranceBefore:.zero,toleranceAfter:.zero) }
   private func timecode(_ t:Double) -> String { String(format:"%02d:%02d.%01d",Int(max(0,t))/60,Int(max(0,t))%60,Int(max(0,t)*10)%10) }
   private func timelineCanvas(size:CGSize) -> some View {
     Canvas { context,size in

@@ -287,6 +287,7 @@ struct StudioProjectView: View {
       } catch is CancellationError {} catch { store.error = error.localizedDescription }
     }
     .onChange(of: mode) { _, value in
+      store.debug.record("studio_mode_change")
       autoReview=false;preview?.pause();player?.stop()
       preview?.currentItem?.forwardPlaybackEndTime = .invalid
       if value == "output",
@@ -361,17 +362,20 @@ struct StudioProjectView: View {
       }
     }
     .onDisappear {
+      store.debug.record("studio_disappeared")
       player?.stop()
       preview?.pause()
     }
     .onReceive(NotificationCenter.default.publisher(for:.AVPlayerItemDidPlayToEndTime).receive(on:RunLoop.main)) { note in
       guard mode == "review",autoReview,let item=note.object as? AVPlayerItem,
             item === preview?.currentItem,!advancingReview else { return }
+      store.debug.record("studio_media_ended")
       advanceReview()
     }
     .onReceive(Timer.publish(every: 0.2, on: .main, in: .common).autoconnect()) { _ in
       if mode == "review", let current, let preview,
          (preview.rate != 0 || autoReview), preview.currentTime().seconds >= Double(current.end_ms)/1000 - 0.005 {
+        store.debug.record("studio_timer_boundary",values:["ms":Int(preview.currentTime().seconds*1000)])
         preview.pause()
         if autoReview && !advancingReview { advanceReview() }
       }
@@ -429,9 +433,9 @@ struct StudioProjectView: View {
                     duration:max(0.1,Double(item.data.format.duration ?? "0") ?? 0),player:preview,
                     clips:clips.filter { $0.media_id == mid && !$0.id.hasPrefix("reference_") },state:Binding(
                       get:{ timelines[mid] ?? StudioTimelineState() },set:{ timelines[mid]=$0 }),
-                    selection:$selectedClip,busy:studioBusy,review:mode == "review",matched:matchedIDs ?? [],waveRevision:(videoStatus?.prepared == true ? 1 : 0)+clips.count,
-                    onPlay:{ clip in Task { await play(clip) } })
-                    .id(mid)
+                    selection:$selectedClip,busy:studioBusy || autoReview,review:mode == "review",matched:matchedIDs ?? [],waveRevision:(videoStatus?.prepared == true ? 1 : 0)+clips.count,
+                    onInteract:{ autoReview=false },onPlay:{ clip in Task { await play(clip) } })
+                    .id(mid).disabled(autoReview)
                 }
                 if mode == "review" { candidateStrip }
               }.frame(minHeight:275,maxHeight:.infinity,alignment:.top)
@@ -1311,7 +1315,8 @@ struct StudioProjectView: View {
     if let id=selectedClip,let index=queue.firstIndex(where: { $0.id == id }) {
       next=index+1 < queue.count ? queue[index+1] : nil
     } else { next=queue.first }
-    guard let next else { autoReview=false;preview?.pause();player?.stop();return }
+    guard let next else { store.debug.record("studio_sequence_finished");autoReview=false;preview?.pause();player?.stop();return }
+    store.debug.record("studio_advance",values:["start_ms":next.start_ms,"end_ms":next.end_ms])
     advancingReview=true
     Task { await play(next,toggle:false);advancingReview=false }
   }
@@ -1427,7 +1432,9 @@ struct StudioProjectView: View {
       preview.currentItem?.forwardPlaybackEndTime=CMTime(seconds:Double(clip.end_ms)/1000,preferredTimescale:16000)
       await preview.seek(to:CMTime(seconds:Double(clip.start_ms)/1000,preferredTimescale:16000),
                          toleranceBefore:.zero,toleranceAfter:.zero)
-      preview.play();playing=true;return
+      preview.play();playing=true
+      store.debug.record("studio_play_started",values:["start_ms":clip.start_ms,"end_ms":clip.end_ms])
+      return
     }
     if toggle, selectedClip == clip.id, player?.isPlaying == true {
       player?.pause()
