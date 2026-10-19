@@ -80,7 +80,7 @@ import SwiftUI
       Button(store.capturingDictation ? "结束听写" : store.recording ? "正在完成识别…" : "开始听写") {
         if store.recording { store.endDictation() } else { Task { await store.beginDictation() } }
       }.disabled(store.recording && !store.capturingDictation)
-      if !store.transcript.isEmpty { Button("复制最近听写") { store.insertion.copy(store.transcript) } }
+      if !store.transcript.isEmpty { Button("复制最近听写") { store.insertion.copyByUser(store.transcript) } }
       Divider()
       Button(store.conversing ? "结束对话" : "打开对话") {
         if store.conversing {

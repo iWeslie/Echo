@@ -50,6 +50,7 @@ import SwiftUI
   @Published var error: String?
   @Published var memoryPressureNotice: String?
   @Published var dictationQueueNotice: String?
+  @Published var unwrittenDictation = ""
   var pendingDictationCount: Int { queuedDictations.count }
   @Published var projects: [Project] = []
   @Published var voices: [Voice] = []
@@ -330,6 +331,13 @@ import SwiftUI
   private func finishDictationHUD(_ text: String, error: Bool = false) {
     if queuedCapture == nil { hud.finish(text, error: error) }
   }
+  func retainUnwrittenDictation(_ text: String, issue: String) {
+    guard !text.isEmpty else { return }
+    if !unwrittenDictation.isEmpty { unwrittenDictation += "\n\n" }
+    unwrittenDictation += text
+    dictationQueueNotice = issue + "，完整结果留在听写页；剪贴板未改动。"
+    finishDictationHUD("完整结果留在听写页", error: true)
+  }
   func beginDictation(
     insert: Bool = true, forConversation: Bool = false, preserveTarget: Bool = false,
     buffered: PendingHeldDictation? = nil
@@ -514,25 +522,24 @@ import SwiftUI
                   if case .updated = result {
                     finishDictationHUD(final.isEmpty ? "没有检测到语音" : "已完成")
                   } else {
-                    insertion.copy(final)
-                    finishDictationHUD("输入区已变化，完整结果已复制", error: true)
+                    retainUnwrittenDictation(final, issue: "输入区未能确认写入")
                   }
                 } else if insert {
                   let (delta, corrected) =
                     dictationMode != "final" ? stable.finalize(final) : (final, false)
                   if corrected {
-                    insertion.copy(final)
+                    retainUnwrittenDictation(final, issue: "识别结果已修正")
                     let completedTarget = insertion
                     if queuedCapture == nil {
                       hud.offer("识别结果已修正", button: "替换") {
-                        if !completedTarget.replaceInserted(with: final) { completedTarget.copy(final) }
+                        _ = completedTarget.replaceInserted(with: final)
                       }
                     }
                   } else if let issue = insertion.insert(delta) {
+                    retainUnwrittenDictation(final, issue: "输入未完成")
                     finishDictationHUD(issue, error: true)
-                  } else if insertion.usedFallback {
-                    insertion.copy(final)
-                    finishDictationHUD("完整结果已复制")
+                  } else if insertion.writeFailed {
+                    retainUnwrittenDictation(final, issue: "输入未完成")
                   } else {
                     finishDictationHUD(final.isEmpty ? "没有检测到语音" : "已完成")
                   }
@@ -540,7 +547,7 @@ import SwiftUI
                   finishDictationHUD("识别完成")
                 }
                 if forConversation && !final.isEmpty { await sendConversation(final) }
-                dictationDiagnostics.note("finished", insertion: insertion.liveRevisionChosen ? insertion.liveRevisionStatus : insertion.usedFallback ? "copied" : insert ? "fallback_write_sent" : "preview_only", characters: final.count)
+                dictationDiagnostics.note("finished", insertion: insertion.liveRevisionChosen ? insertion.liveRevisionStatus : insertion.writeFailed ? "retained_in_app" : insert ? "direct_write_sent" : "preview_only", characters: final.count)
                 recording = false
                 if let activeBufferedCapture { hotkey.fnRecorder.complete(activeBufferedCapture.session) }
                 activeBufferedCapture = nil
@@ -609,7 +616,7 @@ import SwiftUI
       if let message = insertion.insert(delta) { hud.state.text = message }
     }
     dictationDiagnostics.partial(characters: text.count,
-      insertion: liveHandled ? insertion.liveRevisionStatus : insertion.usedFallback ? "copied" : "fallback_write_sent",
+      insertion: liveHandled ? insertion.liveRevisionStatus : insertion.writeFailed ? "awaiting_final_in_app" : "direct_write_sent",
       writeDurationMS: (ProcessInfo.processInfo.systemUptime - began) * 1000)
   }
   func endDictation() {

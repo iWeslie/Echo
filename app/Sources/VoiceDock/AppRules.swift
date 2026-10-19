@@ -7,6 +7,11 @@ struct AppRule: Codable, Equatable, Identifiable {
   var method = "auto"
   var readContext = true
   var enabled = true
+  var directInput: Self {
+    var rule = self
+    if rule.method == "paste" { rule.method = "unicode" }
+    return rule
+  }
 }
 
 enum AppRules {
@@ -15,9 +20,9 @@ enum AppRules {
       guard let data = UserDefaults.standard.data(forKey: "appRules"),
         let rules = try? JSONDecoder().decode([AppRule].self, from: data)
       else { return [] }
-      return rules
+      return rules.map(\.directInput)
     }
-    set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "appRules") }
+    set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue.map(\.directInput)), forKey: "appRules") }
   }
   static func rule(_ bundleID: String) -> AppRule {
     if let saved = all.first(where: { $0.id == bundleID }) { return saved }
@@ -25,6 +30,6 @@ enum AppRules {
       "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable",
       "com.mitchellh.ghostty",
     ].contains(bundleID)
-    return AppRule(id: bundleID, name: bundleID, method: terminal ? "paste" : "auto")
+    return AppRule(id: bundleID, name: bundleID, method: terminal ? "unicode" : "auto")
   }
 }

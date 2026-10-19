@@ -260,7 +260,7 @@ struct PendingDictationWrite {
   let mutation: TrackedTextRevision.Mutation
   let issuedAt: TimeInterval
   var allowsInitialValueRefresh = false
-  var allowsIntermediateSuffixDeletion = false
+  var allowsIntermediateKeyboardInput = false
   enum Acknowledgement {
     case applied(TrackedTextRevision)
     case waiting
@@ -281,7 +281,7 @@ struct PendingDictationWrite {
       return .applied(revision)
     }
     if value.utf16.elementsEqual(before.expectedValue.utf16) { return .waiting }
-    if allowsIntermediateSuffixDeletion,
+    if allowsIntermediateKeyboardInput,
       let edit = Range(mutation.editRange, in: before.expectedValue) {
       let prefix = String(before.expectedValue[..<edit.lowerBound])
       let suffix = String(before.expectedValue[edit.upperBound...])
@@ -293,6 +293,12 @@ struct PendingDictationWrite {
         let middle = String(decoding: middleUnits, as: UTF16.self)
         if oldTail.utf16.starts(with: middle.utf16),
           String(oldTail.prefix(middle.count)).utf16.elementsEqual(middle.utf16) { return .waiting }
+        // Direct Unicode input can arrive in several events. An exact prefix
+        // of our replacement is still in flight, never a reason to resend it.
+        let newTail = mutation.editReplacement
+        if middle.utf16.count < newTail.utf16.count,
+          newTail.utf16.starts(with: middle.utf16),
+          String(newTail.prefix(middle.count)).utf16.elementsEqual(middle.utf16) { return .waiting }
       }
     }
     // A first edit can replace an editor's stale, presentation-only AX value.
@@ -310,34 +316,6 @@ struct PendingDictationWrite {
       }
     }
     return .diverged
-  }
-}
-
-/// Preserve every pasteboard flavor, but never overwrite something the user
-/// copied after this temporary dictation paste was prepared.
-@MainActor final class TransientDictationPaste {
-  private let pasteboard: NSPasteboard
-  private let original: [[(NSPasteboard.PasteboardType, Data)]]
-  private let changeCount: Int
-  init(text: String, pasteboard: NSPasteboard = .general) {
-    self.pasteboard = pasteboard
-    original = pasteboard.pasteboardItems?.map { item in
-      item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
-    } ?? []
-    pasteboard.clearContents()
-    pasteboard.setString(text, forType: .string)
-    pasteboard.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
-    pasteboard.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
-    changeCount = pasteboard.changeCount
-  }
-  func restoreIfUnchanged() {
-    guard pasteboard.changeCount == changeCount else { return }
-    pasteboard.clearContents()
-    pasteboard.writeObjects(original.map { entries in
-      let item = NSPasteboardItem()
-      for (type, data) in entries { item.setData(data, forType: type) }
-      return item
-    })
   }
 }
 

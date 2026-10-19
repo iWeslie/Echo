@@ -4,6 +4,24 @@ import AppKit
 @testable import VoiceDock
 
 final class LiveDictationTests: XCTestCase {
+  @MainActor func testMissingEditorAndFailedReplacementNeverChangeClipboard() {
+    let pb = NSPasteboard(name: .init("VoiceDock-no-auto-copy-" + UUID().uuidString))
+    defer { pb.releaseGlobally() }
+    let item = NSPasteboardItem()
+    let custom = NSPasteboard.PasteboardType("com.weslie.voicedock.original-binary")
+    item.setString("用户原来的复制内容", forType: .string)
+    item.setData(Data([0, 255, 1, 0]), forType: custom)
+    pb.writeObjects([item])
+    let changeCount = pb.changeCount
+    let systemChangeCount = NSPasteboard.general.changeCount
+    let insertion = TextInsertion(pasteboard: pb)
+    XCTAssertNotNil(insertion.insert("完整识别结果"))
+    XCTAssertFalse(insertion.replaceInserted(with: "上下文修正后的完整结果"))
+    XCTAssertEqual(pb.changeCount, changeCount, "Failed input must not even temporarily replace the clipboard")
+    XCTAssertEqual(pb.string(forType: .string), "用户原来的复制内容")
+    XCTAssertEqual(pb.data(forType: custom), Data([0, 255, 1, 0]))
+    XCTAssertEqual(NSPasteboard.general.changeCount, systemChangeCount)
+  }
   func testProvisionalTextCanCorrectEarlierWords() {
     let first = DictationHypothesis(text: "今天测试 VoiceDog", stableScalars: 4)
     let next = DictationHypothesis(text: "今天测试 VoiceDock。", stableScalars: 4)
@@ -65,7 +83,7 @@ final class LiveDictationTests: XCTestCase {
     edited.replaceSubrange(try XCTUnwrap(Range(change.editRange, in: edited)), with: change.editReplacement)
     XCTAssertEqual(edited, change.resultingValue)
     let pending = PendingDictationWrite(before: before, mutation: change, issuedAt: 0,
-      allowsIntermediateSuffixDeletion: true)
+      allowsIntermediateKeyboardInput: true)
     guard case .waiting = pending.acknowledge("前文：VoiceDo" + suffix + "后文") else { return XCTFail("Wait for the interior deletion without retyping the suffix") }
     guard case .applied = pending.acknowledge(edited) else { return XCTFail("Reconcile the minimal correction") }
   }
@@ -145,6 +163,21 @@ final class LiveDictationTests: XCTestCase {
     guard case .diverged = pending.acknowledge("保留：用户手动修改") else { return XCTFail("Foreign content must not be adopted") }
     guard case .diverged = pending.acknowledge("保留：你好你好") else { return XCTFail("Duplicate write must not be treated as confirmation") }
   }
+  func testDirectKeyboardChunksWaitForCompleteTextWithoutResendingOrAcceptingForeignEdits() throws {
+    let before = try XCTUnwrap(TrackedTextRevision(value: "前文：；后文", range: NSRange(location: 3, length: 0)))
+    let text = "现在测试连续直接输入，VoiceDock 👩🏽‍💻 e\u{301}，保留完整结果。"
+    let change = try XCTUnwrap(before.mutation(currentValue: before.expectedValue, replacement: text))
+    let pending = PendingDictationWrite(before: before, mutation: change, issuedAt: 0,
+      allowsIntermediateKeyboardInput: true)
+    for count in 0..<text.count {
+      guard case .waiting = pending.acknowledge("前文：" + String(text.prefix(count)) + "；后文") else {
+        return XCTFail("An own keyboard prefix is still in flight")
+      }
+    }
+    guard case .applied = pending.acknowledge("前文：" + text + "；后文") else { return XCTFail("Confirm the entire direct write") }
+    guard case .diverged = pending.acknowledge("前文：用户自己输入；后文") else { return XCTFail("Never claim manual changes") }
+    guard case .diverged = pending.acknowledge("前文：现在测试连续直接输入，用户改了后文") else { return XCTFail("Never ignore changes outside the owned span") }
+  }
   func testOnlyDocumentTerminalNewlineCanNormalize() throws {
     let before = try XCTUnwrap(TrackedTextRevision(value: "前文后文", range: NSRange(location: 2, length: 0)))
     let change = try XCTUnwrap(before.mutation(currentValue: before.expectedValue, replacement: "你好"))
@@ -153,29 +186,35 @@ final class LiveDictationTests: XCTestCase {
     guard case .diverged = pending.acknowledge("前文你好后文 ") else { return XCTFail("Do not trim ordinary spaces") }
     guard case .applied = pending.acknowledge("前文你好后文\n") else { return XCTFail("Only a terminal newline may be added") }
   }
-  @MainActor func testTransientPasteRestoresAllOriginalFlavors() {
-    let pb = NSPasteboard(name: .init("VoiceDock-test-" + UUID().uuidString))
+  @MainActor func testOnlyExplicitCopyChangesTheClipboard() {
+    let pb = NSPasteboard(name: .init("VoiceDock-manual-copy-" + UUID().uuidString))
     defer { pb.releaseGlobally() }
-    let item = NSPasteboardItem()
-    let custom = NSPasteboard.PasteboardType("com.weslie.voicedock.test-data")
-    item.setString("原来复制的文字", forType: .string)
-    item.setData(Data([0, 255, 1]), forType: custom)
-    pb.writeObjects([item])
-    let paste = TransientDictationPaste(text: "这次听写", pasteboard: pb)
-    XCTAssertEqual(pb.string(forType: .string), "这次听写")
-    paste.restoreIfUnchanged()
-    XCTAssertEqual(pb.string(forType: .string), "原来复制的文字")
-    XCTAssertEqual(pb.data(forType: custom), Data([0, 255, 1]))
+    let insertion = TextInsertion(pasteboard: pb)
+    let before = pb.changeCount
+    insertion.copyByUser("用户主动复制的结果")
+    XCTAssertGreaterThan(pb.changeCount, before)
+    XCTAssertEqual(pb.string(forType: .string), "用户主动复制的结果")
   }
-  @MainActor func testTransientPasteNeverOverwritesNewUserCopy() {
-    let pb = NSPasteboard(name: .init("VoiceDock-test-" + UUID().uuidString))
-    defer { pb.releaseGlobally() }
-    pb.setString("旧剪贴板", forType: .string)
-    let paste = TransientDictationPaste(text: "临时听写", pasteboard: pb)
-    pb.clearContents()
-    pb.setString("用户刚复制的新内容", forType: .string)
-    paste.restoreIfUnchanged()
-    XCTAssertEqual(pb.string(forType: .string), "用户刚复制的新内容")
+  func testLegacyPasteRulesMigrateToDirectInput() {
+    let legacy = AppRule(id: "com.tencent.qq", name: "QQ", method: "paste", readContext: false)
+    XCTAssertEqual(legacy.directInput.method, "unicode")
+    XCTAssertEqual(legacy.directInput.id, legacy.id)
+    XCTAssertFalse(legacy.directInput.readContext)
+    for method in ["auto", "ax", "unicode"] {
+      XCTAssertEqual(AppRule(id: "test", name: "test", method: method).directInput.method, method)
+    }
+    XCTAssertEqual(AppRules.rule("com.apple.Terminal").method, "unicode")
+  }
+  @MainActor func testFailedQueuedResultsStayInAppWithoutChangingClipboard() {
+    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: temporary) }
+    let store = AppState(dictationDiagnostics: DictationDiagnostics(directory: temporary))
+    let systemChangeCount = NSPasteboard.general.changeCount
+    store.retainUnwrittenDictation("第一段完整结果", issue: "输入区已变化")
+    store.retainUnwrittenDictation("第二段上下文修正结果", issue: "输入未完成")
+    XCTAssertEqual(store.unwrittenDictation, "第一段完整结果\n\n第二段上下文修正结果")
+    XCTAssertEqual(NSPasteboard.general.changeCount, systemChangeCount)
+    XCTAssertTrue(store.dictationQueueNotice?.contains("剪贴板未改动") == true)
   }
   func testPlaceholderValueIsNotCountedAsExistingDocumentText() throws {
     let placeholder = "Type your reply..."
@@ -207,13 +246,13 @@ final class LiveDictationTests: XCTestCase {
     let strict = PendingDictationWrite(before: before, mutation: change, issuedAt: 0)
     guard case .diverged = strict.acknowledge("相同内容\n") else { return XCTFail("Reset is allowed only for the initial write") }
   }
-  func testSelectionFreeCorrectionWaitsForOwnTailDeletionThenConfirmsPaste() throws {
+  func testSelectionFreeCorrectionWaitsForOwnTailDeletionThenConfirmsInput() throws {
     let before = try XCTUnwrap(TrackedTextRevision(value: "前文：VoiceDog；后文", range: NSRange(location: 3, length: 8)))
     let change = try XCTUnwrap(before.mutation(currentValue: before.expectedValue, replacement: "VoiceDock"))
     let pending = PendingDictationWrite(before: before, mutation: change, issuedAt: 0,
-      allowsIntermediateSuffixDeletion: true)
+      allowsIntermediateKeyboardInput: true)
     guard case .waiting = pending.acknowledge("前文：VoiceDo；后文") else { return XCTFail("Wait during own suffix deletion") }
-    guard case .applied(let final) = pending.acknowledge("前文：VoiceDock；后文") else { return XCTFail("Confirm completed local paste") }
+    guard case .applied(let final) = pending.acknowledge("前文：VoiceDock；后文") else { return XCTFail("Confirm completed direct input") }
     XCTAssertEqual(final.range, NSRange(location: 3, length: 9))
     guard case .diverged = pending.acknowledge("用户修改：VoiceDo；后文") else { return XCTFail("Foreign prefix edits are not intermediate input") }
   }

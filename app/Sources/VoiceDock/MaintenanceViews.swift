@@ -293,7 +293,6 @@ struct SelfTestSheet: View {
           Picker("写入方式", selection: $method) {
             Text("辅助功能").tag("ax")
             Text("模拟键入").tag("unicode")
-            Text("粘贴").tag("paste")
           }
           Text("点按后，在 3 秒内切换到要测试的应用并放置光标。将插入“VoiceDock 输入测试。”。")
             .font(.caption).foregroundStyle(.secondary)

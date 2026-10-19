@@ -28,7 +28,7 @@ struct DictationView: View {
               Text(localTimestamp(entry.created_at))
             }.font(.caption).foregroundStyle(.secondary)
           }.padding(.vertical, 5).tag(entry.id)
-            .contextMenu { Button("复制") { store.insertion.copy(entry.text) } }
+            .contextMenu { Button("复制") { store.insertion.copyByUser(entry.text) } }
         }
       }
       .listStyle(.inset(alternatesRowBackgrounds: false))
@@ -56,6 +56,19 @@ struct DictationView: View {
                 ? AttributedString("开始说话，文字会出现在这里。") : store.hypothesis.attributed
             ).font(.title3)
               .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(24)
+          }
+        } else if !store.unwrittenDictation.isEmpty {
+          ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+              HStack(alignment: .top) {
+                DetailHeading(title: "未写入的听写结果", subtitle: "完整结果暂留在这里，剪贴板未改动。")
+                Spacer()
+                Button("关闭") { store.unwrittenDictation = "" }
+              }
+              Text(store.unwrittenDictation).font(.title3).lineSpacing(6)
+                .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            }.frame(minWidth: 0, maxWidth: 740, alignment: .leading).padding(32)
+              .frame(maxWidth: .infinity, alignment: .top)
           }
         } else if let selected {
           ScrollView {
@@ -127,8 +140,9 @@ struct DictationView: View {
       ToolbarItemGroup {
         Button("测试听写", systemImage: "mic") { testing = true }.help("测试听写")
         Button("复制文字", systemImage: "doc.on.doc") {
-          if let selected { store.insertion.copy(selected.text) }
-        }.disabled(selected == nil)
+          if !store.unwrittenDictation.isEmpty { store.insertion.copyByUser(store.unwrittenDictation) }
+          else if let selected { store.insertion.copyByUser(selected.text) }
+        }.disabled(selected == nil && store.unwrittenDictation.isEmpty)
         Button("检查器", systemImage: "sidebar.right") {
           if !inspecting { store.inspectorSpaceRequested = UUID() }
           inspecting.toggle()

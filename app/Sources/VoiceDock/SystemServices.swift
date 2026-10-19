@@ -305,6 +305,8 @@ enum VoiceDockInputEvent {
 }
 
 @MainActor final class TextInsertion {
+  private let pasteboard: NSPasteboard
+  init(pasteboard: NSPasteboard = .general) { self.pasteboard = pasteboard }
   var target: AXUIElement?
   var targetPID: pid_t = 0
   private var targetPlaceholder: String?
@@ -314,15 +316,12 @@ enum VoiceDockInputEvent {
   var beforeText = ""
   var secure = false
   var rule = AppRule(id: "", name: "")
-  var fallbackText = ""
-  var usedFallback = false
+  var writeFailed = false
   var insertedUTF16 = 0
   var initialRange: CFRange?
   private var revision: TrackedTextRevision?
   private var pendingWrite: PendingDictationWrite?
   private var pendingKeyboard = false
-  private var pendingPaste = false
-  private var restorePendingPaste: (() -> Void)?
   private(set) var liveRevisionChosen = false
   private var liveRevisionWritten = false
   private var liveRevisionConfirmed = false
@@ -385,8 +384,6 @@ enum VoiceDockInputEvent {
       case .applied(let acknowledged):
         revision = acknowledged
         pendingWrite = nil
-        restorePendingPaste?()
-        restorePendingPaste = nil
         liveRevisionConfirmed = true
         insertedUTF16 = acknowledged.range.length
         let caret = NSRange(location: acknowledged.range.location + acknowledged.range.length, length: 0)
@@ -421,7 +418,7 @@ enum VoiceDockInputEvent {
           }
         }
         observedLiveSelection = caret
-        liveRevisionStatus = pendingPaste ? "paste_revision_verified" : pendingKeyboard ? "keyboard_revision_verified" : "ax_write_verified"
+        liveRevisionStatus = pendingKeyboard ? "keyboard_revision_verified" : "ax_write_verified"
         return .ready
       case .waiting: continue
       case .diverged:
@@ -435,7 +432,7 @@ enum VoiceDockInputEvent {
   func reviseLive(_ text: String, cancelling: Bool = false, finalizing: Bool = false) async -> LiveRevisionResult {
     guard rule.enabled else { return blocked("application_disabled") }
     guard let target, revision != nil,
-      ["auto", "ax", "unicode"].contains(rule.method), !usedFallback else {
+      ["auto", "ax", "unicode"].contains(rule.method), !writeFailed else {
       return liveRevisionChosen ? .blocked : .unsupported
     }
     let epoch = revisionEpoch
@@ -509,9 +506,8 @@ enum VoiceDockInputEvent {
     pendingWrite = PendingDictationWrite(before: tracked, mutation: mutation,
       issuedAt: ProcessInfo.processInfo.systemUptime,
       allowsInitialValueRefresh: !liveRevisionConfirmed,
-      allowsIntermediateSuffixDeletion: keyboard && deletedCharacters > 0)
+      allowsIntermediateKeyboardInput: keyboard)
     pendingKeyboard = !canWriteAX
-    pendingPaste = rule.method == "auto" && !mutation.editReplacement.isEmpty
     liveRevisionChosen = true
     liveRevisionWritten = true
     if canWriteAX {
@@ -522,8 +518,7 @@ enum VoiceDockInputEvent {
       }
     } else {
       guard postBackspaces(deletedCharacters) else { return blocked("keyboard_delete_failed") }
-      let sent = mutation.editReplacement.isEmpty || (pendingPaste
-        ? pasteReplacement(mutation.editReplacement) : typeReplacement(mutation.editReplacement))
+      let sent = mutation.editReplacement.isEmpty || typeReplacement(mutation.editReplacement)
       guard sent else { return blocked("keyboard_write_failed") }
     }
     switch await settlePending(in: target, attempts: finalizing || cancelling ? 20 : 3) {
@@ -552,13 +547,10 @@ enum VoiceDockInputEvent {
     targetPlaceholder = nil
     beforeText = ""
     windowTitle = ""
-    fallbackText = ""
-    usedFallback = false
+    writeFailed = false
     insertedUTF16 = 0
     initialRange = nil
     revision = nil
-    restorePendingPaste?()
-    restorePendingPaste = nil
     pendingWrite = nil
     liveRevisionChosen = false
     liveRevisionWritten = false
@@ -665,19 +657,15 @@ enum VoiceDockInputEvent {
   }
   @discardableResult func insert(_ text: String) -> String? {
     guard !text.isEmpty else { return nil }
-    guard rule.enabled else { return "此应用已关闭听写" }
-    fallbackText += text
-    guard !secure && !IsSecureEventInputEnabled() else { return "安全输入已开启，无法写入密码框" }
-    guard let target else {
-      usedFallback = true
-      copy(fallbackText)
-      return "没有可编辑焦点，结果已复制"
+    func fail(_ message: String) -> String {
+      writeFailed = true
+      return message
     }
-    guard stillFocused(target) else {
-      usedFallback = true
-      copy(fallbackText)
-      return "目标输入区已切换，结果已复制"
-    }
+    guard !writeFailed else { return "输入未完成，完整结果会留在听写页" }
+    guard rule.enabled else { return fail("此应用已关闭听写") }
+    guard !secure && !IsSecureEventInputEnabled() else { return fail("安全输入已开启，无法写入密码框") }
+    guard let target else { return fail("没有可编辑焦点，完整结果会留在听写页") }
+    guard stillFocused(target) else { return fail("目标输入区已切换，完整结果会留在听写页") }
     var settable: DarwinBoolean = false
     if !axWriteUnavailable, ["auto", "ax"].contains(rule.method),
       AXUIElementIsAttributeSettable(target, kAXSelectedTextAttribute as CFString, &settable)
@@ -689,54 +677,15 @@ enum VoiceDockInputEvent {
       return nil
     }
     guard NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID else {
-      usedFallback = true
-      copy(fallbackText)
-      return "目标窗口已切换，结果已复制"
+      return fail("目标窗口已切换，完整结果会留在听写页")
     }
-    if ["auto", "unicode"].contains(rule.method), typeUnicode(text) {
+    // Legacy paste rules also use direct keyboard input. Dictation must never
+    // read or write the clipboard, including temporary clipboard leases.
+    if ["auto", "unicode", "paste"].contains(rule.method), typeUnicode(text) {
       insertedUTF16 += text.utf16.count
       return nil
     }
-    if rule.method == "ax" || rule.method == "unicode" {
-      usedFallback = true
-      copy(fallbackText)
-      return "所选写入方式不可用，结果已复制"
-    }
-    insertedUTF16 += text.utf16.count
-    // Restore all pasteboard flavors only if unchanged.
-    let pb = NSPasteboard.general
-    let snapshot =
-      pb.pasteboardItems?.map { item in
-        item.types.compactMap { type -> (NSPasteboard.PasteboardType, Data)? in
-          guard let data = item.data(forType: type) else { return nil }
-          return (type, data)
-        }
-      } ?? []
-    pb.clearContents()
-    pb.setString(text, forType: .string)
-    pb.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
-    pb.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
-    let count = pb.changeCount
-    let down = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: true)
-    let up = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: false)
-    down?.flags = .maskCommand
-    up?.flags = .maskCommand
-    down?.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
-    up?.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
-    down?.post(tap: .cghidEventTap)
-    up?.post(tap: .cghidEventTap)
-    Task {
-      try? await Task.sleep(for: .milliseconds(300))
-      guard pb.changeCount == count else { return }
-      pb.clearContents()
-      let items = snapshot.map { values in
-        let item = NSPasteboardItem()
-        for (type, data) in values { item.setData(data, forType: type) }
-        return item
-      }
-      pb.writeObjects(items)
-    }
-    return nil
+    return fail("所选写入方式不可用，完整结果会留在听写页")
   }
   func caretRect() -> CGRect? {
     guard let target, let initialRange, !secure else { return nil }
@@ -766,25 +715,6 @@ enum VoiceDockInputEvent {
         event.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
         event.post(tap: .cghidEventTap)
       }
-    }
-    return true
-  }
-  private func pasteReplacement(_ text: String) -> Bool {
-    guard let down = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: true),
-      let up = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: false) else { return false }
-    let lease = TransientDictationPaste(text: text)
-    let restore = { lease.restoreIfUnchanged() }
-    restorePendingPaste = restore
-    for event in [down, up] {
-      event.flags = .maskCommand
-      event.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
-      event.post(tap: .cghidEventTap)
-    }
-    // Normally restore immediately after the editor confirms the paste. This
-    // fallback handles a target that stops answering; respect any user copy.
-    Task {
-      try? await Task.sleep(for: .seconds(2))
-      restore()
     }
     return true
   }
@@ -836,8 +766,8 @@ enum VoiceDockInputEvent {
     return true
   }
   func replaceInserted(with final: String) -> Bool {
-    guard let target, let original = initialRange, insertedUTF16 > 0, !secure else {
-      copy(final)
+    guard let target, let original = initialRange, insertedUTF16 > 0, !secure,
+      stillFocused(target) else {
       return false
     }
     var range = CFRange(location: original.location, length: insertedUTF16)
@@ -847,15 +777,14 @@ enum VoiceDockInputEvent {
       AXUIElementSetAttributeValue(target, kAXSelectedTextAttribute as CFString, final as CFTypeRef)
         == .success
     else {
-      copy(final)
       return false
     }
     insertedUTF16 = final.utf16.count
     return true
   }
-  func copy(_ text: String) {
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(text, forType: .string)
+  func copyByUser(_ text: String) {
+    pasteboard.clearContents()
+    pasteboard.setString(text, forType: .string)
   }
 }
 

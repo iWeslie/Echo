@@ -91,7 +91,7 @@ import Foundation
   }
   func partial(characters: Int, insertion: String, writeDurationMS: Double) {
     if state["first_write_issue"] == nil,
-      !["paste_revision_verified", "keyboard_revision_verified", "ax_write_verified", "verified_unchanged", "waiting_for_editor", "fallback_write_sent", "copied"].contains(insertion) {
+      !["paste_revision_verified", "keyboard_revision_verified", "ax_write_verified", "verified_unchanged", "waiting_for_editor", "fallback_write_sent", "direct_write_sent", "copied"].contains(insertion) {
       state["first_write_issue"] = insertion
     }
     state["max_write_ms"] = max(state["max_write_ms"] as? Double ?? 0, writeDurationMS)

@@ -75,6 +75,14 @@ final class SystemInterfaceLayoutTests: XCTestCase {
           size:CGSize(width:1180,height:760),dark:dark,path:evidence.appendingPathComponent(name+".png"),expected:nil)
         images.append(name)
       }
+      store.page = .dictation
+      store.unwrittenDictation = "第一段完整结果。\n\n第二段完整结果，包含 VoiceDock 和中文。"
+      let recoveryName = "dictation-unwritten-\(theme)"
+      try await render(RootView(),store:store,defaults:defaults,
+        size:CGSize(width:1180,height:760),dark:dark,
+        path:evidence.appendingPathComponent(recoveryName+".png"),expected:"未写入的听写结果")
+      images.append(recoveryName)
+      store.unwrittenDictation = ""
       store.page = .studio
       let name="studio-compact-\(theme)"
       try await render(StudioView(compact:true,initialMode:"review"),store:store,defaults:defaults,
@@ -103,19 +111,27 @@ final class SystemInterfaceLayoutTests: XCTestCase {
     view.frame=CGRect(origin:.zero,size:size)
     view.layoutSubtreeIfNeeded()
     try await Task.sleep(for:.seconds(2))
-    view.layoutSubtreeIfNeeded();view.displayIfNeeded()
     XCTAssertEqual(view.bounds.width,size.width,accuracy:1)
     XCTAssertEqual(view.bounds.height,size.height,accuracy:1)
     let visible=view.bounds
-    let bitmap=try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in:visible))
-    view.cacheDisplay(in:visible,to:bitmap)
-    try XCTUnwrap(bitmap.representation(using:.png,properties:[:])).write(to:path)
-    if let expected,let image=bitmap.cgImage {
-      let request=VNRecognizeTextRequest();request.recognitionLevel = .accurate
-      request.recognitionLanguages=["zh-Hans","en-US"]
-      try VNImageRequestHandler(cgImage:image).perform([request])
-      let text=(request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined()
-      XCTAssertTrue(text.contains(expected),"Content render must contain its visible heading: \(expected)")
+    var found = expected == nil
+    // Data-backed pages may still be loading under memory pressure. Wait for
+    // the required content, rather than treating a fixed 2 s delay as readiness.
+    for attempt in 0..<12 {
+      if attempt > 0 { try await Task.sleep(for:.milliseconds(500)) }
+      view.layoutSubtreeIfNeeded();view.displayIfNeeded()
+      let bitmap=try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in:visible))
+      view.cacheDisplay(in:visible,to:bitmap)
+      try XCTUnwrap(bitmap.representation(using:.png,properties:[:])).write(to:path)
+      if let expected,let image=bitmap.cgImage {
+        let request=VNRecognizeTextRequest();request.recognitionLevel = .accurate
+        request.recognitionLanguages=["zh-Hans","en-US"]
+        try VNImageRequestHandler(cgImage:image).perform([request])
+        let text=(request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined()
+        found=text.contains(expected)
+      }
+      if found { break }
     }
+    XCTAssertTrue(found,"Content render must contain its visible heading: \(expected ?? "") at \(path.lastPathComponent)")
   }
 }

@@ -202,4 +202,16 @@ final class HotkeyTests: XCTestCase {
     XCTAssertEqual(next["stage"] as? String, "connecting")
     XCTAssertEqual(next["recognized_characters"] as? Int, 0)
   }
+  @MainActor func testDirectInputDiagnosticDoesNotClaimClipboardFallbackOrConfirmedText() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let diagnostics = DictationDiagnostics(directory: directory)
+    diagnostics.begin(focus: "test")
+    diagnostics.partial(characters: 8, insertion: "direct_write_sent", writeDurationMS: 1)
+    let state = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf:
+      directory.appendingPathComponent("dictation-status.json"))) as? [String: Any])
+    XCTAssertNil(state["first_write_issue"])
+    XCTAssertNil(state["first_verified_write_ms"])
+    XCTAssertEqual(state["insertion"] as? String, "direct_write_sent")
+  }
 }

@@ -298,6 +298,9 @@ struct SettingsView: View {
           store.history.isEmpty)
       }
       Section("应用规则") {
+        Text("听写直接输入文字，不自动复制，也不通过剪贴板粘贴。输入失败的完整结果会留在听写页。")
+          .font(.caption).foregroundStyle(.secondary)
+
         ForEach($rules) { $rule in
           DisclosureGroup {
             Toggle("在此应用中启用听写", isOn: $rule.enabled)
@@ -305,7 +308,6 @@ struct SettingsView: View {
               Text("自动").tag("auto")
               Text("辅助功能").tag("ax")
               Text("模拟键入").tag("unicode")
-              Text("粘贴").tag("paste")
             }
             Toggle("读取上下文", isOn: $rule.readContext)
             Button("移除此规则", role: .destructive) { rules.removeAll { $0.id == rule.id } }
