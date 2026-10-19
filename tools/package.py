@@ -156,6 +156,9 @@ def main():
         count = len(list((resources / "Bin").iterdir())) + len(
             list((resources / "Libraries").iterdir())
         )
+    (resources / "Bin").mkdir(exist_ok=True)
+    run(["xcrun", "swiftc", "-O", "-target", "arm64-apple-macosx14.0", ROOT / "tools/SubtitleOCR.swift", "-o", resources / "Bin/SubtitleOCR"])
+    run(["codesign", "--force", "--sign", "-", resources / "Bin/SubtitleOCR"], stdout=subprocess.DEVNULL)
     info = app / "Contents/Info.plist"
     with info.open("rb") as f:
         metadata = plistlib.load(f)

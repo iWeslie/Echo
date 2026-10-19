@@ -23,6 +23,8 @@ struct TimelineEditor: View {
   let clips: [Clip]
   @Binding var selection: String
   var onCreate: () async -> Void
+  var sharedPlayer: AVPlayer? = nil
+  var onVisibleWindow: ((Double,Double) -> Void)? = nil
   var onEdit: ((Clip, Clip) -> Void)? = nil
   var onNew: ((Clip) -> Void)? = nil
   var onBatchEdit: (([ClipEditHistory.Change]) -> Void)? = nil
@@ -34,7 +36,8 @@ struct TimelineEditor: View {
   @State private var outPoint = 0.0
   @State private var snap = true
   @State private var route = "mix"
-  @State private var player = AVPlayer()
+  @State private var localPlayer = AVPlayer()
+  private var player: AVPlayer { sharedPlayer ?? localPlayer }
   @State private var error: String?
   @State private var busy = false
   @State private var isPlaying = false
@@ -69,11 +72,11 @@ struct TimelineEditor: View {
       HStack {
         Toggle("吸附词边界", isOn: $snap)
         Spacer()
-        Picker("试听轨道", selection: $route) {
+        if sharedPlayer == nil { Picker("试听轨道", selection: $route) {
           Text("原始混音").tag("mix")
           Text("分离人声").tag("vocals")
         }
-        .labelsHidden().frame(width: 140)
+        .labelsHidden().frame(width: 140) }
       }.controlSize(.small)
       if let window {
         GeometryReader { geo in
@@ -256,7 +259,10 @@ struct TimelineEditor: View {
       .localFailure($failure)
       .onReceive(Timer.publish(every: 1 / 60, on: .main, in: .common).autoconnect()) { _ in
         isPlaying = player.rate != 0
-        if isPlaying { cursor = player.currentTime().seconds }
+        if !dragStarted {
+          let time = player.currentTime().seconds
+          if time.isFinite { cursor = time }
+        }
       }
       .onDisappear { player.pause() }
   }
@@ -332,10 +338,12 @@ struct TimelineEditor: View {
       let result: WaveWindow = try await store.engine.get(path)
       guard !Task.isCancelled else { return }
       window = result
+      onVisibleWindow?(result.start,result.end)
       if player.currentItem == nil { preparePlayer() }
     } catch { self.error = error.localizedDescription }
   }
   private func preparePlayer() {
+    guard sharedPlayer == nil else { return }
     guard let root = store.engine.health?.data_root else { return }
     let folder = URL(fileURLWithPath: root).appendingPathComponent(
       "projects/\(projectID)/media/\(mediaID)")

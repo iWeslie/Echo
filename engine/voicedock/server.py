@@ -123,6 +123,8 @@ def health():
     processes=[process_memory(os.getpid())]
     if correction_worker.process and correction_worker.process.returncode is None:
         processes.append(process_memory(correction_worker.process.pid))
+    from .memory_usage import background_processes
+    processes.extend(process_memory(pid) for _,pid in background_processes())
     physical=sum(p['footprint_mb'] for p in processes if p is not None)
     return dict(
         status="ok",
@@ -298,7 +300,7 @@ def new_project(body: ProjectInput):
 @app.get("/v1/projects/{pid}/media")
 def media_list(pid: str):
     with store.project_db(pid) as db:
-        result = store.rows(db, "SELECT * FROM media")
+        result = store.rows(db, "SELECT * FROM media ORDER BY rowid")
     return [dict(r, data=json.loads(r["data"])) for r in result]
 
 
@@ -361,6 +363,30 @@ async def run_pipeline(pid: str, payload: dict):
     )
     asyncio.create_task(asyncio.to_thread(work))
     return studio.JOBS[jid]
+
+
+@app.post("/v1/projects/{pid}/series/run")
+async def series_run(pid: str, payload: dict):
+    from .video_studio import series, validate_series
+    mids=validate_series(pid,payload)
+    jid,work=studio.start_job('series',series,pid,mids,payload)
+    asyncio.create_task(asyncio.to_thread(work))
+    return studio.JOBS[jid]
+
+
+@app.get("/v1/projects/{pid}/media/{mid}/video")
+async def video_status(pid: str,mid: str,include_cues: bool = False):
+    from .video_studio import status
+    return await asyncio.to_thread(status,pid,mid,include_cues)
+
+
+@app.post("/v1/projects/{pid}/media/{mid}/subtitle-region")
+async def save_subtitle_region(pid: str,mid: str,payload: dict):
+    from .video_studio import media,region,atomic
+    _,folder=media(pid,mid)
+    roi=region(payload.get('roi'))
+    atomic(folder/'subtitle-region.json',dict(roi=roi))
+    return dict(roi=roi)
 
 
 @app.get("/v1/projects/{pid}/jobs")
@@ -470,10 +496,8 @@ async def create_selected_clip(pid: str, mid: str, payload: dict):
                start_sample=round(start*16000), end_sample=round(end*16000), text=text,
                dur_s=end-start, seed=int(payload.get("seed", True)))
     row.update(await asyncio.to_thread(studio.measure_clip, pid, row))
-    subtitle_file = folder / "subtitles.json"
-    if subtitle_file.exists():
-        from .subtitles import compare
-        row.update(compare(json.loads(subtitle_file.read_text()), start, end, text))
+    from .subtitles import compare, reference_cues
+    row.update(compare(reference_cues(folder), start, end, text))
     with store.project_db(pid) as db:
         keys=list(row)
         db.execute("INSERT INTO candidates("+",".join(keys)+") VALUES("+",".join("?" for _ in keys)+")", tuple(row.values()))
@@ -517,7 +541,21 @@ def match(pid: str, payload: dict):
             db.execute("UPDATE candidates SET score=? WHERE id=?", (score, r["id"]))
             if score >= payload.get("threshold", 0.65):
                 result.append(dict(r, score=score))
-    return sorted(result, key=lambda r: -r["score"])
+    result=sorted(result, key=lambda r: -r["score"])
+    from .video_studio import atomic
+    atomic(store.ROOT/'projects'/pid/'review-queue.json',dict(
+        matched=True,clip_ids=[row['id'] for row in result],options=payload,created_at=store.now()))
+    return result
+
+
+@app.get("/v1/projects/{pid}/review-queue")
+def review_queue(pid: str):
+    with store.project_db(pid) as db:
+        ids={row[0] for row in db.execute('SELECT id FROM candidates WHERE deleted=0')}
+    path=store.ROOT/'projects'/pid/'review-queue.json'
+    value=json.loads(path.read_text()) if path.exists() else dict(matched=False,clip_ids=[])
+    value['clip_ids']=[cid for cid in value['clip_ids'] if cid in ids]
+    return value
 
 
 @app.post("/v1/projects/{pid}/dataset/export")

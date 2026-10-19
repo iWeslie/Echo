@@ -20,6 +20,7 @@ from .models import models, EXECUTOR, INTERACTIVE
 
 JOBS = {}
 _LOCAL = threading.local()
+_STUDIO_LOCK = threading.Lock()
 FFMPEG = (
     os.getenv("VOICEDOCK_FFMPEG")
     or shutil.which("ffmpeg")
@@ -34,6 +35,8 @@ FFPROBE = (
 
 def run(args):
     process=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    from .memory_usage import track_background,forget_background
+    track_background(process.pid,'ocr' if Path(args[0]).name == 'SubtitleOCR' else 'media')
     job=getattr(_LOCAL,"job",None)
     suspended=False
     if job:
@@ -55,6 +58,7 @@ def run(args):
         if process.returncode: raise RuntimeError(stderr[-1600:])
         return stdout
     finally:
+        forget_background(process.pid)
         if process.poll() is None:
             if suspended:
                 with contextlib.suppress(ProcessLookupError): process.send_signal(signal.SIGCONT)
@@ -195,14 +199,16 @@ def pipeline(pid, mid, options, jid):
             time.sleep(0.15)
 
     def progress(fraction):
-        job["progress"] = (max(1,job.get("stage",1))-1+max(0,min(1,fraction)))/10
+        local = (max(1,job.get("stage",1))-1+max(0,min(1,fraction)))/10
+        job["progress"] = (job.get("series_index",0)+local)/job.get("series_total",1)
 
 
     def stage(index, label, fn):
         if job.get("cancel"):
             raise InterruptedError("任务已暂停，可继续")
         marker = folder / f"stage-{index}.done"
-        job.update(stage=index, message=label, progress=(index - 1) / 10)
+        job.update(stage=index, message=label)
+        progress(0)
         cached = False
         if marker.exists():
             try:
@@ -228,58 +234,15 @@ def pipeline(pid, mid, options, jid):
         (folder/"subtitles.json").write_text(json.dumps(cues,ensure_ascii=False))
         if cues: job["log"].append(f"提取 {len(cues)} 条本地字幕用于核对")
     stage(1, "探测素材与字幕", inspect)
-    stage(
-        2,
-        "抽取音轨",
-        lambda: run(
-            [
-                FFMPEG,
-                "-y",
-                "-v",
-                "error",
-                "-i",
-                source,
-                *audio,
-                "-ar",
-                "16000",
-                str(folder / "analysis.flac"),
-                *audio,
-                "-ar",
-                "44100",
-                str(folder / "master.wav"),
-            ]
-        ),
-    )
-
-    def proxy():
-        if not any(s["codec_type"] == "video" for s in info["streams"]):
-            return
-        run(
-            [
-                FFMPEG,
-                "-y",
-                "-v",
-                "error",
-                "-i",
-                source,
-                "-map", "0:v:0", "-map", f"0:a:{info.get('audio_stream',0)}",
-                "-vf",
-                "scale=-2:480",
-                "-c:v",
-                "h264_videotoolbox",
-                "-b:v",
-                "1000k",
-                "-c:a",
-                "aac",
-                str(folder / "proxy.mp4"),
-            ]
-        )
+    from .video_studio import prepare_audio, prepare_proxy
+    stage(2, "抽取音轨", lambda: prepare_audio(pid,mid,job))
+    def proxy(): prepare_proxy(pid,mid,job)
 
     stage(3, "生成代理视频", proxy)
 
     def peaks():
         from .waveform import build
-        build(folder, check)
+        if not (folder/"waveform/index.json").exists(): build(folder, check)
 
     stage(4, "计算多级波形", peaks)
 
@@ -411,7 +374,8 @@ def pipeline(pid, mid, options, jid):
     def transcribe():
         from .subtitles import compare
         stamps=json.loads((folder/"diarization.json").read_text())
-        cues=json.loads((folder/"subtitles.json").read_text())
+        from .subtitles import reference_cues
+        cues=reference_cues(folder)
         results=[]
         cache=folder/("transcription-"+signature[:12]);cache.mkdir(exist_ok=True)
         with sf.SoundFile(folder/("vocals16.flac" if (folder/"vocals16.flac").exists() else "analysis.flac")) as stream:
@@ -432,6 +396,7 @@ def pipeline(pid, mid, options, jid):
                         result=dict(start=float(offset),end=stop,speaker=mid+":"+part["speaker"],text=text,words=words,**compare(cues,offset,stop,text))
                         temporary=marker.with_suffix(".partial")
                         temporary.write_text(json.dumps(result,ensure_ascii=False));temporary.replace(marker)
+                    result.update(compare(cues,offset,stop,result["text"]))
                     results.append(result)
                 progress((index+1)/max(1,len(stamps)))
                 job["message"]=f"转写 {index+1}/{len(stamps)}，已完成分段可恢复"
@@ -477,8 +442,8 @@ def pipeline(pid, mid, options, jid):
 
     stage(10, "分析基础音频质量", quality)
     job.update(
-        state="done",
-        progress=1,
+        state="running" if job.get("kind") == "series" else "done",
+        progress=(job.get("series_index",0)+1)/job.get("series_total",1),
         message="预处理完成",
         capabilities=["waveform", "transcription", "candidates", "clipping"],
     )
@@ -497,21 +462,27 @@ def start_job(kind, target, *args):
         created_at=store.now(),
     )
 
-    if kind == "pipeline":
-        JOBS[jid].update(project_id=args[0],media_id=args[1],options=args[2])
+    if kind in ["pipeline", "series"]:
+        JOBS[jid].update(project_id=args[0],media_id=args[1] if kind == "pipeline" else None,options=args[2])
         with store.project_db(args[0]) as db:
             db.execute("INSERT OR REPLACE INTO jobs VALUES(?,?)",(jid,json.dumps(JOBS[jid])))
 
     def work():
         _LOCAL.job = JOBS[jid]
         try:
-            target(*args, jid)
+            if kind in ["pipeline", "series"]:
+                while not _STUDIO_LOCK.acquire(timeout=0.15):
+                    if JOBS[jid].get("cancel"): raise InterruptedError("已暂停等待中的任务")
+                    JOBS[jid]["message"] = "等待前一个视频任务结束"
+                try: target(*args, jid)
+                finally: _STUDIO_LOCK.release()
+            else: target(*args, jid)
         except InterruptedError as e:
             JOBS[jid].update(state="paused", message=str(e))
         except Exception as e:
             JOBS[jid].update(state="error", message=str(e), error=type(e).__name__)
         finally:
-            if kind == "pipeline":
+            if kind in ["pipeline", "series"]:
                 with store.project_db(args[0]) as db:
                     db.execute("INSERT OR REPLACE INTO jobs VALUES(?,?)",(jid,json.dumps(JOBS[jid])))
             _LOCAL.job = None

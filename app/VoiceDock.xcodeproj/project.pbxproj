@@ -12,6 +12,7 @@
 		0CBCCA4FB6C3068C42353CCD /* RecorderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4B54296DA7581A027CE8473 /* RecorderView.swift */; };
 		0D1B39E2A4231A7ADDED1F6F /* AppRulePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9393E68A042EFEB22BF8F09 /* AppRulePicker.swift */; };
 		13C9EE085227BB380A88B7EC /* StudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AF61BC9060A8F69636E79C3 /* StudioView.swift */; };
+		1DFCD78A6FDAE064D1765C4E /* VideoStudioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF7504C2A33D54CF7EC69999 /* VideoStudioTests.swift */; };
 		23C0F84DE1BB4A091298927D /* FileExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8304445E87D590ABC148134 /* FileExportTests.swift */; };
 		2CE1D93F173782E520A55372 /* ClipEditHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = E64F82A40C44604FDBC18E82 /* ClipEditHistory.swift */; };
 		32830EBB59258F748941B783 /* TextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92B8D10DFA5698F70AC4F0F8 /* TextTests.swift */; };
@@ -41,6 +42,7 @@
 		A2D71E36285B5349B6C50917 /* PlaybackRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8306DD806B6F2555182F3A7E /* PlaybackRelay.swift */; };
 		AE47AC99C279D6313F758143 /* WindowMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3099641AB99AF3362ED48521 /* WindowMetrics.swift */; };
 		B0FE8456B77CD6B5B9D7AB88 /* LiveDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB54C567A613D8BFF584D186 /* LiveDictation.swift */; };
+		B4016C8A4D51B9A19BCFFCD3 /* StudioVideoWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 312218EEBBC8B6C577D2A58E /* StudioVideoWorkspace.swift */; };
 		B63BC78D275D2318A5B0ECE1 /* PanelContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E7B5CA2AFF35E4EA70C3718 /* PanelContent.swift */; };
 		BACD2DC4F31EE28AD7EA2A8C /* TrainingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 052832BDD96984B7CAA6717F /* TrainingView.swift */; };
 		BBE1C3612727B807BD63C0BE /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2FDEDF3E61169F9815C3C24 /* ShortcutRecorder.swift */; };
@@ -83,6 +85,7 @@
 		27F79336829DAA9800BABA1F /* VoiceDock.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VoiceDock.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2D6B94C96E1382C26E8DCEC8 /* AppRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRules.swift; sourceTree = "<group>"; };
 		3099641AB99AF3362ED48521 /* WindowMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowMetrics.swift; sourceTree = "<group>"; };
+		312218EEBBC8B6C577D2A58E /* StudioVideoWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioVideoWorkspace.swift; sourceTree = "<group>"; };
 		3ACB60E8CFBA5011452FD5B3 /* SpeechViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechViews.swift; sourceTree = "<group>"; };
 		3BB0EE62DD6E931972626929 /* StudioStatisticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioStatisticsView.swift; sourceTree = "<group>"; };
 		3D5823216FD612F88AA23EF8 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
@@ -122,6 +125,7 @@
 		E8BDB8CD5A0A2330A63AA1C6 /* WaveRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaveRenderer.swift; sourceTree = "<group>"; };
 		E9393E68A042EFEB22BF8F09 /* AppRulePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRulePicker.swift; sourceTree = "<group>"; };
 		EDAD6C787141B1ECC787451F /* AudioDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioDevices.swift; sourceTree = "<group>"; };
+		EF7504C2A33D54CF7EC69999 /* VideoStudioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoStudioTests.swift; sourceTree = "<group>"; };
 		FDBC7E6DD68920C166DA9AE0 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		FDD2E4101D680244538AC85E /* HeldDictationRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeldDictationRecorder.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -170,6 +174,7 @@
 				3ACB60E8CFBA5011452FD5B3 /* SpeechViews.swift */,
 				71B8B11DBB8419B7775CBA16 /* StudioSheets.swift */,
 				3BB0EE62DD6E931972626929 /* StudioStatisticsView.swift */,
+				312218EEBBC8B6C577D2A58E /* StudioVideoWorkspace.swift */,
 				9AF61BC9060A8F69636E79C3 /* StudioView.swift */,
 				ACCF9DB2C934AA626F0838A1 /* SystemServices.swift */,
 				07075570C61A3A30763DEE2C /* TimelineEditor.swift */,
@@ -206,6 +211,7 @@
 				0D4EC5651B1E30A5680873E2 /* MacPlaybackTests.swift */,
 				755668870AD268E172C34068 /* SiriGlassTests.swift */,
 				92B8D10DFA5698F70AC4F0F8 /* TextTests.swift */,
+				EF7504C2A33D54CF7EC69999 /* VideoStudioTests.swift */,
 			);
 			name = VoiceDockTests;
 			path = Tests/VoiceDockTests;
@@ -309,6 +315,7 @@
 				F03555EAA1954D36B79344D6 /* MacPlaybackTests.swift in Sources */,
 				FADF08F46B32D5C3D10EA1B2 /* SiriGlassTests.swift in Sources */,
 				32830EBB59258F748941B783 /* TextTests.swift in Sources */,
+				1DFCD78A6FDAE064D1765C4E /* VideoStudioTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -345,6 +352,7 @@
 				5BF7F466212C6C1F052BF885 /* SpeechViews.swift in Sources */,
 				EC49B93F7D7620C6192F82E3 /* StudioSheets.swift in Sources */,
 				C32E0A4D512D6793191603FA /* StudioStatisticsView.swift in Sources */,
+				B4016C8A4D51B9A19BCFFCD3 /* StudioVideoWorkspace.swift in Sources */,
 				13C9EE085227BB380A88B7EC /* StudioView.swift in Sources */,
 				735C8B79F013B0345D0B71AB /* SystemServices.swift in Sources */,
 				E898AFD720418B7EF28F2109 /* TimelineEditor.swift in Sources */,

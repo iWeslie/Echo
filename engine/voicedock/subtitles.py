@@ -49,3 +49,13 @@ def compare(cues,start,end,recognized):
     normalize=lambda text: re.sub(r'\W','',text.lower())
     a,b=normalize(reference),normalize(recognized)
     return dict(subtitle_text=reference,subtitle_difference=min(1,edit_distance(a,b)/max(1,len(a))))
+
+
+def reference_cues(folder):
+    import json
+    ocr=Path(folder)/'ocr-subtitles.json'
+    if ocr.exists():
+        cues=json.loads(ocr.read_text()).get('cues',[])
+        if cues: return cues
+    text=Path(folder)/'subtitles.json'
+    return json.loads(text.read_text()) if text.exists() else []

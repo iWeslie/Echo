@@ -112,6 +112,21 @@ struct StudioProjectView: View {
   @Environment(\.undoManager) private var undoManager
   let projectID: String
   @State private var mode = "media"
+  @State private var videoStatuses: [String: VideoStudioStatus] = [:]
+  @State private var subtitleRegion = SubtitleRegion()
+  @State private var editingSubtitleRegion = false
+  @State private var recognizeFrames = true
+  @State private var reviewDraft = ""
+  @State private var reviewOriginal = ""
+  @State private var previewURL: URL?
+  @State private var visibleVideoStart = 0.0
+  @State private var visibleVideoEnd: Double?
+  private var videoStatus: VideoStudioStatus? { selectedMedia.flatMap { videoStatuses[$0] } }
+  private var studioBusy: Bool { job?.state == "running" }
+  private func hasVideo(_ item: Media) -> Bool {
+    item.data.streams?.contains { $0.codec_type == "video" }
+      ?? ["mp4","mkv","mov","m4v","avi","webm","mpg","mpeg","m2ts","ts"].contains(URL(fileURLWithPath:item.path).pathExtension.lowercased())
+  }
   @State private var media: [Media] = []
   @State private var clips: [Clip] = []
   @State private var selectedMedia: String?
@@ -182,12 +197,12 @@ struct StudioProjectView: View {
     .toolbar {
       ToolbarItem {
         Picker("工作室视图", selection: $mode) {
-          Text("素材").tag("media")
-          Text("处理").tag("pipeline")
+          Text("系列视频").tag("media")
+          Text("工作流").tag("pipeline")
           Text("时间线").tag("timeline")
-          Text("审听").tag("review")
+          Text("核对").tag("review")
           Text("输出").tag("output")
-        }.pickerStyle(.segmented).frame(width: 320)
+        }.pickerStyle(.segmented).frame(width: 350)
       }
       ToolbarItemGroup {
         Menu {
@@ -228,11 +243,17 @@ struct StudioProjectView: View {
     }
     .onChange(of: minDuration) { _, value in maxDuration = max(maxDuration, value) }
     .onChange(of: selectedMedia) { _, _ in
+      visibleVideoStart=0;visibleVideoEnd=nil
+      if ["media","timeline"].contains(mode),current?.media_id != selectedMedia {
+        selectedClip=clips.first { $0.media_id == selectedMedia }?.id
+      }
       loadPreview()
-      Task { await loadStorage() }
+      Task { await loadStorage();await loadVideoStatus() }
     }
     .onChange(of: selectedClip) { _, _ in
       if let current {
+        if selectedMedia != current.media_id { selectedMedia = current.media_id; loadPreview() }
+        reviewDraft = current.text;reviewOriginal=current.text
         preview?.seek(
           to: CMTime(seconds: Double(current.start_ms) / 1000, preferredTimescale: 16000))
       }
@@ -287,52 +308,147 @@ struct StudioProjectView: View {
       preview?.pause()
     }
     .onReceive(Timer.publish(every: 0.2, on: .main, in: .common).autoconnect()) { _ in
-      playing = player?.isPlaying == true
+      if mode == "review", let current, let preview,
+         preview.rate != 0, preview.currentTime().seconds >= Double(current.end_ms)/1000 {
+        preview.pause()
+      }
+      playing = player?.isPlaying == true || (preview?.rate ?? 0) != 0
     }
   }
 
   private var mediaView: some View {
-    Table(media, selection: $selectedMedia) {
-      TableColumn("素材") { item in
-        Label(
-          item.data.name ?? URL(fileURLWithPath: item.path).lastPathComponent, systemImage: "film")
-      }.width(min: 150, ideal: 260)
-      TableColumn("时长") { item in
-        Text(mediaDuration(item)).monospacedDigit().foregroundStyle(.secondary)
-      }.width(75)
-      TableColumn("大小") { item in
-        Text(
-          ByteCountFormatter.string(fromByteCount: Int64(item.data.size ?? 0), countStyle: .file)
-        ).foregroundStyle(.secondary)
-      }.width(80)
-    }
-    .tableStyle(.inset(alternatesRowBackgrounds: false))
-    .contextMenu {
-      Button("处理素材") { mode = "pipeline" }.disabled(selectedMedia == nil)
-      Button("在访达中显示") { revealMedia() }.disabled(selectedMedia == nil)
-    }
-    .overlay {
+    Group {
       if media.isEmpty {
         ContentUnavailableView {
-          Label("导入素材", systemImage: "film.stack")
+          Label("导入一个系列，找到同一段声音", systemImage: "film.stack")
         } description: {
-          Text("拖入视频或音频文件。原始文件保留在原处。")
+          Text("一次选择多集视频或整个文件夹。查看画面、选取目标声音，再跨集收集片段。原始文件保留在原处。")
         } actions: {
-          Button("选择音视频…") { pickMedia() }
+          Button("导入系列视频…", systemImage: "plus") { pickMedia() }.buttonStyle(.borderedProminent)
+        }
+      } else {
+        HSplitView {
+          VStack(alignment:.leading,spacing:0) {
+            HStack { Text("系列素材").font(.headline); Spacer(); Text("\(media.count)").foregroundStyle(.secondary) }
+              .padding(12)
+            List(selection:$selectedMedia) {
+              ForEach(Array(media.enumerated()),id:\.element.id) { index,item in
+                HStack(alignment:.top,spacing:8) {
+                  Text(String(format:"%02d",index+1)).font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
+                  VStack(alignment:.leading,spacing:5) {
+                    Text(item.data.name ?? URL(fileURLWithPath:item.path).lastPathComponent).lineLimit(2)
+                    Text(mediaDuration(item)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    if let state=videoStatuses[item.id] {
+                      Label(state.analyzed ? "已分析" : state.prepared ? "可选片" : "待准备",
+                            systemImage:state.analyzed ? "checkmark.circle" : "film")
+                        .font(.caption2).foregroundStyle(state.analyzed ? .green : .secondary)
+                    }
+                  }
+                }.padding(.vertical,5).tag(item.id)
+              }
+            }.listStyle(.sidebar)
+            Button("添加视频…",systemImage:"plus") { pickMedia() }.padding(12)
+          }.frame(minWidth:150,idealWidth:200,maxWidth:260)
+          ScrollView {
+            VStack(alignment:.leading,spacing:16) {
+              if let currentMedia {
+                HStack {
+                  VStack(alignment:.leading,spacing:4) {
+                    Text(currentMedia.data.name ?? "素材").font(.title3.weight(.semibold)).lineLimit(1)
+                    Text("先看画面，选择 3–15 秒清晰、独立的声音作为目标种子。")
+                      .font(.caption).foregroundStyle(.secondary)
+                  }
+                  Spacer()
+                  Menu {
+                    Button("在访达中显示") { revealMedia() }
+                    Button("重新定位原始文件…") { relocate(currentMedia) }
+                  } label: { Image(systemName:"ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
+                }
+                videoPane
+                HStack {
+                  Button("准备本集",systemImage:"waveform") { runSeries("prepare",all:false) }.disabled(studioBusy)
+                  Button("准备全部视频") { runSeries("prepare",all:true) }.disabled(studioBusy)
+                  Spacer()
+                  if hasVideo(currentMedia) {
+                    Button("字幕区域",systemImage:"viewfinder") { toggleSubtitleRegion() }
+                    Button("识别画面字幕") { runSeries("ocr",all:false) }.disabled(studioBusy)
+                  }
+                }.controlSize(.small)
+                if videoStatus?.prepared == true {
+                  timelineEditor
+                } else {
+                  Label("准备视频后，波形与种子选区会显示在这里；画面现在即可预览。",systemImage:"waveform.path")
+                    .font(.callout).foregroundStyle(.secondary).padding(.vertical,16)
+                }
+                Divider()
+                HStack(alignment:.top) {
+                  VStack(alignment:.leading,spacing:5) {
+                    Label("跨集收集目标声音",systemImage:"person.crop.rectangle.stack").font(.headline)
+                    Text("已选 \(clips.filter { $0.seed == 1 }.count) 段种子 · 已核对 \(accepted.count) 段")
+                      .font(.caption).foregroundStyle(.secondary)
+                  }
+                  Spacer()
+                  Button("分析整个系列") { mode="pipeline" }.disabled(studioBusy)
+                  Button("查找并核对",systemImage:"sparkle.magnifyingglass") { match() }
+                    .disabled(studioBusy || !clips.contains { $0.seed == 1 })
+                }
+                if let job { workflowStatus(job) }
+              }
+            }.padding(16)
+          }.frame(minWidth:320)
         }
       }
     }
-    .dropDestination(for: URL.self) { urls, _ in
-      if !urls.isEmpty { prepareImport(urls) }
-      return !urls.isEmpty
+    .dropDestination(for:URL.self) { urls,_ in
+      if !urls.isEmpty { prepareImport(urls) };return !urls.isEmpty
     }
-    .safeAreaInset(edge: .bottom, spacing: 0) {
-      BottomBar {
-        Text("\(media.count) 个素材")
+  }
+
+  @ViewBuilder private var videoPane: some View {
+    if let preview, let previewURL, let currentMedia, hasVideo(currentMedia) {
+      StudioVideoPane(player:preview,source:previewURL,region:$subtitleRegion,
+                      editingRegion:$editingSubtitleRegion,cues:videoStatus?.cues ?? [],
+                      cueSource:videoStatus?.subtitle_source ?? "none",onRegionFinish:saveSubtitleRegion,
+                      visibleStart:visibleVideoStart,visibleEnd:visibleVideoEnd)
+    } else if let preview {
+      VideoPlayer(player:preview).frame(height:100)
+    } else {
+      ContentUnavailableView("无法读取预览",systemImage:"film",
+                             description:Text("重新定位原始文件，或准备视频以生成兼容代理。"))
+        .frame(height:200)
+    }
+  }
+
+  @ViewBuilder private var timelineEditor: some View {
+    if let selectedMedia {
+      TimelineEditor(projectID:projectID,mediaID:selectedMedia,
+        clips:clips.filter { $0.media_id == selectedMedia },
+        selection:Binding(get:{ selectedClip ?? "" },set:{ selectedClip=$0 }),
+        onCreate:{ await reload() },sharedPlayer:preview,
+        onVisibleWindow:{ start,end in visibleVideoStart=start;visibleVideoEnd=end },
+        onEdit:{ before,after in
+          store.clipEdits.record(project:projectID,before:before,after:after,name:"裁剪片段",manager:undoManager)
+        },onNew:{ clip in
+          store.clipEdits.created(project:projectID,clip:clip,manager:undoManager)
+        },onBatchEdit:{ store.clipEdits.record($0,name:"选择目标说话人",manager:undoManager) }
+      ).id(selectedMedia)
+    }
+  }
+
+  private func workflowStatus(_ item:Job) -> some View {
+    VStack(alignment:.leading,spacing:8) {
+      HStack {
+        if item.state == "running" { ProgressView().controlSize(.small) }
+        Text(item.message).font(.callout).textSelection(.enabled)
         Spacer()
-        Button("处理素材", systemImage: "play") { mode = "pipeline" }.disabled(selectedMedia == nil)
+        if item.state == "running" { Button("暂停") { pausePipeline() } }
       }
-    }
+      ProgressView(value:item.progress)
+      if item.state == "error" || item.state == "paused" {
+        Text("已完成的阶段和字幕批次会保存，再次执行相同操作即可继续。")
+          .font(.caption).foregroundStyle(.secondary)
+      }
+    }.padding(12).background(.quaternary.opacity(0.5),in:RoundedRectangle(cornerRadius:10))
   }
 
   private var pipelineView: some View {
@@ -340,6 +456,9 @@ struct StudioProjectView: View {
       Form {
         Section {
           mediaPicker
+          Toggle("识别画面内字幕（本地 OCR）",isOn:$recognizeFrames)
+          Text("使用当前字幕框处理整个系列；不同集的字幕位置不同时，可回到系列视频逐集调整并识别。每 0.5 秒取一帧，短于此间隔的字幕可能漏检，需在核对中补充。")
+            .font(.caption).foregroundStyle(.secondary)
           Toggle("干净人声录音，跳过音乐分离", isOn: $clean)
           Toggle("仅一位说话人，跳过多人分离", isOn: $single)
         }.disabled(job?.state == "running")
@@ -376,9 +495,10 @@ struct StudioProjectView: View {
         if job?.state == "running" {
           Button("暂停", systemImage: "pause.fill") { pausePipeline() }
         } else {
-          Button(job?.state == "paused" ? "继续处理" : "开始处理", systemImage: "play.fill") {
-            runPipeline()
-          }.disabled(selectedMedia == nil).keyboardShortcut(.return, modifiers: .command)
+          Button("分析当前素材") { runSeries("analyze",all:false) }.disabled(selectedMedia == nil)
+          Button("分析整个系列", systemImage: "play.fill") {
+            runSeries("analyze",all:true)
+          }.disabled(media.isEmpty).keyboardShortcut(.return, modifiers: .command)
         }
       }
     }
@@ -397,43 +517,15 @@ struct StudioProjectView: View {
   }
 
   private var timelineView: some View {
-    VStack(spacing: 0) {
-      HStack {
-        mediaPicker
-        Spacer()
-      }.padding(.horizontal, 16).padding(.vertical, 10)
+    VStack(spacing:0) {
+      HStack { mediaPicker;Spacer();Button("字幕区域",systemImage:"viewfinder") { toggleSubtitleRegion() } }
+        .padding(.horizontal,16).padding(.vertical,10)
       Divider()
       VSplitView {
         ScrollView {
-          VStack(spacing: 12) {
-            if let preview {
-              VideoPlayer(player: preview).frame(minHeight: 150, idealHeight: 210, maxHeight: 260)
-            }
-            if let selectedMedia {
-              TimelineEditor(
-                projectID: projectID, mediaID: selectedMedia,
-                clips: clips.filter { $0.media_id == selectedMedia },
-                selection: Binding(get: { selectedClip ?? "" }, set: { selectedClip = $0 }),
-                onCreate: { await reload() },
-                onEdit: { before, after in
-                  store.clipEdits.record(
-                    project: projectID, before: before, after: after, name: "裁剪片段",
-                    manager: undoManager)
-                },
-                onNew: { clip in
-                  store.clipEdits.created(project: projectID, clip: clip, manager: undoManager)
-                },
-                onBatchEdit: { changes in
-                  store.clipEdits.record(changes, name: "选择目标说话人", manager: undoManager)
-                }
-              ).id(selectedMedia)
-            } else {
-              ContentUnavailableView(
-                "没有素材", systemImage: "waveform.path", description: Text("先导入并处理一段素材。"))
-            }
-          }.padding(16)
-        }.frame(minHeight: 200, idealHeight: 350)
-        clipTable.frame(minHeight: 160)
+          VStack(spacing:16) { videoPane;timelineEditor }.padding(16)
+        }.frame(minHeight:200,idealHeight:420)
+        clipTable.frame(minHeight:130)
       }
       reviewBar
     }
@@ -449,6 +541,7 @@ struct StudioProjectView: View {
           Text("已拒绝").tag("rejected")
         }.frame(width: 190)
         Spacer()
+        if let matchedIDs { Text("匹配队列 \(matchedIDs.count) 段").font(.caption).foregroundStyle(.secondary) }
         if matchedIDs != nil {
           Button("显示全部片段") {
             matchedIDs = nil
@@ -463,7 +556,54 @@ struct StudioProjectView: View {
           !clips.contains { $0.seed == 1 })
       }.padding(.horizontal, 16).padding(.vertical, 10)
       Divider()
-      clipTable
+      HSplitView {
+        clipTable.frame(minWidth:230,idealWidth:300)
+        ScrollView {
+          VStack(alignment:.leading,spacing:16) {
+            videoPane
+            if let current {
+              HStack {
+                Text("\(timecode(Double(current.start_ms)/1000)) – \(timecode(Double(current.end_ms)/1000))")
+                  .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Spacer()
+                Button("播放这一段",systemImage:"play.fill") { Task { await play(current) } }
+              }
+              GroupBox("语音转写 · 可直接校对") {
+                TextEditor(text:$reviewDraft).font(.body).frame(minHeight:80,idealHeight:100)
+                  .accessibilityLabel("核对片段文字")
+              }
+              GroupBox("参考字幕 · 请与原声核对") {
+                VStack(alignment:.leading,spacing:8) {
+                  Text(current.subtitle_text?.isEmpty == false ? current.subtitle_text! : "这段没有参考字幕，可回到系列视频识别画面字幕。")
+                    .textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
+                  if let difference=current.subtitle_difference {
+                    Label("与转写差异 \(Int(difference*100))%",systemImage:difference>0.2 ? "exclamationmark.triangle" : "checkmark.circle")
+                      .font(.caption).foregroundStyle(difference>0.2 ? Color.orange : .secondary)
+                  }
+                  if videoStatus?.subtitle_source == "frame-ocr" {
+                    Text("来源：画面识别 · 0.5 秒采样，边界为估计值")
+                      .font(.caption).foregroundStyle(.secondary)
+                  }
+                }.padding(6)
+              }
+              HStack {
+                Button("采用字幕文字") { reviewDraft=current.subtitle_text ?? reviewDraft }
+                  .disabled(current.subtitle_text?.isEmpty != false)
+                Spacer()
+                Button("保存校对") { Task { await patch(current,["text":reviewDraft]) } }
+                  .disabled(reviewDraft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                Button("保存并接受",systemImage:"checkmark") {
+                  Task { await patch(current,["text":reviewDraft,"status":"accepted"]) }
+                }.buttonStyle(.borderedProminent)
+                  .disabled(reviewDraft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+              }.controlSize(.small)
+              Button(current.seed == 1 ? "取消目标声音" : "将这一段设为目标声音",systemImage:"pin") {
+                Task { await patch(current,["seed":current.seed == 1 ? 0 : 1]) }
+              }.controlSize(.small)
+            } else { Text("选择左侧片段，同时核对画面、声音和文字。").foregroundStyle(.secondary) }
+          }.padding(16)
+        }.frame(minWidth:320)
+      }
       reviewBar
     }
   }
@@ -473,7 +613,13 @@ struct StudioProjectView: View {
       TableColumn("转写") { clip in
         HStack(spacing: 6) {
           if clip.seed == 1 { Image(systemName: "pin.fill").foregroundStyle(.tint) }
-          Text(clip.text).lineLimit(2)
+          VStack(alignment:.leading,spacing:3) {
+            Text(clip.text).lineLimit(2)
+            if mode == "review" {
+              Text(media.first { $0.id == clip.media_id }?.data.name ?? "素材")
+                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+          }
         }
       }.width(min: 170, ideal: 320)
       TableColumn("入点") { clip in
@@ -504,7 +650,7 @@ struct StudioProjectView: View {
     .contextMenu {
       if let current {
         Button("试听") { Task { await play(current) } }
-        Button("接受") { Task { await patch(current, ["status": "accepted"]) } }
+        Button("接受") { accept(current) }
         Button("拒绝") { Task { await patch(current, ["status": "rejected"]) } }
         Divider()
         Button(current.seed == 1 ? "取消目标种子" : "设为目标种子") {
@@ -533,7 +679,7 @@ struct StudioProjectView: View {
     }
     .onKeyPress("a") {
       if let current {
-        Task { await patch(current, ["status": "accepted"]) }
+        accept(current)
         return .handled
       }
       return .ignored
@@ -553,7 +699,7 @@ struct StudioProjectView: View {
         if let current { Task { await play(current) } }
       }.disabled(current == nil).help("空格：试听或暂停")
       Button("接受", systemImage: "checkmark") {
-        if let current { Task { await patch(current, ["status": "accepted"]) } }
+        if let current { accept(current) }
       }.disabled(current == nil).help("A：接受并前进")
       Button("拒绝", systemImage: "xmark") {
         if let current { Task { await patch(current, ["status": "rejected"]) } }
@@ -591,7 +737,7 @@ struct StudioProjectView: View {
       } header: {
         Text("创建音色")
       } footer: {
-        Text("选择一句清晰、完整、文字准确的 3–12 秒录音。创建后即可本地合成。")
+        Text("选择一句已核对、清晰完整的 3–12 秒录音。这里使用本地零样本音色克隆，创建后即可合成；不会修改模型权重。")
       }
       Section {
         Button("导出本地数据集…", systemImage: "shippingbox") { exportDataset() }.disabled(
@@ -753,16 +899,23 @@ struct StudioProjectView: View {
         let preferences = try await store.engine.raw(
           "/v1/projects/\(projectID)/preferences", method: "GET")
         threshold = preferences["threshold"] as? Double ?? 0.65
+        let queue=try await store.engine.raw("/v1/projects/\(projectID)/review-queue",method:"GET")
+        if queue["matched"] as? Bool == true,let ids=queue["clip_ids"] as? [String] { matchedIDs=Set(ids) }
         loadedPreferences = true
       }
       media = try await store.engine.get("/v1/projects/\(projectID)/media")
+      for item in media {
+        if let state:VideoStudioStatus = try? await store.engine.get("/v1/projects/\(projectID)/media/\(item.id)/video") {
+          videoStatuses[item.id]=state
+        }
+      }
       if job == nil {
         let jobs: [Job] = try await store.engine.get("/v1/projects/\(projectID)/jobs")
         job = jobs.first
         if let previous = job {
           clean = previous.options?.clean_recording ?? false
           single = previous.options?.single_speaker ?? false
-          if media.contains(where: { $0.id == previous.media_id }) {
+          if selectedMedia == nil, media.contains(where: { $0.id == previous.media_id }) {
             selectedMedia = previous.media_id
           }
         }
@@ -779,8 +932,20 @@ struct StudioProjectView: View {
       clips = all
       if selectedMedia == nil { selectedMedia = media.first?.id }
       if !clips.contains(where: { $0.id == selectedClip }) { selectedClip = clips.first?.id }
+      await loadVideoStatus()
       loadPreview()
+      if reviewDraft == reviewOriginal || reviewDraft == current?.text || reviewDraft.isEmpty {
+        reviewDraft=current?.text ?? "";reviewOriginal=reviewDraft
+      }
       await loadStorage()
+    }
+  }
+  private func loadVideoStatus() async {
+    guard let id=selectedMedia else { return }
+    if let state:VideoStudioStatus = try? await store.engine.get(
+      "/v1/projects/\(projectID)/media/\(id)/video?include_cues=true"),selectedMedia == id {
+      videoStatuses[id]=state
+      if !editingSubtitleRegion { subtitleRegion=SubtitleRegion(state.roi) }
     }
   }
   private func loadStorage() async {
@@ -862,6 +1027,33 @@ struct StudioProjectView: View {
       Task { await store.perform { _ = try await store.engine.raw("/v1/jobs/\(job.id)/pause") } }
     }
   }
+  private func toggleSubtitleRegion() {
+    if editingSubtitleRegion { saveSubtitleRegion() }
+    editingSubtitleRegion.toggle()
+  }
+  private func saveSubtitleRegion() {
+    guard let id=selectedMedia else { return }
+    let values=subtitleRegion.values
+    Task {
+      await store.perform {
+        _=try await store.engine.raw("/v1/projects/\(projectID)/media/\(id)/subtitle-region",body:["roi":values])
+      }
+    }
+  }
+  private func runSeries(_ action:String,all:Bool) {
+    let ids=all ? media.map(\.id) : selectedMedia.map { [$0] } ?? []
+    guard !ids.isEmpty else { return }
+    Task {
+      await store.perform {
+        let initial:Job = try await store.engine.call(
+          "/v1/projects/\(projectID)/series/run",method:"POST",body:[
+            "action":action,"media_ids":ids,"roi":subtitleRegion.values,
+            "ocr":recognizeFrames,"clean_recording":clean,"single_speaker":single
+          ])
+        job=initial;store.activeJob=initial
+      }
+    }
+  }
   private func runPipeline() {
     guard let selectedMedia else { return }
     Task {
@@ -903,6 +1095,13 @@ struct StudioProjectView: View {
       }
     }
   }
+  private func accept(_ clip:Clip) {
+    let text=mode == "review" ? reviewDraft : clip.text
+    guard !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {
+      store.error="请先核对并填写片段文字。";return
+    }
+    Task { await patch(clip,["status":"accepted","text":text]) }
+  }
   private func patch(_ clip: Clip, _ values: [String: Any]) async {
     let next = displayed.firstIndex(where: { $0.id == clip.id }).flatMap { index in
       displayed.indices.contains(index + 1) ? displayed[index + 1] : nil
@@ -916,13 +1115,21 @@ struct StudioProjectView: View {
         project: projectID, before: clip, after: saved,
         name: values["status"] != nil ? "审听标记" : "编辑片段", manager: undoManager)
       await reload()
-      if values["status"] != nil, let next {
-        selectedClip = next.id
-        await play(next, toggle: false)
+      if values["status"] != nil {
+        selectedClip = next?.id
+        if let next { await play(next, toggle:false) }
       }
     }
   }
   private func play(_ clip: Clip, toggle: Bool = true) async {
+    if selectedMedia != clip.media_id { selectedMedia=clip.media_id;loadPreview() }
+    if let preview, let source=media.first(where:{ $0.id == clip.media_id }),hasVideo(source) {
+      if toggle, selectedClip == clip.id,preview.rate != 0 { preview.pause();playing=false;return }
+      player?.stop();selectedClip=clip.id
+      await preview.seek(to:CMTime(seconds:Double(clip.start_ms)/1000,preferredTimescale:16000),
+                         toleranceBefore:.zero,toleranceAfter:.zero)
+      preview.play();playing=true;return
+    }
     if toggle, selectedClip == clip.id, player?.isPlaying == true {
       player?.pause()
       playing = false
@@ -942,11 +1149,19 @@ struct StudioProjectView: View {
     }
   }
   private func loadPreview() {
+    guard let item=currentMedia else { preview?.pause();preview=nil;previewURL=nil;return }
+    var url=URL(fileURLWithPath:item.path)
+    if let root=store.engine.health?.data_root {
+      let proxy=URL(fileURLWithPath:root).appendingPathComponent("projects/\(projectID)/media/\(item.id)/proxy.mp4")
+      if FileManager.default.fileExists(atPath:proxy.path) { url=proxy }
+    }
+    guard previewURL != url else { return }
     preview?.pause()
-    preview = nil
-    guard let selectedMedia, let root = store.engine.health?.data_root else { return }
-    let path = URL(fileURLWithPath: root).appendingPathComponent(
-      "projects/\(projectID)/media/\(selectedMedia)/proxy.mp4")
-    if FileManager.default.fileExists(atPath: path.path) { preview = AVPlayer(url: path) }
+    previewURL=url
+    preview=FileManager.default.fileExists(atPath:url.path) ? AVPlayer(url:url) : nil
+    subtitleRegion=SubtitleRegion(videoStatus?.roi ?? [0.08,0.72,0.84,0.23])
+    if let current,current.media_id == item.id {
+      preview?.seek(to:CMTime(seconds:Double(current.start_ms)/1000,preferredTimescale:16000))
+    }
   }
 }

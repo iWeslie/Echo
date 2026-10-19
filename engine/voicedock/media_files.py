@@ -44,7 +44,7 @@ def storage(pid,clear=False):
         if folder.is_symlink(): preserved+=1;continue
         if any(source.is_relative_to(folder.resolve()) for source in referenced): preserved+=1;continue
         for path in folder.iterdir():
-            if path.name in DERIVED or path.name.startswith(('stage-','separation-','transcription-')):
+            if path.name in DERIVED or path.name.startswith(('stage-','separation-','transcription-')) or (path.is_dir() and path.name.startswith('ocr-')):
                 if path.name.startswith('stage-') and not path.name.endswith('.done'): continue
                 targets.append(path)
     reclaimable=sum(size(path) for path in targets)

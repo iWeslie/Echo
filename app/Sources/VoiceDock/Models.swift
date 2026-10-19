@@ -86,6 +86,8 @@ extension Clip {
 struct Media: Codable, Identifiable, Sendable {
   struct Data: Codable, Sendable {
     struct Format: Codable, Sendable { let duration: String? }
+    struct Stream: Codable, Sendable { let codec_type: String }
+    var streams: [Stream]? = nil
     let name: String?
     let size: Int?
     let format: Format

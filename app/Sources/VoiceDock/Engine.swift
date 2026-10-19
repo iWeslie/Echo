@@ -56,6 +56,12 @@ import Security
       env["VOICEDOCK_FFMPEG"] = resources.appendingPathComponent("Bin/ffmpeg").path
       env["VOICEDOCK_FFPROBE"] = resources.appendingPathComponent("Bin/ffprobe").path
     }
+    let ocr = bundled != nil
+      ? Bundle.main.resourceURL?.appendingPathComponent("Bin/SubtitleOCR")
+      : root.appendingPathComponent(".build/SubtitleOCR")
+    if let ocr, FileManager.default.isExecutableFile(atPath: ocr.path) {
+      env["VOICEDOCK_OCR"] = ocr.path
+    }
     p.environment = env
     p.arguments = ["-m", "voicedock"]
     p.standardOutput = stdout

@@ -13,6 +13,21 @@ import time
 MIB = 1048576
 HISTORY_LIMIT = 8640  # At a 10 s interval, at most 24 hours.
 
+_BACKGROUND_PROCESSES = {}
+_BACKGROUND_LOCK = threading.Lock()
+
+
+def track_background(pid, role):
+    with _BACKGROUND_LOCK: _BACKGROUND_PROCESSES[pid]=role
+
+
+def forget_background(pid):
+    with _BACKGROUND_LOCK: _BACKGROUND_PROCESSES.pop(pid,None)
+
+
+def background_processes():
+    with _BACKGROUND_LOCK: return [(role,pid) for pid,role in _BACKGROUND_PROCESSES.items()]
+
 
 class _Usage(ctypes.Structure):
     _fields_ = [('uuid', ctypes.c_ubyte * 16)] + [(key, ctypes.c_uint64) for key in
@@ -89,6 +104,7 @@ class MemoryHistory:
         if parent == os.getppid(): roles.insert(0, ('app', parent))
         if worker and worker.process and worker.process.returncode is None:
             roles.append(('correction', worker.process.pid))
+        roles.extend(background_processes())
         processes = []
         for role, pid in roles:
             value = process_memory(pid)
