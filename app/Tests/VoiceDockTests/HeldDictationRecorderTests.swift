@@ -39,6 +39,24 @@ private final class HeldBackendFixture: HeldCaptureBackend, @unchecked Sendable 
 }
 
 final class HeldDictationRecorderTests: XCTestCase {
+  func testRealtimeActivitySurvivesReleaseUntilQueuedTextCompletes() throws {
+    let backend = HeldBackendFixture()
+    let recorder = HeldDictationRecorder(backend: { backend }); recorder.configure(enabled: true)
+    let first = try XCTUnwrap(recorder.press(at: ProcessInfo.processInfo.systemUptime))
+    XCTAssertTrue(first.realtimePriorityActive)
+    _ = recorder.release(at: ProcessInfo.processInfo.systemUptime)
+    XCTAssertTrue(first.realtimePriorityActive)
+    let next = try XCTUnwrap(recorder.press(at: ProcessInfo.processInfo.systemUptime))
+    recorder.complete(first)
+    XCTAssertFalse(first.realtimePriorityActive)
+    XCTAssertTrue(next.realtimePriorityActive)
+    recorder.discard(next)
+    XCTAssertFalse(next.realtimePriorityActive)
+    recorder.complete(first) // Repeated completion must not end another hold.
+    XCTAssertEqual(recorder.pendingCount, 0)
+    recorder.configure(enabled: false)
+  }
+
   @MainActor func testPhysicalCapturesSurviveBlockedMainActorAndDelayedConsumption() async throws {
     let backend = HeldBackendFixture()
     let recorder = HeldDictationRecorder(backend: { backend })

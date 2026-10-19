@@ -14,10 +14,22 @@ final class HeldDictationSession: @unchecked Sendable {
   private var startTime = 0.0
   private var issue: String?
   private var cancelled = false
+  private var priorityActivity: NSObjectProtocol?
   init(at seconds: Double) {
     began = seconds
     window.press(at: seconds)
+    // This also covers queued audio and final editor acknowledgment after
+    // release. Allow normal system sleep; never hold an assertion while idle.
+    priorityActivity = ProcessInfo.processInfo.beginActivity(
+      options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+      reason: "Realtime dictation and SiriGlass feedback")
   }
+  deinit { finishPriorityActivity() }
+  func finishPriorityActivity() {
+    lock.lock(); let activity = priorityActivity; priorityActivity = nil; lock.unlock()
+    if let activity { ProcessInfo.processInfo.endActivity(activity) }
+  }
+  var realtimePriorityActive: Bool { lock.lock(); defer { lock.unlock() }; return priorityActivity != nil }
   func release(at seconds: Double, cancel: Bool = false) {
     window.release(at: seconds)
     lock.lock(); cancelled = cancelled || cancel; lock.unlock()
@@ -144,6 +156,7 @@ final class HeldDictationRecorder: @unchecked Sendable {
   var pendingCount: Int { lock.lock(); defer { lock.unlock() }; return outstanding.count }
   func complete(_ session: HeldDictationSession) {
     lock.lock(); outstanding.remove(session.id); lock.unlock()
+    session.finishPriorityActivity()
   }
   func discard(_ session: HeldDictationSession) {
     lock.lock()
@@ -152,6 +165,7 @@ final class HeldDictationRecorder: @unchecked Sendable {
     session.release(at: ProcessInfo.processInfo.systemUptime, cancel: true)
     io.async { self.stop(session) }
     lock.unlock()
+    session.finishPriorityActivity()
   }
   private func device() -> any HeldCaptureBackend {
     if let backend { return backend }
