@@ -466,3 +466,5 @@ c6719ee 已完成 Release 构建与固定证书签名；39 个可执行段与构
 ### 隐藏应用期间的实时活动调度
 
 进一步核对本机 macOS 27 SDK 的 NSProcessInfo 活动接口后，为每个实际 Fn 会话增加有限时长的 userInitiatedAllowingIdleSystemSleep + latencyCritical 活动。它从物理按下覆盖排队音频及松手后的最后写入，完成／取消后立即结束，析构兜底；多段交接互不释放对方活动。不会常驻申请，也不禁止系统正常空闲睡眠。该接口是系统调度提示，不保证系统严重换页、目标编辑器无响应时仍有确定期限。新增原生回归覆盖松手后排队、下一段开始、上一段完成、取消及重复完成的资源释放。原 shader、模糊与麦克风边界未改。
+
+最终实时活动核心 841068b 已更新并启动于 `/Applications/VoiceDock.app`，107 项原生测试和 426 项引擎测试通过；39 个执行段及 35 份引擎源码核对通过，同一固定签名，安装 SHA-256 为 6e2c672e5eb5f33f89ba6fae54338cee515deafa5dea52b70afa57d4de22f091。上一 522720d 保留于 `outputs/qa/installed-before-input-priority-activity.app`，最初的 SDR 安装版另保留于 `outputs/qa/installed-before-input-priority.app`。最终版界面再次读回三项授权、Fn 监听已启动、调试开关保持原配置，随后隐藏让出焦点。真实高负载复测仍等待新语音与本人结果，未记为通过。
