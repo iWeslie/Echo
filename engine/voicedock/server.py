@@ -740,9 +740,13 @@ async def synthesize_segment(events, text, vid, index, cancelled, speed=1.0, ref
 
     def work():
         try:
-            result = models.synthesize(
-                clean_text(text), path, ref["text"], output, cancelled, speed
-            )
+            # A model owner inherited from the app may otherwise stay on an
+            # efficiency/background scheduling class while audio is requested.
+            # Scope donation to this phrase; visual rendering keeps its higher
+            # interactive class, and no priority survives cancel/failure.
+            from .scheduling import SpeechPriority
+            result = SpeechPriority(live_quality=0x19).run(models.synthesize, (
+                clean_text(text), path, ref["text"], output, cancelled, speed))
             if isinstance(result, dict):
                 synthesis.update(result)
         except Exception as e:
