@@ -216,6 +216,8 @@ final class AudioRing: @unchecked Sendable {
   private var ready = false
   private var generation = 0
   private var queued = 0
+  private var queuedFrames = 0
+  private var prebufferFrames = 0
   private var expectingMore = false
   private var didStart = false
   private var playedSegments = Set<Int>()
@@ -228,14 +230,16 @@ final class AudioRing: @unchecked Sendable {
     self.shared = engine != nil
     self.engine = engine ?? AVAudioEngine()
   }
-  func beginStream() {
+  func beginStream(prebufferSeconds: Double = 0) {
     stop()
+    prebufferFrames = Int(min(2, max(0, prebufferSeconds)) * 24000)
     expectingMore = true
     didStart = false
     playedSegments = []
   }
   func finishStream() {
     expectingMore = false
+    startWhenBuffered()
     if queued == 0 && didStart { onFinish?(ProcessInfo.processInfo.systemUptime * 1000) }
   }
   func append(_ data: Data) throws {
@@ -248,11 +252,9 @@ final class AudioRing: @unchecked Sendable {
       engine.attach(player)
       engine.connect(player, to: engine.mainMixerNode, format: format)
       if !engine.isRunning { try engine.start() }
-      player.play()
       ready = true
     } else if !engine.isRunning {
       try engine.start()
-      player.play()
     }
     let n = data.count / 2
     guard n > 0,
@@ -268,6 +270,7 @@ final class AudioRing: @unchecked Sendable {
       }
     }
     queued += 1
+    queuedFrames += n
     let version = generation
     let index = segment
     let lengthMs = Double(n) / 24
@@ -282,13 +285,22 @@ final class AudioRing: @unchecked Sendable {
         }
         if self.playedSegments.insert(index).inserted { self.onSegment?(index) }
         self.queued = max(0, self.queued - 1)
+        self.queuedFrames = max(0, self.queuedFrames - n)
         if self.queued == 0 && !self.expectingMore { self.onFinish?(actualEnd) }
       }
     }
+    startWhenBuffered()
+  }
+  private func startWhenBuffered() {
+    guard ready, queued > 0, !player.isPlaying,
+      !expectingMore || queuedFrames >= prebufferFrames else { return }
+    player.play()
   }
   func stop() {
     generation += 1
     queued = 0
+    queuedFrames = 0
+    prebufferFrames = 0
     expectingMore = false
     player.stop()
     if !shared { engine.stop() }

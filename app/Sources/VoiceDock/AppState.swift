@@ -794,7 +794,9 @@ import SwiftUI
     rtf = 0
     duration = 0
     audioPath = ""
-    playback.beginStream()
+    // Keep a small reserve for cloned-speech codec/model scheduling jitter.
+    // Live conversation retains its existing low-latency default.
+    playback.beginStream(prebufferSeconds: 0.72)
     playback.onStart = nil
     playback.onFinish = { [weak self] _ in
       guard let self, self.speechGeneration == generation else { return }

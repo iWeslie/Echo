@@ -381,9 +381,20 @@ class Models:
         ]
 
     def synthesize(self, text, reference, ref_text, output, cancelled=None, speed=1.0):
+        from .tts import POLICY, readout_seed, reference_stream, repeatable, speech_text
+        import mlx.core as mx
+
+        if cancelled and cancelled.is_set():
+            return {}
+        if not 0.5 <= speed <= 2:
+            raise ValueError("语速须在 0.5–2 倍之间")
+        text = speech_text(text)
+        if not text:
+            raise ValueError("没有可朗读的文字")
         self.load(self.active_tts)
         model = self.loaded[self.active_tts]
         self.last_tts = time.monotonic()
+        seed = readout_seed(text, reference, ref_text, self.active_tts)
         args = dict(text=text, ref_audio=str(reference), ref_text=ref_text)
         parameters = inspect.signature(model.generate).parameters
         if "stream" in parameters:
@@ -392,22 +403,50 @@ class Models:
             args["streaming_interval"] = float(
                 os.environ.get("VOICEDOCK_TTS_CHUNK_S", "0.48")
             )
+        if "lang_code" in parameters:
+            import re
+            args["lang_code"] = "Chinese" if re.search(r"[\u3400-\u9fff]", text) else "auto"
         # Upstream Qwen Base accepts a speed parameter but does not apply it.
         # Apply a stateful pitch-preserving time stretch to streamed output instead.
         tempo = None
         if speed != 1:
             from .tempo import StreamingTempo
             tempo = StreamingTempo(speed, output, cancelled or threading.Event())
+        samples, energy, peak, chunks = 0, 0.0, 0.0, 0
+        chunk_levels = []
         try:
-            for result in model.generate(**args):
-                if cancelled and cancelled.is_set():
-                    break
-                audio = np.asarray(result.audio, dtype=np.float32).reshape(-1)
-                (tempo.feed if tempo else output)(audio, int(getattr(result, "sample_rate", 24000)))
+            with repeatable(mx, seed), reference_stream(model, mx) as conditioning:
+                generator = model.generate(**args)
+                try:
+                    for result in generator:
+                        if cancelled and cancelled.is_set():
+                            break
+                        audio = np.asarray(result.audio, dtype=np.float32)
+                        rate = int(getattr(result, "sample_rate", 24000))
+                        if rate != 24000 or audio.ndim != 1 or not np.all(np.isfinite(audio)):
+                            raise ValueError("合成音频格式异常；未播放损坏的音频")
+                        if not audio.size:
+                            continue
+                        samples += audio.size
+                        energy += float(np.sum(audio.astype(np.float64) ** 2))
+                        peak = max(peak, float(np.max(np.abs(audio), initial=0)))
+                        if len(chunk_levels) < 256:
+                            chunk_levels.append(round(float(20 * np.log10(np.sqrt(np.mean(audio ** 2)) + 1e-9)), 2))
+                        chunks += 1
+                        (tempo.feed if tempo else output)(audio, rate)
+                finally:
+                    generator.close()
+            if not samples and not (cancelled and cancelled.is_set()):
+                raise ValueError("本次合成没有生成声音，请检查参考录音与文字")
         finally:
             if tempo:
                 tempo.close()
-        self.last_tts = time.monotonic()
+            self.last_tts = time.monotonic()
+        return dict(policy=POLICY, seed=seed,
+                    reference_conditioned=conditioning.get("primed_tokens", 0) > 0,
+                    reference_tokens=conditioning.get("primed_tokens", 0),
+                    samples=samples, chunks=chunks, peak=peak,
+                    rms=float(np.sqrt(energy / max(samples, 1))), chunk_rms_db=chunk_levels)
 
 
 models = Models()

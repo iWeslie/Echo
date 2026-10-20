@@ -140,6 +140,12 @@ private struct PlaygroundInspector: View {
         Slider(value: $volume, in: 0...1).accessibilityLabel("音量")
           .onChange(of: volume) { _, value in store.playback.volume = Float(value) }
       }
+      Section("朗读") {
+        Label("同一文本保持稳定演绎", systemImage: "waveform.path")
+        Label("按完整句子与标点组织停顿", systemImage: "text.alignleft")
+        Text("情绪与腔调跟随所选参考录音。想换一种表达，可以选用相应语气的参考片段。")
+          .font(.caption).foregroundStyle(.secondary)
+      }
       Section("本次合成") {
         LabeledContent(
           "首包延迟", value: store.firstAudio > 0 ? String(format: "%.0f ms", store.firstAudio) : "—")

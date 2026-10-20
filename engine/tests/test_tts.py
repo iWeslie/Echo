@@ -1,0 +1,183 @@
+import json
+import sys
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from voicedock.tts import SpeechSplitter, speech_text, readout_seed, reference_stream, repeatable
+
+
+@pytest.mark.parametrize("source,expected", [
+    ("**构建13（已解锁）**。", "构建十三，已解锁。"),
+    ("构建十三已解锁。", "构建十三，已解锁。"),
+    ("版本13.2.1 已发布。", "版本13.2.1 已发布。"),
+    ("构建101，已完成。", "构建一百零一，已完成。"),
+    ("构建10001 已通过。", "构建10001，已通过。"),
+    ("今天（特别是下午）请留意消息。", "今天，特别是下午，请留意消息。"),
+])
+def test_spoken_labels_and_parentheses(source, expected):
+    assert speech_text(source) == expected
+    assert speech_text(expected) == expected
+
+
+def test_tts_waits_for_the_rest_of_a_number_through_long_idle():
+    splitter = SpeechSplitter()
+    assert splitter.feed("构建十", now=0) == []
+    assert splitter.feed(now=5) == []
+    assert splitter.feed("三，已解锁。", now=6) == []
+    assert splitter.feed(final=True) == ["构建十三，已解锁。"]
+
+
+def test_short_sentences_and_packet_boundaries_preserve_phrasing():
+    text = "构建13，已解锁。好！版本13.2.1，测试通过。"
+    expected = SpeechSplitter().feed(text, final=True)
+    splitter = SpeechSplitter()
+    actual = []
+    for char in text:
+        actual += splitter.feed(char)
+    assert actual + splitter.feed(final=True) == expected
+    assert expected == ["构建十三，已解锁。", "好！", "版本13.2.1，测试通过。"]
+
+
+def test_bounded_phrase_never_splits_label_or_technical_atom():
+    for suffix in ["构建一千三百二十三，已解锁", "VoiceDock-13.2.1", "一千三百二十三"]:
+        text = "春" * 62 + suffix + "继续检查" * 20
+        phrases = SpeechSplitter().feed(text, final=True)
+        assert suffix.split("，")[0] in " ".join(phrases)
+        assert "".join(phrases) == speech_text(text)
+        assert max(map(len, phrases)) < 95
+
+
+def test_seed_uses_reference_bytes_not_file_path(tmp_path):
+    first, second = tmp_path / "a.wav", tmp_path / "b.wav"
+    first.write_bytes(b"reference"); second.write_bytes(b"reference")
+    a = readout_seed("构建13。", first, "reference transcript", "quality")
+    assert a == readout_seed("构建十三。", second, "reference transcript", "quality")
+    second.write_bytes(b"changed")
+    assert a != readout_seed("构建13。", second, "reference transcript", "quality")
+
+
+class Decoder:
+    def __init__(self):
+        self.calls = []
+
+    def streaming_step(self, codes):
+        self.calls.append(codes.copy())
+        return codes * 2
+
+    def reset_streaming_state(self):
+        self.calls.append("reset")
+
+
+def fixture_model():
+    decoder = Decoder()
+    prepare = lambda: (None, None, None, np.ones((1, 16, 75)))
+    model = SimpleNamespace(speech_tokenizer=SimpleNamespace(decoder=decoder), _prepare_icl_generation_inputs=prepare)
+    mx = SimpleNamespace(eval=lambda *args: None)
+    return model, decoder, prepare, mx
+
+
+def test_reference_pcm_is_private_and_state_is_restored_after_error():
+    model, decoder, prepare, mx = fixture_model()
+    with pytest.raises(RuntimeError, match="cancel"):
+        with reference_stream(model, mx):
+            model._prepare_icl_generation_inputs()
+            wrapped = model.speech_tokenizer.decoder
+            wrapped.reset_streaming_state()
+            result = wrapped.streaming_step(np.full((1, 16, 6), 3))
+            np.testing.assert_array_equal(result, np.full((1, 16, 6), 6))
+            wrapped.streaming_step(np.full((1, 16, 6), 4))
+            assert [x.shape[-1] for x in decoder.calls if isinstance(x, np.ndarray)] == [50, 25, 6, 6]
+            raise RuntimeError("cancel")
+    assert model.speech_tokenizer.decoder is decoder
+    assert model._prepare_icl_generation_inputs is prepare
+    assert decoder.calls[-1] == "reset"
+
+
+def test_missing_reference_context_does_not_silently_emit_unconditioned_audio():
+    model, decoder, _, mx = fixture_model()
+    with reference_stream(model, mx):
+        with pytest.raises(RuntimeError, match="参考音色"):
+            model.speech_tokenizer.decoder.streaming_step(np.ones((1, 16, 6)))
+    assert decoder.calls == ["reset"]
+
+
+def test_random_state_restored_on_interruption():
+    rng = SimpleNamespace(state=[19])
+    rng.seed = lambda n: setattr(rng, "state", [n])
+    mx = SimpleNamespace(random=rng, eval=lambda *args: None)
+    with pytest.raises(RuntimeError):
+        with repeatable(mx, 73):
+            assert rng.state == [73]
+            raise RuntimeError()
+    assert rng.state == [19]
+
+
+@pytest.mark.parametrize("audio,rate", [(np.array([float("nan")]), 24000), (np.zeros((1, 4)), 24000), (np.ones(4), 16000)])
+def test_invalid_generated_audio_is_not_forwarded(monkeypatch, tmp_path, audio, rate):
+    from voicedock.models import Models
+    model, _, prepare, mx = fixture_model()
+    mx.random = SimpleNamespace(state=[19], seed=lambda n: None)
+    monkeypatch.setitem(sys.modules, "mlx.core", mx)
+    def generate(text, ref_audio, ref_text, stream=False, streaming_interval=1, lang_code="auto"):
+        model._prepare_icl_generation_inputs()
+        yield SimpleNamespace(audio=audio, sample_rate=rate)
+    model.generate = generate
+    adapter = Models()
+    adapter.loaded[adapter.active_tts] = model
+    monkeypatch.setattr(adapter, "load", lambda mid: None)
+    reference = tmp_path / "ref.wav"; reference.write_bytes(b"reference")
+    emitted = []
+    with pytest.raises(ValueError, match="格式异常"):
+        adapter.synthesize("测试内容。", reference, "参考", lambda *args: emitted.append(args))
+    assert not emitted
+    assert model._prepare_icl_generation_inputs is prepare
+
+
+def test_numeric_synthesis_history_contains_no_reference_or_spoken_text(tmp_path):
+    from voicedock.tts import record_synthesis
+    (tmp_path / "logs").mkdir()
+    row = dict(session="one", seed=34, peak=0.8, duration_s=3.2)
+    record_synthesis(tmp_path, row)
+    assert json.loads((tmp_path / "logs/synthesis-history.log").read_text()) == row
+
+
+def test_even_failed_decoder_cleanup_restores_original_model():
+    model, decoder, prepare, mx = fixture_model()
+    decoder.reset_streaming_state = lambda: (_ for _ in ()).throw(RuntimeError("reset failure"))
+    with pytest.raises(RuntimeError, match="reset failure"):
+        with reference_stream(model, mx):
+            model._prepare_icl_generation_inputs()
+    assert model.speech_tokenizer.decoder is decoder
+    assert model._prepare_icl_generation_inputs is prepare
+
+
+def test_cancelling_stream_closes_generator_and_discards_reference_context(monkeypatch, tmp_path):
+    import threading
+    from voicedock.models import Models
+    model, decoder, prepare, mx = fixture_model()
+    mx.random = SimpleNamespace(state=[19], seed=lambda n: None)
+    monkeypatch.setitem(sys.modules, "mlx.core", mx)
+    cancelled = threading.Event()
+    closed, emitted = [], []
+    def generate(text, ref_audio, ref_text, stream=False):
+        try:
+            model._prepare_icl_generation_inputs()
+            model.speech_tokenizer.decoder.reset_streaming_state()
+            for _ in range(4):
+                model.speech_tokenizer.decoder.streaming_step(np.ones((1, 16, 6)))
+                yield SimpleNamespace(audio=np.ones(2400, dtype=np.float32) * 0.1, sample_rate=24000)
+        finally:
+            closed.append(True)
+    model.generate = generate
+    adapter = Models(); adapter.loaded[adapter.active_tts] = model
+    monkeypatch.setattr(adapter, "load", lambda mid: None)
+    reference = tmp_path / "ref.wav"; reference.write_bytes(b"reference")
+    def output(audio, rate):
+        emitted.append(audio.copy()); cancelled.set()
+    metric = adapter.synthesize("测试内容。", reference, "参考", output, cancelled)
+    assert len(emitted) == 1 and closed == [True]
+    assert metric["reference_tokens"] == 75
+    assert model._prepare_icl_generation_inputs is prepare
+    assert model.speech_tokenizer.decoder is decoder

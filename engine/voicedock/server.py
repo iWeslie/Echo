@@ -723,6 +723,7 @@ async def synthesize_segment(events, text, vid, index, cancelled, speed=1.0, ref
     rate = 24000
     first = None
     started = time.monotonic()
+    synthesis = {}
     await events.send("segment", index=index, text=text)
 
     def output(audio, sr):
@@ -739,9 +740,11 @@ async def synthesize_segment(events, text, vid, index, cancelled, speed=1.0, ref
 
     def work():
         try:
-            models.synthesize(
+            result = models.synthesize(
                 clean_text(text), path, ref["text"], output, cancelled, speed
             )
+            if isinstance(result, dict):
+                synthesis.update(result)
         except Exception as e:
             if not cancelled.is_set() and not loop.is_closed():
                 asyncio.run_coroutine_threadsafe(queue.put(e), loop).result()
@@ -794,7 +797,12 @@ async def synthesize_segment(events, text, vid, index, cancelled, speed=1.0, ref
         first_audio_mono_ms=started * 1000 + (first or 0),
         rtf=(time.monotonic() - started) / max(duration, 0.001),
         duration_s=duration,
+        synthesis=synthesis,
     )
+    from .tts import record_synthesis
+    await asyncio.to_thread(record_synthesis, store.ROOT, dict(
+        session=events.sid, voice=vid, reference_index=reference_index,
+        created_at=store.now(), cancelled=cancelled.is_set(), **metric))
     await events.send("segment_done", **metric)
     return b"".join(all_audio), metric
 
@@ -840,7 +848,8 @@ async def tts_session(ws, events, start=None):
             await incoming.put({"type": "end"})
 
     receiver = asyncio.create_task(receive())
-    splitter = SentenceSplitter()
+    from .tts import SpeechSplitter
+    splitter = SpeechSplitter()
     path = store.ROOT / "exports" / f"{events.sid}.wav"
     output_file = sf.SoundFile(path, mode="w", samplerate=24000, channels=1, subtype="PCM_16")
     index = 0
