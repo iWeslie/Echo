@@ -29,7 +29,10 @@ class Decoder:
 class VAD:
     def __init__(self): self.seen_speech = False; self.silence = 0
     def feed(self, audio):
-        if np.any(audio): self.seen_speech = True; self.silence = 0
+        voiced = np.flatnonzero(audio)
+        if len(voiced):
+            self.seen_speech = True
+            self.silence = len(audio) - int(voiced[-1]) - 1
         else: self.silence += len(audio)
     @property
     def endpoint(self): return self.seen_speech and self.silence >= 9600
@@ -124,6 +127,28 @@ def test_pressure_catchup_retains_every_sample_and_stop_marker_without_changing_
         assert modes==([False]*3 if auto_endpoint else [True])
         final=next(v for k,v in events.items if k=='final')
         assert final['performance']['coalesced_audio_packets']==(0 if auto_endpoint else 47)
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize('packet_samples', [320, 3200, 8000])
+def test_catchup_uses_audio_duration_with_batched_native_packets(monkeypatch, packet_samples):
+    install_fakes(monkeypatch)
+    monkeypatch.setattr(asr.correction_worker, 'memory_pressure', True)
+    received, modes = [], []
+    def feed(self, audio, catch_up=False):
+        received.append(audio.copy()); modes.append(catch_up)
+        return '完整语音', ''
+    monkeypatch.setattr(Decoder, 'feed', feed)
+    async def run():
+        ws, events = Socket(), Events()
+        audio = (np.arange(24000) % 4000 + 1000).astype('<i2')
+        for offset in range(0, len(audio), packet_samples):
+            await ws.queue.put({'bytes': audio[offset:offset+packet_samples].tobytes()})
+        await ws.queue.put({'text': '{"type":"stop"}'})
+        await asr.session(ws, events, dict(two_pass=False), dict(history_enabled=False))
+        np.testing.assert_array_equal(np.concatenate(received), audio.astype(np.float32)/32768)
+        assert modes[0] is True  # Even just three 500 ms transport packets.
+        assert next(v for k, v in events.items if k == 'final')['text'] == '语音。'
     asyncio.run(run())
 
 

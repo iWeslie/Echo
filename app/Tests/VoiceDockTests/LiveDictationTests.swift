@@ -1,9 +1,28 @@
 import XCTest
 import AppKit
+import Combine
 
 @testable import VoiceDock
 
 final class LiveDictationTests: XCTestCase {
+  @MainActor func testAudioMeterDoesNotInvalidateTheWorkstation() {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = AppState(dictationDiagnostics: DictationDiagnostics(directory: directory))
+    var workstationChanges = 0, meterChanges = 0
+    let workstation = store.objectWillChange.sink { workstationChanges += 1 }
+    let meter = store.dictationPresentation.level.objectWillChange.sink { meterChanges += 1 }
+    for frame in 0..<100 { store.rms = Double(frame) / 100 }
+    XCTAssertEqual(store.rms, 0.99)
+    XCTAssertEqual(meterChanges, 100)
+    XCTAssertEqual(workstationChanges, 0)
+    store.transcript = "持续出词"
+    store.hypothesis = DictationHypothesis(text: "持续出词", stableScalars: 2)
+    XCTAssertEqual(store.transcript, "持续出词")
+    XCTAssertEqual(store.hypothesis, DictationHypothesis(text: "持续出词", stableScalars: 2))
+    XCTAssertEqual(workstationChanges, 0, "Live words must not rebuild the workstation either")
+    withExtendedLifetime((workstation, meter)) {}
+  }
   func testSystemPressureFlagsUseExportedDispatchValues() {
     XCTAssertEqual(DictationSystemPressure.level(forSystemFlags: 1), "normal")
     XCTAssertEqual(DictationSystemPressure.level(forSystemFlags: 2), "warning")
@@ -334,6 +353,25 @@ final class LiveDictationTests: XCTestCase {
     release?.resume()
     await writer.flush()
     XCTAssertEqual(applied, ["第一词", "第一词 最新修正"])
+  }
+  @MainActor func testFinalDropsQueuedPartialButWaitsForAlreadyPostedEdit() async {
+    var applied: [String] = []
+    var release: CheckedContinuation<Void, Never>?
+    let writer = LatestDictationWriter { update in
+      applied.append(update.text)
+      await withCheckedContinuation { release = $0 }
+    }
+    writer.submit(text: "已在写入", stableScalars: 0)
+    for _ in 0..<100 where release == nil { try? await Task.sleep(for: .milliseconds(2)) }
+    writer.submit(text: "过时的部分结果", stableScalars: 0)
+    var finished = false
+    let final = Task { await writer.flush(droppingPending: true); finished = true }
+    await Task.yield()
+    XCTAssertFalse(finished)
+    release?.resume()
+    await final.value
+    XCTAssertEqual(applied, ["已在写入"])
+    XCTAssertTrue(finished)
   }
   func testEditorTerminalNewlineDoesNotStopAfterFirstTwoCharacters() throws {
     let before = try XCTUnwrap(TrackedTextRevision(value: "", range: NSRange(location: 0, length: 0)))

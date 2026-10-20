@@ -44,17 +44,14 @@ struct DictationView: View {
       VStack(spacing: 0) {
         if store.recording {
           HStack {
-            WaveBars(level: store.capturingDictation ? store.rms : 0)
+            DictationMeter(level: store.dictationPresentation.level, active: store.capturingDictation)
             Text(store.capturingDictation ? "正在聆听…" : "正在完成识别…").font(.callout)
             Spacer()
             Button("结束听写") { store.endDictation() }.disabled(!store.capturingDictation)
           }.padding(16)
           Divider()
           ScrollView {
-            Text(
-              store.transcript.isEmpty
-                ? AttributedString("开始说话，文字会出现在这里。") : store.hypothesis.attributed
-            ).font(.title3)
+            DictationTranscript(presentation: store.dictationPresentation, placeholder: "开始说话，文字会出现在这里。").font(.title3)
               .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(24)
           }
         } else if !store.unwrittenDictation.isEmpty {
@@ -176,14 +173,10 @@ struct DictationTestSheet: View {
             Text("在这里试说一句…").foregroundStyle(.tertiary).padding(17).allowsHitTesting(false)
           }
         }
-      if !store.transcript.isEmpty {
-        Text(store.hypothesis.attributed).textSelection(.enabled).frame(
-          maxWidth: .infinity, alignment: .leading
-        ).padding(20)
-      }
+      DictationTranscriptPreview(presentation: store.dictationPresentation)
       BottomBar {
         if store.capturingDictation {
-          WaveBars(level: store.rms)
+          DictationMeter(level: store.dictationPresentation.level)
         } else {
           Text(store.recording ? "正在完成识别…" : "音频在本机识别").foregroundStyle(.secondary)
         }
@@ -203,5 +196,23 @@ struct DictationTestSheet: View {
         }.keyboardShortcut(.defaultAction)
       }
     }.frame(width: 560).onDisappear { if store.recording && !store.dictationTarget { store.cancelDictation(onlyActive: true) } }
+  }
+}
+
+/// Frequent partials update the text surface, not every workstation view.
+private struct DictationTranscript: View {
+  @ObservedObject var presentation: DictationPresentation
+  var placeholder = ""
+  var body: some View {
+    Text(presentation.transcript.isEmpty ? AttributedString(placeholder) : presentation.hypothesis.attributed)
+  }
+}
+private struct DictationTranscriptPreview: View {
+  @ObservedObject var presentation: DictationPresentation
+  var body: some View {
+    if !presentation.transcript.isEmpty {
+      DictationTranscript(presentation: presentation).textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(20)
+    }
   }
 }

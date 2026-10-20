@@ -173,9 +173,11 @@ async def session(ws, events, start, config):
     if start.get("sample_rate", 16000) != 16000 or start.get("format", "pcm_s16le") != "pcm_s16le":
         raise ValueError("ASR 需要 16kHz 单声道 PCM16")
     inbox = asyncio.Queue(maxsize=64)
+    queued_audio_bytes = 0
     cancelled = threading.Event()
 
     async def receive():
+        nonlocal queued_audio_bytes
         try:
             while True:
                 message = await ws.receive()
@@ -188,6 +190,7 @@ async def session(ws, events, start, config):
                     if len(frame) % 2 or len(frame) > 32000:
                         await inbox.put(ValueError("PCM16 数据包须为偶数字节，且不超过 1 秒"))
                         return
+                    queued_audio_bytes += len(frame)
                     await inbox.put(frame)
                 elif message.get("text"):
                     kind = json.loads(message["text"]).get("type")
@@ -292,6 +295,7 @@ async def session(ws, events, start, config):
     receiver = asyncio.create_task(receive())
     residency_acquired = False
     input_stopped = False
+    deferred_packet = None
     try:
         # compute drains submitted owner work before rethrowing cancellation.
         # Pair its lease even if cancellation arrives during acquisition.
@@ -303,13 +307,19 @@ async def session(ws, events, start, config):
             if input_stopped:
                 break
             max_inbox_packets = max(max_inbox_packets, inbox.qsize())
-            packet = await inbox.get()
+            if deferred_packet is not None:
+                packet, deferred_packet = deferred_packet, None
+            else:
+                packet = await inbox.get()
             if isinstance(packet, Exception):
                 raise packet
             if packet is None:
                 break
+            queued_audio_bytes -= len(packet)
             catch_up = False
-            if not start.get('auto_endpoint',False) and inbox.qsize() >= 16 and (latency_constrained or correction_worker.realtime_limited):
+            # Packets may contain several adjacent native capture frames. Use
+            # retained audio duration, not transport packet count, for catch-up.
+            if not start.get('auto_endpoint',False) and queued_audio_bytes >= 10240 and (latency_constrained or correction_worker.realtime_limited):
                 packets, queued_bytes = [packet], len(packet)
                 while not inbox.empty() and queued_bytes < 40960:
                     queued = inbox.get_nowait()
@@ -318,6 +328,10 @@ async def session(ws, events, start, config):
                     if queued is None:
                         input_stopped = True
                         break
+                    if queued_bytes + len(queued) > 40960:
+                        deferred_packet = queued
+                        break
+                    queued_audio_bytes -= len(queued)
                     packets.append(queued)
                     queued_bytes += len(queued)
                 if len(packets) > 1:
@@ -356,7 +370,7 @@ async def session(ws, events, start, config):
                     text, stable = await measured_voice(decoder.feed, pending)
                 elapsed_ms = (time.monotonic() - decode_began) * 1000
                 max_decode_ms = max(max_decode_ms, elapsed_ms)
-                latency_constrained |= correction_worker.note_decode(elapsed_ms, len(pending) / 16, inbox.qsize())
+                latency_constrained |= correction_worker.note_decode(elapsed_ms, len(pending) / 16, (queued_audio_bytes + 639) // 640)
                 pending = np.empty(0, dtype=np.float32)
                 whole = join_text(committed, text)
                 if whole != last_text:

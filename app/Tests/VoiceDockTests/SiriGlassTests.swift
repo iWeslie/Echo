@@ -149,7 +149,7 @@ final class SiriGlassTests: XCTestCase {
     let snapshot = renderer.frameMetrics.snapshot()
     let fps = Double(snapshot.frames) / (CACurrentMediaTime() - began)
     let released = CACurrentMediaTime(); session.release(at: ProcessInfo.processInfo.systemUptime)
-    blockCallingThread(0.2)
+    blockCallingThread(0.5)
     let clear = renderer.frameMetrics.snapshot()
     let releaseMS = max(0, (clear.latestClearBeganAt - released) * 1000)
     let result: [String: Any] = ["control": control, "actual_display_link": true,
@@ -165,7 +165,7 @@ final class SiriGlassTests: XCTestCase {
     XCTAssertLessThanOrEqual(snapshot.intervalPercentile(0.99), 40)
     XCTAssertLessThanOrEqual(snapshot.maximumIntervalMS, 100)
     XCTAssertGreaterThan(clear.clearFrames, snapshot.clearFrames)
-    XCTAssertLessThanOrEqual(releaseMS, 100)
+    XCTAssertLessThanOrEqual(releaseMS, 450)
   }
 
   @MainActor func testAnimationContinuesWhileEditorMainThreadIsBlocked() async throws {
@@ -202,7 +202,7 @@ final class SiriGlassTests: XCTestCase {
     DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 0.12) {
       session.release(at: ProcessInfo.processInfo.systemUptime)
     }
-    blockCallingThread(0.4)
+    blockCallingThread(0.65)
     let afterRelease = renderer.frameMetrics.snapshot()
     XCTAssertFalse(signal.isActive)
     XCTAssertGreaterThan(afterRelease.clearFrames - after.clearFrames, 0)
@@ -296,6 +296,128 @@ final class SiriGlassTests: XCTestCase {
     }
     XCTAssertEqual(references.filter { $0.loop != nil }.count,0,"No worker retained after shutdown")
     XCTAssertEqual(references.filter { $0.layer != nil }.count,0,"Layer lifetime extends through invalidation, then ends")
+  }
+
+  func testPresenceFlattensBeforeFadingAndRepressReversesContinuously() {
+    var motion=WavePresenceMotion()
+    XCTAssertEqual(motion.sample(active:true,at:10).opacity,0)
+    let halfway=motion.sample(active:true,at:10.11)
+    XCTAssertEqual(halfway.opacity,0.5,accuracy:0.0001)
+    XCTAssertEqual(motion.sample(active:true,at:10.22).amplitude,1,accuracy:0.0001)
+    let release=motion.sample(active:false,at:11)
+    XCTAssertEqual(release.amplitude,1,accuracy:0.0001)
+    let collapsing=motion.sample(active:false,at:11.09)
+    XCTAssertEqual(collapsing.amplitude,0.5,accuracy:0.0001)
+    XCTAssertEqual(collapsing.opacity,1)
+    let line=motion.sample(active:false,at:11.18)
+    XCTAssertEqual(line.amplitude,0,accuracy:0.0001)
+    XCTAssertEqual(line.opacity,1,accuracy:0.0001)
+    let fading=motion.sample(active:false,at:11.27)
+    XCTAssertEqual(fading.amplitude,0)
+    XCTAssertEqual(fading.opacity,0.5,accuracy:0.0001)
+    let reversed=motion.sample(active:true,at:11.27)
+    XCTAssertEqual(reversed.opacity,fading.opacity,accuracy:0.0001)
+    XCTAssertEqual(reversed.amplitude,0)
+    XCTAssertGreaterThan(motion.sample(active:true,at:11.35).amplitude,0)
+    _=motion.sample(active:false,at:12)
+    XCTAssertFalse(motion.sample(active:false,at:12.37).isVisible)
+    for i in 0..<100 {
+      let frame=motion.sample(active:i.isMultiple(of:2),at:20+Double(i)*0.025)
+      XCTAssertTrue((0...1).contains(frame.amplitude));XCTAssertTrue((0...1).contains(frame.opacity))
+    }
+  }
+
+  @MainActor func testPreparedTransparentHUDWakesAndExitsWhileMainActorIsBlocked() async throws {
+    let signal=WaveAudioSignal(),hud=HUDController(signal:signal)
+    hud.prepare(armed:true)
+    let panel=try XCTUnwrap(hud.panel),content=try XCTUnwrap(panel.contentView as? WaveContainerView)
+    let renderer=try XCTUnwrap(content.renderer)
+    defer { content.shutdown();panel.orderOut(nil);panel.close() }
+    try await Task.sleep(for:.milliseconds(350))
+    let idle=renderer.frameMetrics.snapshot().frames
+    try await Task.sleep(for:.milliseconds(100))
+    XCTAssertEqual(renderer.frameMetrics.snapshot().frames,idle,"No continuous GPU drawing while idle")
+    let session=HeldDictationSession(at:ProcessInfo.processInfo.systemUptime)
+    defer { session.release(at:ProcessInfo.processInfo.systemUptime);session.finishPriorityActivity() }
+    DispatchQueue.global(qos:.userInteractive).asyncAfter(deadline:.now()+0.04) { signal.begin(session);signal.record(session,rms:0.05) }
+    let scheduledPress=CACurrentMediaTime()+0.04
+    blockCallingThread(0.3)
+    let active=renderer.frameMetrics.snapshot()
+    XCTAssertGreaterThan(active.frames,idle+5,"Fn feedback wakes independently of the main actor")
+    XCTAssertGreaterThan((content.subviews.first?.layer?.opacity ?? 0),0.9)
+    let feedbackMS=(active.latestVisibleBeganAt-scheduledPress)*1000
+    XCTAssertGreaterThanOrEqual(feedbackMS,0)
+    XCTAssertLessThan(feedbackMS,100,"Prepared feedback should wake within display frames, without waiting for AX")
+    let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    try JSONSerialization.data(withJSONObject:["press_to_visible_render_ms":feedbackMS,"main_actor_blocked_ms":300,
+      "frames_during_block":active.frames-idle,"idle_continuous_frames":0,"microphone":false,"external_editor":false],options:[.prettyPrinted,.sortedKeys])
+      .write(to:root.appendingPathComponent("outputs/qa/siri-prepared-feedback.json"))
+    hud.show("next",session:session)
+    session.release(at:ProcessInfo.processInfo.systemUptime);hud.release(session)
+    blockCallingThread(0.5)
+    XCTAssertEqual(content.subviews.first?.layer?.opacity,0)
+    XCTAssertTrue(renderer.isPaused)
+    XCTAssertTrue(hud.panel === panel)
+    let next=HeldDictationSession(at:ProcessInfo.processInfo.systemUptime)
+    signal.begin(next);signal.record(next,rms:0.05);hud.show("again",session:next)
+    try await Task.sleep(for:.milliseconds(100))
+    XCTAssertTrue(hud.panel === panel);XCTAssertTrue(panel.contentView === content)
+    XCTAssertGreaterThan((content.subviews.first?.layer?.opacity ?? 0),0)
+    next.release(at:ProcessInfo.processInfo.systemUptime);hud.release(next);next.finishPriorityActivity()
+  }
+
+  @MainActor func testRapidRepressCancelsOldDismissalAndReusesPreparedContent() async throws {
+    let hud=HUDController();hud.prepare()
+    let panel=try XCTUnwrap(hud.panel),view=try XCTUnwrap(panel.contentView)
+    var sessions=[HeldDictationSession]()
+    defer { for s in sessions { s.release(at:100);s.finishPriorityActivity() };hud.hide() }
+    for i in 0..<12 {
+      let session=HeldDictationSession(at:Double(i+1));sessions.append(session)
+      hud.show("hold",session:session)
+      XCTAssertTrue(hud.isPresented);XCTAssertTrue(hud.panel === panel);XCTAssertTrue(panel.contentView === view)
+      if i<11 { session.release(at:Double(i)+1.05);hud.release(session);try await Task.sleep(for:.milliseconds(35)) }
+    }
+    try await Task.sleep(for:.milliseconds(500))
+    XCTAssertTrue(hud.isPresented);XCTAssertTrue(panel.isVisible)
+    let last=try XCTUnwrap(sessions.last);last.release(at:13);hud.release(last)
+    XCTAssertFalse(hud.isPresented);XCTAssertTrue(panel.isVisible,"Visual exit outlives microphone capture")
+    try await Task.sleep(for:.milliseconds(500))
+    XCTAssertFalse(panel.isVisible)
+  }
+
+  @MainActor func testReopeningAnAttachedPanelDoesNotWaitForAnOcclusionNotification() throws {
+    let view=try XCTUnwrap(WaveRenderer.makeView())
+    let renderer=try XCTUnwrap(WaveRenderer(view:view,levelProvider:{ 0.6 }))
+    let container=WaveContainerView(waveView:view);container.renderer=renderer
+    let panel=NSPanel(contentRect:NSRect(x:0,y:0,width:640,height:168),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+    panel.isReleasedWhenClosed=false;panel.contentView=container
+    defer { container.shutdown();panel.close() }
+    for _ in 0..<30 {
+      container.setPresented(false);panel.orderOut(nil)
+      container.setPresented(true)
+      XCTAssertFalse(renderer.isPaused,"A new presentation must restart drawing even before WindowServer posts its visibility update")
+    }
+  }
+
+  @MainActor func testNextQueuedPressOwnsAnimationBeforeItsFirstPCMAndSurvivesOldFinish() async throws {
+    let directory=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at:directory) }
+    let store=AppState(dictationDiagnostics:DictationDiagnostics(directory:directory));store.recording=true
+    let old=HeldDictationSession(at:1),next=HeldDictationSession(at:2)
+    defer {
+      old.release(at:3);next.release(at:4);store.hud.hide()
+      old.finishPriorityActivity();next.finishPriorityActivity()
+    }
+    store.queueHeldDictation(old,target:TextInsertion())
+    store.hud.state.animationSignal.record(old,rms:0.05)
+    old.release(at:1.5)
+    store.queueHeldDictation(next,target:TextInsertion())
+    store.hud.state.animationSignal.record(old,rms:0)
+    XCTAssertTrue(store.hud.state.animationSignal.isActive,"Old PCM cannot deactivate the newly pressed physical window")
+    store.hud.finish("previous recognition finished")
+    try await Task.sleep(for:.milliseconds(420))
+    XCTAssertTrue(store.hud.isPresented,"An older recognition completion must not close the next held waveform")
+    XCTAssertTrue(store.hud.panel?.isVisible == true)
   }
 
   func testAudioSignalUsesPhysicalWindowAndRejectsLateOlderSession() {

@@ -26,8 +26,8 @@ import SwiftUI
   let capture = AudioCapture()
   lazy var playback = AudioPlayback(engine: capture.engine)
   var insertion = TextInsertion()
-  let hotkey = HotkeyService()
-  let hud = HUDController()
+  let hotkey:HotkeyService
+  let hud:HUDController
   @Published var studioRevision = UUID()
   @Published var studioEditing = false
   @Published var compactNavigationExpanded = false
@@ -65,9 +65,19 @@ import SwiftUI
   }
   @Published var selectedReference = 0
   @Published var recording = false
-  @Published var transcript = ""
-  @Published var hypothesis = DictationHypothesis(text: "", stableScalars: 0)
-  @Published var rms: Double = 0
+  var transcript: String {
+    get { dictationPresentation.transcript }
+    set { dictationPresentation.transcript = newValue }
+  }
+  var hypothesis: DictationHypothesis {
+    get { dictationPresentation.hypothesis }
+    set { dictationPresentation.hypothesis = newValue }
+  }
+  let dictationPresentation = DictationPresentation()
+  var rms: Double {
+    get { dictationPresentation.level.rms }
+    set { dictationPresentation.level.rms = newValue }
+  }
   @Published var synthesizing = false
   @Published var remotePlaying = false
   @Published var remoteVoiceName = ""
@@ -129,8 +139,11 @@ import SwiftUI
   init(dictationDiagnostics: DictationDiagnostics = DictationDiagnostics(
     textTrace: DictationTextTrace(enableIfUnconfigured: true), controls: .standard),
     debug: DebugModeController = DebugModeController()) {
+    let visualSignal=WaveAudioSignal()
+    hotkey=HotkeyService(visualSignal:visualSignal);hud=HUDController(signal:visualSignal)
     self.dictationDiagnostics = dictationDiagnostics
     self.debug = debug
+    hud.onLifecycle = { [weak self] event,id in self?.debug.record("siri_"+event,capture:id) }
     DictationHotwords.removeLegacyDemo(from: .standard)
     let pressure = DispatchSource.makeMemoryPressureSource(
       eventMask: [.normal, .warning, .critical], queue: .main)
@@ -214,6 +227,8 @@ import SwiftUI
     _ = try? await engine.raw("/v1/system/memory-pressure", body: ["level": level])
   }
   func boot() async {
+    hud.prepare(armed:true)
+
     let defaults = UserDefaults.standard
     let shortcut = defaults.string(forKey: "shortcut") ?? "fn"
     hotkey.custom = shortcut == "custom"
@@ -328,7 +343,10 @@ import SwiftUI
     }
     let pending = PendingHeldDictation(session, target: target, insert: insert)
     queuedDictations.append(pending)
-    if session.window.isHeld { queuedCapture = pending }
+    if session.window.isHeld {
+      queuedCapture = pending
+      hud.show("正在聆听",session:session);hud.state.listening=true
+    }
     // Microphone I/O has already started on its own queue. AX cannot gate it.
     if target == nil { pending.target.lockTarget(readContext: false, caretGeneration: session.caretGeneration) }
     pending.targetReady = ProcessInfo.processInfo.systemUptime
@@ -338,20 +356,17 @@ import SwiftUI
       hotkey.fnRecorder.discard(session)
       if queuedCapture === pending { queuedCapture = nil }
       queuedDictations.removeAll { $0 === pending }
+      hud.release(session)
       return
     }
     // The bottom waveform needs no editor bounds. Avoid a synchronous AX
     // round-trip before starting recognition unless caret placement is selected.
     hud.anchor = UserDefaults.standard.string(forKey: "hudPosition") == "caret"
       ? pending.target.caretRect() : nil
-    if session.window.isHeld {
-      hud.show("正在聆听")
-      hud.state.listening = true
-    }
   }
   private func releaseHeldDictation(_ session: HeldDictationSession) {
     if queuedCapture?.session === session { queuedCapture = nil }
-    hud.hide()
+    hud.release(session)
     if activeBufferedCapture?.session === session { finishActiveDictation() }
     else { Task { await resumeQueuedDictation() } }
   }
@@ -360,7 +375,7 @@ import SwiftUI
       queuedDictations.removeAll { $0 === pending }
       hotkey.fnRecorder.discard(session)
       if queuedCapture === pending { queuedCapture = nil }
-      hud.hide()
+      hud.release(session)
       Task { await resumeQueuedDictation() }
     } else if activeBufferedCapture?.session === session {
       cancelDictation(onlyActive: true)
@@ -556,7 +571,7 @@ import SwiftUI
                 dictationDiagnostics.processingSummary(event)
                 dictationDiagnostics.contextReview(event["context_review"] as? [String: Any])
                 dictationDiagnostics.languagePolicy(event["language_policy"] as? [String: Any])
-                await liveWriter.flush()
+                await liveWriter.flush(droppingPending: true)
                 guard dictationGeneration == generation else { return }
                 transcript = final
                 hypothesis = DictationHypothesis(

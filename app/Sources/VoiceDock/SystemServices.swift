@@ -356,8 +356,10 @@ private final class FocusedEditorReader: @unchecked Sendable {
     await DictationReadbackQueue.shared.perform { [self] in
           // Bound an unresponsive editor's AX request; retry only observation,
           // never an ambiguous keyboard send. Neither call runs on main.
-          AXUIElementSetMessagingTimeout(application, 0.35)
-          AXUIElementSetMessagingTimeout(element, 0.35)
+          // Yield between short observations instead of spending up to 700 ms
+          // in one read. The writer retains its full final confirmation window.
+          AXUIElementSetMessagingTimeout(application, 0.06)
+          AXUIElementSetMessagingTimeout(element, 0.06)
           var focused: CFTypeRef?
           guard AXUIElementCopyAttributeValue(application, kAXFocusedUIElementAttribute as CFString, &focused) == .success else { return .unavailable }
           guard let focused, CFEqual(focused, element) else { return .focusChanged }
@@ -938,6 +940,7 @@ nonisolated func voiceDockPhysicalEventCallback(
       if CGEventFlags(rawValue: flags).contains(.maskSecondaryFn) {
         service.fnAudioWindow.press(at: timestamp)
         heldSession = service.secureInput() ? nil : service.fnRecorder.press(at: timestamp)
+        if let heldSession { service.visualSignal.begin(heldSession) }
         service.physicalTrace.record("physical_fn_down", session: heldSession,
           timestamp: timestamp, pending: service.fnRecorder.pendingCount)
       } else {
@@ -985,12 +988,15 @@ nonisolated func voiceDockPhysicalEventCallback(
   nonisolated let fnAudioWindow = HeldAudioWindow()
   nonisolated let physicalTrace = PhysicalDictationTrace()
   nonisolated let fnRecorder: HeldDictationRecorder
+  nonisolated let visualSignal:WaveAudioSignal
   var eventSession: HeldDictationSession?
   var physicalRecordingEnabled = true
   nonisolated let secureInput: @Sendable () -> Bool
   init(recorder: HeldDictationRecorder = HeldDictationRecorder(),
+       visualSignal:WaveAudioSignal = WaveAudioSignal(),
        secureInput: @escaping @Sendable () -> Bool = { IsSecureEventInputEnabled() }) {
     fnRecorder = recorder
+    self.visualSignal=visualSignal
     self.secureInput = secureInput
   }
   private var tap: CFMachPort?
@@ -1110,7 +1116,8 @@ nonisolated func voiceDockPhysicalEventCallback(
 }
 
 @MainActor final class HUDState: ObservableObject {
-  nonisolated let animationSignal = WaveAudioSignal()
+  nonisolated let animationSignal:WaveAudioSignal
+  init(signal:WaveAudioSignal = WaveAudioSignal()) { animationSignal=signal }
   @Published var text = "正在聆听"
   @Published var hypothesis: DictationHypothesis?
   @Published var rms: Double = 0 { didSet { animationSignal.setRMS(rms) } }
@@ -1118,6 +1125,11 @@ nonisolated func voiceDockPhysicalEventCallback(
   @Published var error = false
   @Published var actionTitle: String?
   var action: (() -> Void)?
+}
+struct DictationMeter: View {
+  @ObservedObject var level: DictationInputLevel
+  var active = true
+  var body: some View { WaveBars(level: active ? level.rms : 0) }
 }
 struct WaveBars: View {
   var level: Double
@@ -1154,13 +1166,35 @@ struct HUDView: View {
   }
 }
 @MainActor final class HUDController {
-  let state = HUDState()
+  let state:HUDState
+  init(signal:WaveAudioSignal = WaveAudioSignal()) { state=HUDState(signal:signal) }
   private(set) var panel: NSPanel?
   private(set) var isPresented = false
   var anchor: CGRect?
   private var dismissal: Task<Void, Never>?
-  func show(_ text: String) {
-    dismissal?.cancel()
+  private var physicalSession: HeldDictationSession?
+  private var presentationGeneration=0
+  private var armed=false
+  var onLifecycle: ((String,UUID?)->Void)?
+  func prepare(armed:Bool=false) {
+    if panel == nil {
+      makePanel();panel?.contentView?.layoutSubtreeIfNeeded()
+      panel?.contentView?.setSiriGlassPresented(false)
+    }
+    if armed,!self.armed {
+      if #available(macOS 15.0,*),let content=panel?.contentView as? WaveContainerView {
+        self.armed=true
+        _=content.renderer?.auditPixels(width:64,height:32,scale:1,light:false,level:0.1)
+        content.renderer?.arm(with:state.animationSignal)
+        positionPanel()
+        panel?.orderFrontRegardless();content.setPresented(true)
+      }
+    }
+  }
+  func show(_ text: String,session:HeldDictationSession?=nil) {
+    if session == nil,physicalSession?.window.isHeld == true { return }
+    if let session { guard session.window.isHeld else { return };state.animationSignal.begin(session) }
+    dismissal?.cancel();presentationGeneration+=1;physicalSession=session
     state.text = text
     state.listening = false
     state.rms = 0
@@ -1169,28 +1203,17 @@ struct HUDView: View {
     state.actionTitle = nil
     state.action = nil
     panel?.ignoresMouseEvents = true
-    if panel == nil {
-      let p = NSPanel(
-        contentRect: NSRect(x: 0, y: 0, width: DictationHUDMetrics.width, height: DictationHUDMetrics.height),
-        styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
-      p.isFloatingPanel = true
-      p.hidesOnDeactivate = false
-      p.level = .floating
-      p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-      p.backgroundColor = .clear
-      p.isOpaque = false
-      p.hasShadow = false
-      p.animationBehavior = .none
-      p.ignoresMouseEvents = true
-      let host = NSHostingView(rootView: HUDView(state: state))
-      host.sizingOptions = []
-      host.wantsLayer = true
-      host.layer?.isOpaque = false
-      host.layer?.backgroundColor = NSColor.clear.cgColor
-      host.layer?.shadowOpacity = 0
-      p.contentView = host
-      panel = p
+    prepare()
+    positionPanel()
+    panel?.contentView?.layoutSubtreeIfNeeded()
+    isPresented = true
+    if !armed {
+      panel?.orderFrontRegardless()
+      panel?.contentView?.setSiriGlassPresented(true)
     }
+    onLifecycle?("present",session?.id)
+  }
+  private func positionPanel() {
     if UserDefaults.standard.string(forKey: "hudPosition") == "caret", let anchor {
       let screen = NSScreen.screens.first(where: { $0.frame.intersects(anchor) }) ?? NSScreen.main
       let f = screen?.visibleFrame ?? .zero
@@ -1202,23 +1225,67 @@ struct HUDView: View {
       let f = screen.visibleFrame
       panel?.setFrameOrigin(NSPoint(x: f.midX - DictationHUDMetrics.width / 2, y: f.minY))
     }
-    panel?.contentView?.layoutSubtreeIfNeeded()
-    panel?.contentView?.setSiriGlassPresented(true)
-    isPresented = true
-    panel?.orderFrontRegardless()
+  }
+  private func makePanel() {
+      let p = NSPanel(
+        contentRect: NSRect(x: 0, y: 0, width: DictationHUDMetrics.width, height: DictationHUDMetrics.height),
+        styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+      p.isExcludedFromWindowsMenu=true
+      p.isFloatingPanel = true
+      p.hidesOnDeactivate = false
+      p.level = .floating
+      p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+      p.backgroundColor = .clear
+      p.isOpaque = false
+      p.hasShadow = false
+      p.animationBehavior = .none
+      p.ignoresMouseEvents = true
+      let host:NSView
+      if #available(macOS 15.0,*),let wave=WaveRenderer.makeView(),
+         let renderer=WaveRenderer(view:wave,levelProvider:{ [signal=state.animationSignal] in signal.level },
+           activeProvider:{ [signal=state.animationSignal] in signal.isActive }) {
+        let content=WaveContainerView(waveView:wave);content.renderer=renderer
+        content.setAccessibilityElement(true);content.setAccessibilityLabel("正在聆听")
+        host=content
+      } else {
+        let fallback=NSHostingView(rootView:HUDView(state:state));fallback.sizingOptions=[];host=fallback
+      }
+      host.wantsLayer = true
+      host.layer?.isOpaque = false
+      host.layer?.backgroundColor = NSColor.clear.cgColor
+      host.layer?.shadowOpacity = 0
+      p.contentView = host
+      panel = p
+    }
+  func release(_ session:HeldDictationSession) {
+    guard physicalSession === session,!session.window.isHeld,isPresented else { return }
+    isPresented=false;state.listening=false;state.rms=0;state.hypothesis=nil
+    dismissal?.cancel()
+    let generation=presentationGeneration
+    onLifecycle?("exit",session.id)
+    dismissal=Task { [weak self] in
+      try? await Task.sleep(for:.seconds(WavePresenceMotion.dismissalDelay))
+      guard !Task.isCancelled,let self,self.presentationGeneration == generation,
+        self.physicalSession === session,!session.window.isHeld else { return }
+      self.removePanel()
+    }
   }
   func hide() {
-    isPresented = false
-    // Remove the complete surface before changing its waveform or backdrop.
-    // No intermediate blur-only frame may reach WindowServer on release.
-    panel?.orderOut(nil)
-    panel?.contentView?.setSiriGlassPresented(false)
-    state.listening = false
-    state.rms = 0
-    dismissal?.cancel()
+    if let session=physicalSession {
+      if !session.window.isHeld { release(session) }
+      return
+    }
+    removePanel()
+  }
+  private func removePanel() {
+    let id=physicalSession?.id
+    isPresented=false
+    if !armed { panel?.orderOut(nil);panel?.contentView?.setSiriGlassPresented(false) }
+    state.listening=false;state.rms=0;dismissal?.cancel();physicalSession=nil
+    onLifecycle?("hidden",id)
   }
   func offer(_ text: String, button: String, action: @escaping () -> Void) {
-    guard isPresented else { return }
+    guard isPresented,physicalSession == nil else { return }
     show(text)
     state.actionTitle = button
     state.action = { [weak self] in
@@ -1233,6 +1300,7 @@ struct HUDView: View {
     }
   }
   func finish(_ text: String, error: Bool = false) {
+    if let session=physicalSession { release(session);return }
     state.listening = false
     state.rms = 0
     state.hypothesis = nil

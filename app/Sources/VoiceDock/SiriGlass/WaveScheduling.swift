@@ -9,14 +9,28 @@ final class WaveAudioSignal: @unchecked Sendable {
     private var listening = false
     private var window: HeldAudioWindow?
     private var latestPress = -Double.infinity
+    private var wake: (@Sendable ()->Void)?
+    func setWakeHandler(_ handler:(@Sendable ()->Void)?) {
+        lock.lock();wake=handler;lock.unlock()
+    }
     func setRMS(_ value: Double) {
         lock.lock(); defer { lock.unlock() }
         if window == nil { rms = value }
     }
     func setListening(_ value: Bool) {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
         listening = value
         if window?.isHeld != true { window = nil; if !value { rms = 0 } }
+        let notify=value ? wake : nil
+        lock.unlock();notify?()
+    }
+    func begin(_ session: HeldDictationSession) {
+        lock.lock()
+        guard session.began >= latestPress else { lock.unlock();return }
+        if session.began == latestPress,window === session.window { lock.unlock();return }
+        latestPress=session.began;window=session.window;rms=0;listening=true
+        let notify=wake
+        lock.unlock();notify?()
     }
     func record(_ session: HeldDictationSession, rms: Double) {
         lock.lock(); defer { lock.unlock() }
@@ -34,6 +48,45 @@ final class WaveAudioSignal: @unchecked Sendable {
         guard held?.isHeld ?? fallback else { return 0 }
         let db = 20 * log10(max(Float(value), 1e-7))
         return min(max((db + 55) / 43, 0), 1)
+    }
+}
+
+/// Reversible visual envelope, independent of microphone and main-actor work.
+/// Release first flattens the spectrum, then fades its original support line.
+struct WavePresenceMotion {
+    struct Frame: Sendable {
+        let amplitude: Float
+        let opacity: Float
+        var isVisible: Bool { opacity>0 }
+    }
+    static let entrance=0.22
+    static let collapse=0.18
+    static let fade=0.18
+    static let dismissalDelay=collapse+fade+0.08
+    private var held=false
+    private var changedAt=0.0
+    private var from=Frame(amplitude:0,opacity:0)
+    mutating func sample(active:Bool,at time:Double,reduceMotion:Bool=false)->Frame {
+        if held != active {
+            from=value(at:time,reduceMotion:reduceMotion)
+            held=active;changedAt=time
+        }
+        return value(at:time,reduceMotion:reduceMotion)
+    }
+    private func value(at time:Double,reduceMotion:Bool)->Frame {
+        let elapsed=max(0,time-changedAt)
+        func ease(_ value:Double)->Float {
+            let t=Float(min(1,max(0,value)))
+            return t*t*t*(t*(t*6-15)+10)
+        }
+        if held {
+            let t=ease(elapsed/(reduceMotion ? 0.1 : Self.entrance))
+            return Frame(amplitude:from.amplitude+(1-from.amplitude)*t,opacity:from.opacity+(1-from.opacity)*t)
+        }
+        let collapse=reduceMotion ? 0.06 : Self.collapse
+        let fade=reduceMotion ? 0.1 : Self.fade
+        return Frame(amplitude:from.amplitude*(1-ease(elapsed/collapse)),
+            opacity:from.opacity*(1-ease((elapsed-collapse)/fade)))
     }
 }
 

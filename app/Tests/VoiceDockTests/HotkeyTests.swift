@@ -38,6 +38,7 @@ final class HotkeyTests: XCTestCase {
     defer { try? FileManager.default.removeItem(at: directory) }
     let diagnostics = DictationDiagnostics(directory: directory)
     diagnostics.begin(focus: "editable", application: "com.anthropic.claudefordesktop")
+    diagnostics.editorObservation(["editor_read_max_ms": 45, "editor_read_count": 1])
     diagnostics.editorObservation(DictationWriteObservation.counts(
       expected: "private speech", actual: "private change", selection: NSRange(location: 2, length: 0)),
       preparationRefreshes: 2)
@@ -52,6 +53,8 @@ final class HotkeyTests: XCTestCase {
     let counts = try XCTUnwrap(state["editor_write_observation"] as? [String: Int])
     XCTAssertEqual(counts["expected_utf16"], 14)
     XCTAssertEqual(counts["first_difference_utf16"], 8)
+    XCTAssertNil(counts["editor_read_max_ms"])
+    XCTAssertEqual((state["editor_write_timings"] as? [String: Int])?["editor_read_max_ms"], 45)
     XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("private speech"))
     XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("private change"))
     diagnostics.begin(focus: "new")
@@ -206,7 +209,9 @@ final class HotkeyTests: XCTestCase {
     XCTAssertEqual(cancelled, 0)
   }
   @MainActor func testAnotherPressCannotRetargetPendingRecognition() {
-    let store = AppState()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = AppState(dictationDiagnostics: DictationDiagnostics(directory: directory))
     store.recording = true
     store.insertion.appName = "original target"
     store.hotkey.onPress?()

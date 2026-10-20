@@ -5,6 +5,29 @@ import XCTest
 @testable import VoiceDock
 
 final class AudioCaptureTests: XCTestCase {
+  func testSlowAudioSocketCoalescesBacklogWithoutDroppingOrReorderingPCM() async throws {
+    let pair = AsyncStream<Data>.makeStream()
+    let received = RecordingBuffer()
+    let packets = RecordingBuffer()
+    for index in 0..<150 { pair.continuation.yield(Data(repeating: UInt8(index), count: 640)) }
+    pair.continuation.finish()
+    let sender = DictationAudioSender.start(pair.stream) { frame in
+      XCTAssertLessThanOrEqual(frame.count, 32000)
+      packets.append(Data([1])); received.append(frame)
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    try await sender.value
+    XCTAssertEqual(received.take(), (0..<150).reduce(into: Data()) { $0.append(Data(repeating: UInt8($1), count: 640)) })
+    XCTAssertLessThan(packets.take().count, 10)
+  }
+  func testCancellingIdleAudioSenderDoesNotWaitForAnotherMicrophoneFrame() async {
+    let pair = AsyncStream<Data>.makeStream()
+    let sender = DictationAudioSender.start(pair.stream) { _ in }
+    sender.cancel()
+    do { try await sender.value; XCTFail("Cancelled sender must throw") }
+    catch { XCTAssertTrue(error is CancellationError) }
+    pair.continuation.finish()
+  }
   @MainActor func testAudioSenderContinuesWhileEditorBlocksMainThread() {
     let pair = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingOldest(32))
     let received = RecordingBuffer()

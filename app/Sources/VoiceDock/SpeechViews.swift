@@ -224,7 +224,7 @@ struct ConversationView: View {
           ) {
             store.setConversationMicrophone(!store.conversationMic)
           }.disabled(!store.conversing)
-          if store.conversationMic { WaveBars(level: store.rms) }
+          if store.conversationMic { DictationMeter(level: store.dictationPresentation.level) }
           Text(store.conversing ? store.conversationStage : "对话在这台 Mac 上处理").font(.caption)
             .foregroundStyle(.secondary).lineLimit(1)
           Spacer()

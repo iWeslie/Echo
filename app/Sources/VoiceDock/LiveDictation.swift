@@ -2,6 +2,16 @@ import Foundation
 import AppKit
 import SwiftUI
 
+/// Live words and audio levels notify only their respective small surfaces.
+@MainActor final class DictationInputLevel: ObservableObject {
+  @Published var rms: Double = 0
+}
+@MainActor final class DictationPresentation: ObservableObject {
+  let level = DictationInputLevel()
+  @Published var transcript = ""
+  @Published var hypothesis = DictationHypothesis(text: "", stableScalars: 0)
+}
+
 enum DictationHotwords {
   static func removeLegacyDemo(from defaults: UserDefaults) {
     guard !defaults.bool(forKey: "removedDemoHotwordsV1") else { return }
@@ -14,14 +24,70 @@ enum DictationHotwords {
   }
 }
 
+/// Bounded PCM mailbox. Normal capture sends immediately; when a socket falls
+/// behind, its next send contains adjacent retained frames instead of replaying
+/// one 20 ms network operation at a time. Backpressure stays on the producer.
+private actor DictationAudioPackets {
+  private var frames: [Data] = []
+  private var bytes = 0
+  private var ended = false
+  private var failure: Error?
+  private var readers: [CheckedContinuation<Void, Never>] = []
+  private var writers: [CheckedContinuation<Void, Never>] = []
+  func append(_ frame: Data) async throws {
+    while bytes >= 32000 && !ended {
+      await withCheckedContinuation { writers.append($0) }
+    }
+    try Task.checkCancellation()
+    if let failure { throw failure }
+    guard !ended else { throw CancellationError() }
+    frames.append(frame); bytes += frame.count
+    let waiting = readers; readers.removeAll(); waiting.forEach { $0.resume() }
+  }
+  func finish(_ error: Error? = nil) {
+    ended = true; failure = error
+    let waiting = readers + writers
+    readers.removeAll(); writers.removeAll(); waiting.forEach { $0.resume() }
+  }
+  func next() async throws -> Data? {
+    while frames.isEmpty && !ended {
+      await withCheckedContinuation { readers.append($0) }
+    }
+    try Task.checkCancellation()
+    if let failure { throw failure }
+    guard !frames.isEmpty else { return nil }
+    var packet = Data()
+    while let frame = frames.first, packet.isEmpty || packet.count + frame.count <= 32000 {
+      packet.append(frame); bytes -= frame.count; frames.removeFirst()
+    }
+    let waiting = writers; writers.removeAll(); waiting.forEach { $0.resume() }
+    return packet
+  }
+}
+
 enum DictationAudioSender {
   nonisolated static func start(
     _ stream: AsyncStream<Data>, send: @escaping @Sendable (Data) async throws -> Void
   ) -> Task<Void, Error> {
     Task.detached(priority: .userInitiated) {
-      for await frame in stream {
-        try Task.checkCancellation()
-        try await send(frame)
+      let packets = DictationAudioPackets()
+      let producer = Task.detached(priority: .userInitiated) {
+        do {
+          for await frame in stream { try await packets.append(frame) }
+          await packets.finish()
+        } catch { await packets.finish(error) }
+      }
+      try await withTaskCancellationHandler {
+        do {
+          while let packet = try await packets.next() { try await send(packet) }
+        } catch {
+          producer.cancel(); await packets.finish(error); await producer.value
+          throw error
+        }
+        await producer.value
+      } onCancel: {
+        producer.cancel()
+        Task { await packets.finish(CancellationError()) }
       }
     }
   }
@@ -304,7 +370,12 @@ enum DictationWriteObservation {
       self.task = nil
     }
   }
-  func flush() async { while let task { await task.value } }
+  func flush(droppingPending: Bool = false) async {
+    // The final hypothesis supersedes every queued partial. An edit already
+    // posted to another application must still be acknowledged before it.
+    if droppingPending { pending = nil }
+    while let task { await task.value }
+  }
   func cancel() { pending = nil; task?.cancel() }
 }
 
@@ -502,7 +573,9 @@ final class DictationCaretInteractions: @unchecked Sendable {
   private(set) var status = "not_attempted"
   private(set) var hasSent = false
   private(set) var hasConfirmed = false
-  private(set) var observation: [String: Int] = [:]
+  private var failureObservation: [String: Int] = [:]
+  private var timings: [String: Int] = [:]
+  var observation: [String: Int] { failureObservation.merging(timings) { _, timing in timing } }
   private var pending: PendingDictationWrite?
   private var pendingTrace = true
   private var failed = false
@@ -520,13 +593,33 @@ final class DictationCaretInteractions: @unchecked Sendable {
     self.revision = revision; self.allowed = allowed; self.read = read
     self.type = type; self.delete = delete; self.event = event
   }
+  private func measure(_ name: String, since began: TimeInterval) {
+    let elapsed = Int(max(0, ProcessInfo.processInfo.systemUptime - began) * 1000)
+    timings[name + "_max_ms"] = max(timings[name + "_max_ms"] ?? 0, elapsed)
+    timings[name + "_count"] = (timings[name + "_count"] ?? 0) + 1
+  }
+  private func isAllowed() -> Bool {
+    let began = ProcessInfo.processInfo.systemUptime
+    defer { measure("write_guard", since: began) }
+    return allowed()
+  }
+  private func readSnapshot() async -> DictationEditorSnapshot {
+    let began = ProcessInfo.processInfo.systemUptime
+    defer { measure("editor_read", since: began) }
+    return await read()
+  }
+  private func post(_ body: () -> Bool) -> Bool {
+    let began = ProcessInfo.processInfo.systemUptime
+    defer { measure("keyboard_post", since: began) }
+    return body()
+  }
   private func block(_ reason: String, actual: String? = nil) -> Bool {
     let firstFailure = !failed
     status = reason; failed = true
-    if observation.isEmpty {
-      observation = ["write_issued": hasSent ? 1 : 0, "caret_owned_keyboard": 1]
+    if failureObservation.isEmpty {
+      failureObservation = ["write_issued": hasSent ? 1 : 0, "caret_owned_keyboard": 1]
       if let actual {
-        observation.merge(DictationWriteObservation.counts(
+        failureObservation.merge(DictationWriteObservation.counts(
           expected: pending?.mutation.resultingValue ?? revision.expectedValue, actual: actual, selection: nil)) { _, new in new }
       }
     }
@@ -535,15 +628,15 @@ final class DictationCaretInteractions: @unchecked Sendable {
   }
   private func noteDivergence(_ value:String,pending:PendingDictationWrite) {
     divergentReads += 1; pendingDiverged = true
-    if observation.isEmpty {
-      observation=DictationWriteObservation.counts(expected:pending.mutation.resultingValue,actual:value,selection:nil)
-      observation["write_issued"]=1;observation["caret_owned_keyboard"]=1
-      observation["before_utf16"]=pending.before.expectedValue.utf16.count
-      observation["owned_utf16"]=pending.mutation.replacement.utf16.count
-      observation["actual_contains_owned_text"]=pending.mutation.replacement.isEmpty ? 0 : (value.range(of:pending.mutation.replacement,options:.literal) == nil ? 0 : 1)
+    if failureObservation.isEmpty {
+      failureObservation=DictationWriteObservation.counts(expected:pending.mutation.resultingValue,actual:value,selection:nil)
+      failureObservation["write_issued"]=1;failureObservation["caret_owned_keyboard"]=1
+      failureObservation["before_utf16"]=pending.before.expectedValue.utf16.count
+      failureObservation["owned_utf16"]=pending.mutation.replacement.utf16.count
+      failureObservation["actual_contains_owned_text"]=pending.mutation.replacement.isEmpty ? 0 : (value.range(of:pending.mutation.replacement,options:.literal) == nil ? 0 : 1)
     }
-    observation["divergent_readbacks"]=divergentReads
-    observation["confirmation_wait_ms"]=Int(max(0,ProcessInfo.processInfo.systemUptime-pending.issuedAt)*1000)
+    failureObservation["divergent_readbacks"]=divergentReads
+    failureObservation["confirmation_wait_ms"]=Int(max(0,ProcessInfo.processInfo.systemUptime-pending.issuedAt)*1000)
   }
   private func settle(attempts: Int) async -> Bool {
     guard let pending else { return true }
@@ -552,17 +645,17 @@ final class DictationCaretInteractions: @unchecked Sendable {
     for attempt in 0..<attempts {
       if attempt > 0 && ProcessInfo.processInfo.systemUptime >= deadline { break }
       if attempt > 0 { try? await Task.sleep(for: .milliseconds(25)) }
-      guard !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
-      let snapshot = await read()
-      guard !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
+      guard !Task.isCancelled, isAllowed() else { return block("caret_or_focus_changed") }
+      let snapshot = await readSnapshot()
+      guard !Task.isCancelled, isAllowed() else { return block("caret_or_focus_changed") }
       if case .focusChanged = snapshot { return block("focus_changed") }
       guard case .value(let value) = snapshot else { continue }
       switch pending.acknowledge(value) {
       case .applied(let confirmed):
         revision = confirmed; self.pending = nil; hasConfirmed = true
         if pendingDiverged {
-          recoveredWrites += 1;observation["recovered_writes"]=recoveredWrites
-          observation["confirmation_wait_ms"]=Int(max(0,ProcessInfo.processInfo.systemUptime-pending.issuedAt)*1000)
+          recoveredWrites += 1;failureObservation["recovered_writes"]=recoveredWrites
+          failureObservation["confirmation_wait_ms"]=Int(max(0,ProcessInfo.processInfo.systemUptime-pending.issuedAt)*1000)
           pendingDiverged=false
         }
         status = "keyboard_revision_verified"
@@ -585,7 +678,7 @@ final class DictationCaretInteractions: @unchecked Sendable {
   }
   func update(_ text: String, finalizing: Bool = false, cancelling: Bool = false) async -> Bool {
     guard !failed else { return false }
-    guard !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
+    guard !Task.isCancelled, isAllowed() else { return block("caret_or_focus_changed") }
     let settlingWrite = pending != nil
     guard await settle(attempts: finalizing || cancelling ? 48 : 1) else {
       if !failed && (finalizing || cancelling) { return block("editor_write_timeout") }
@@ -598,10 +691,12 @@ final class DictationCaretInteractions: @unchecked Sendable {
       // same two cross-process AX queries again before every next word.
       observed = revision.expectedValue
     } else {
-      for attempt in 0..<(finalizing ? 3 : 1) {
+      let deadline = ProcessInfo.processInfo.systemUptime + 1.2
+      for attempt in 0..<(finalizing ? 48 : 1) {
+        if attempt > 0 && ProcessInfo.processInfo.systemUptime >= deadline { break }
         if attempt > 0 { try? await Task.sleep(for: .milliseconds(25)) }
-        let snapshot = await read()
-        guard !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
+        let snapshot = await readSnapshot()
+        guard !Task.isCancelled, isAllowed() else { return block("caret_or_focus_changed") }
         if case .focusChanged = snapshot { return block("focus_changed") }
         if case .value(let value) = snapshot { observed = value; break }
       }
@@ -626,7 +721,7 @@ final class DictationCaretInteractions: @unchecked Sendable {
     // First input naturally replaces the real keyboard selection. Never send
     // backspaces based on the editor's possibly stale initial selected range.
     let count = firstKeyboardWrite ? 0 : value[span].count
-    guard count <= 4096, !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
+    guard count <= 4096, !Task.isCancelled, isAllowed() else { return block("caret_or_focus_changed") }
     pending = PendingDictationWrite(before: revision, mutation: mutation,
       issuedAt: ProcessInfo.processInfo.systemUptime, allowsInitialValueRefresh: !hasConfirmed,
       allowsIntermediateKeyboardInput: true, allowsOwnedCaretRelocation: true,
@@ -634,9 +729,9 @@ final class DictationCaretInteractions: @unchecked Sendable {
     pendingTrace = !cancelling
     hasSent = true
     if !cancelling { event(.issued(text, method: "caret_owned_keyboard")) }
-    if count > 0, !delete(count) { return block("keyboard_delete_failed") }
-    guard !Task.isCancelled, allowed() else { return block("caret_or_focus_changed") }
-    if !mutation.editReplacement.isEmpty, !type(mutation.editReplacement) { return block("keyboard_write_failed") }
+    if count > 0, !post({ delete(count) }) { return block("keyboard_delete_failed") }
+    guard !Task.isCancelled, isAllowed() else { return block("caret_or_focus_changed") }
+    if !mutation.editReplacement.isEmpty, !post({ type(mutation.editReplacement) }) { return block("keyboard_write_failed") }
     guard await settle(attempts: finalizing || cancelling ? 48 : 3) else {
       if !failed && (finalizing || cancelling) { return block("editor_write_timeout") }
       return !failed

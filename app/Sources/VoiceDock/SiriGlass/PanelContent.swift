@@ -38,12 +38,13 @@ final class WaveContainerView: NSView {
     private var destroyed = false
     private var occlusionObserver: NSObjectProtocol?
     isolated deinit { if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) } }
-    weak var renderer: WaveRenderer? {
+    var renderer: WaveRenderer? {
         didSet {
             let blur = blurSurface
             renderer?.onEnvelope = { envelope in blur.updateBlur(envelope: envelope) }
             renderer?.onInactive = { blur.clear() }
-            renderer?.isPaused = !presentationActive || window?.occlusionState.contains(.visible) != true
+            renderer?.onVisibility = { opacity in blur.setOpacity(opacity) }
+            renderer?.isPaused = !presentationActive || window == nil
         }
     }
     init(waveView: NSView) {
@@ -75,9 +76,10 @@ final class WaveContainerView: NSView {
     func setPresented(_ visible: Bool) {
         guard !destroyed else { return }
         presentationActive = visible
-        renderer?.isPaused = !visible || window?.occlusionState.contains(.visible) != true
+        renderer?.isPaused = !visible || window == nil
         CATransaction.begin(); CATransaction.setDisableActions(true)
         waveView.isHidden = !visible
+        if !visible { waveView.layer?.opacity=0 }
         blurSurface.setPresented(visible)
         CATransaction.commit()
     }
@@ -95,8 +97,8 @@ final class WaveContainerView: NSView {
         }
         setPresented(presentationActive)
         let update: @MainActor @Sendable () -> Void = { [weak self, weak window] in
-            guard let self, let window else { return }
-            self.renderer?.isPaused = !self.presentationActive || !window.occlusionState.contains(.visible)
+            guard let self, window != nil else { return }
+            self.renderer?.isPaused = !self.presentationActive || self.window == nil
         }
         occlusionObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main

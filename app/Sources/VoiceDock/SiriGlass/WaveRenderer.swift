@@ -14,6 +14,7 @@ final class WaveFrameMetrics: @unchecked Sendable {
         var maximumCPUMS = 0.0
         var intervalBuckets = [Int](repeating: 0, count: 128)
         var latestClearBeganAt = 0.0
+        var latestVisibleBeganAt = 0.0
         func intervalPercentile(_ fraction: Double) -> Double {
             let total = intervalBuckets.reduce(0, +)
             guard total > 0 else { return 0 }
@@ -37,6 +38,8 @@ final class WaveFrameMetrics: @unchecked Sendable {
         if cleared {
             value.clearFrames += 1
             if !lastFrameWasClear { value.latestClearBeganAt = start }
+        } else if lastFrameWasClear || value.latestVisibleBeganAt == 0 {
+            value.latestVisibleBeganAt = start
         }
         lastFrameWasClear = cleared
         if let lastFrame {
@@ -194,6 +197,10 @@ final class WaveMTKView: NSView {
         get { core.inactiveCallback }
         set { core.setInactiveCallback(newValue) }
     }
+    var onVisibility: (@Sendable (Float) -> Void)? {
+        get { core.visibilityCallback }
+        set { core.setVisibilityCallback(newValue) }
+    }
     static func makeView() -> WaveMTKView? {
         guard let device = MTLCreateSystemDefaultDevice() else { return nil }
         let view = WaveMTKView(frame: .zero, device: device)
@@ -233,6 +240,10 @@ final class WaveMTKView: NSView {
             core.setPaused(newValue)
         }
     }
+    func arm(with signal:WaveAudioSignal) {
+        core.enableAutomaticIdle()
+        signal.setWakeHandler { [weak core] in core?.setPaused(false) }
+    }
     func auditPixels(width: Int, height: Int, scale: Float, light: Bool, level: Float) -> [SIMD4<Float>]? {
         core.auditPixels(width: width, height: height, scale: scale, light: light, level: level)
     }
@@ -254,6 +265,7 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
     static let envelopeColumns = 96
     let frameMetrics = WaveFrameMetrics()
     private let device: MTLDevice
+    private let layer: CAMetalLayer
     private let queue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
     private let columnPipeline: MTLComputePipelineState
@@ -267,8 +279,13 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
     private var paused = true
     private var stopped = false
     private var generation = 0
+    private var automaticIdle=false
     private var callback: (@Sendable ([Float]) -> Void)?
     private var inactive: (@Sendable () -> Void)?
+    private var visibility: (@Sendable (Float) -> Void)?
+    private var presence=WavePresenceMotion()
+    private var resetPresence=0
+    private var appliedPresenceGeneration = -1
     private var loop: WaveDisplayLoop!
     private let levelProvider: @Sendable () -> Float
     private let activeProvider: @Sendable () -> Bool
@@ -284,7 +301,7 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
           levelProvider: @escaping @Sendable () -> Float,
           activeProvider: @escaping @Sendable () -> Bool) {
         guard let queue = device.makeCommandQueue() else { return nil }
-        self.device = device; self.queue = queue
+        self.device = device; self.layer=layer; self.queue = queue
         self.levelProvider = levelProvider; self.activeProvider = activeProvider
         do {
             let options = MTLCompileOptions(); options.mathMode = .fast
@@ -302,14 +319,17 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
         attachment.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         loop = WaveDisplayLoop(layer: layer, delegate: self)
     }
+    func enableAutomaticIdle() { stateLock.lock();automaticIdle=true;stateLock.unlock() }
     func configure(_ value: WaveDisplayConfiguration) {
         stateLock.lock(); configuration = value; stateLock.unlock()
     }
     var isPaused: Bool { stateLock.lock(); defer { stateLock.unlock() }; return paused }
     func setPaused(_ value: Bool) {
         stateLock.lock()
-        guard !stopped else { stateLock.unlock();return }
-        paused = value; generation += 1; stateLock.unlock()
+        guard !stopped,paused != value else { stateLock.unlock();return }
+        paused = value; generation += 1
+        if value { resetPresence+=1 }
+        stateLock.unlock()
         loop.setPaused(value)
         if !value { loop.start() }
     }
@@ -318,6 +338,12 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
     }
     var inactiveCallback: (@Sendable () -> Void)? {
         stateLock.lock(); defer { stateLock.unlock() }; return inactive
+    }
+    var visibilityCallback: (@Sendable (Float) -> Void)? {
+        stateLock.lock();defer { stateLock.unlock() };return visibility
+    }
+    func setVisibilityCallback(_ value:(@Sendable (Float)->Void)?) {
+        stateLock.lock();if !stopped { visibility=value };stateLock.unlock()
     }
     func setEnvelopeCallback(_ value: (@Sendable ([Float]) -> Void)?) {
         stateLock.lock(); if !stopped { callback = value }; stateLock.unlock()
@@ -328,7 +354,7 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
     func shutdown() {
         stateLock.lock()
         guard !stopped else { stateLock.unlock();return }
-        stopped=true;paused=true;generation += 1;callback=nil;inactive=nil
+        stopped=true;paused=true;generation += 1;callback=nil;inactive=nil;visibility=nil
         stateLock.unlock()
         loop?.stop()
     }
@@ -336,17 +362,21 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
     func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
         stateLock.lock()
         let config = configuration, heldGeneration = generation, stopped = paused
-        let onEnvelope = callback, onInactive = inactive
+        let onEnvelope = callback, onInactive = inactive,onVisibility=visibility
+        let reset=resetPresence
         stateLock.unlock()
         guard !stopped, inFlight.wait(timeout: .now()) == .success else { return }
         drawLock.lock(); defer { drawLock.unlock() }
+        if appliedPresenceGeneration != reset {
+            presence=WavePresenceMotion();smoothedLevel=0;appliedPresenceGeneration=reset
+        }
         if drawingGeneration != heldGeneration {
             drawingGeneration = heldGeneration; lastTime = nil; wasActive = true
             frameMetrics.resetInterval()
         }
         autoreleasepool {
             render(link: link, drawable: update.drawable, at: update.targetPresentationTimestamp,
-                   config: config, generation: heldGeneration, onEnvelope: onEnvelope, onInactive: onInactive)
+                   config: config, generation: heldGeneration, onEnvelope: onEnvelope, onInactive: onInactive,onVisibility:onVisibility)
         }
     }
     private func columns(width: Int) -> MTLBuffer? {
@@ -357,7 +387,7 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
     }
     private func render(link: CAMetalDisplayLink, drawable: CAMetalDrawable, at now: CFTimeInterval,
                         config: WaveDisplayConfiguration, generation heldGeneration: Int,
-                        onEnvelope: (@Sendable ([Float]) -> Void)?, onInactive: (@Sendable () -> Void)?) {
+                        onEnvelope: (@Sendable ([Float]) -> Void)?, onInactive: (@Sendable () -> Void)?,onVisibility:(@Sendable (Float)->Void)?) {
         var submitted = false
         defer { if !submitted { inFlight.signal() } }
         let cpuStart = CACurrentMediaTime()
@@ -381,19 +411,24 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
         let texture = drawable.texture
         guard texture.width >= 2, let buffer = queue.makeCommandBuffer() else { return }
         let active = activeProvider()
-        if active {
+        let motion=presence.sample(active:active,at:now,reduceMotion:config.reduceMotion)
+        CATransaction.begin();CATransaction.setDisableActions(true)
+        layer.opacity=motion.opacity
+        CATransaction.commit()
+        onVisibility?(motion.opacity)
+        if motion.isVisible {
             wasActive = true
             let halfH = min(config.height / 2 - 3, Self.maxHalfPt)
-            computeEnvelope(amplitude: Float(amplitude), halfH: halfH)
+            computeEnvelope(amplitude: Float(amplitude)*motion.amplitude, halfH: halfH)
             onEnvelope?(envelope)
             var uniforms = WaveUniforms(resolution: SIMD2(Float(texture.width), Float(texture.height)),
-              amplitude: Float(amplitude), scale: config.scale, isLight: config.isDark ? 0 : 1,
+              amplitude: Float(amplitude)*motion.amplitude, scale: config.scale, isLight: config.isDark ? 0 : 1,
               headroom: max(config.headroom, 1), level: Float(smoothedLevel),
               time: Float(now - startTime), counts: model.counts)
             guard encode(texture: texture, uniforms: &uniforms, commandBuffer: buffer) else { return }
         } else {
-            // A physical release can precede the main actor's window dismissal.
-            // Draw a clear surface immediately; do not fade or resume stale PCM.
+            // The physical window has already gated audio. Only the visual
+            // envelope remains, and the whole surface clears after its exit.
             if wasActive { onInactive?(); wasActive = false }
             passDescriptor.colorAttachments[0].texture = texture
             guard let encoder = buffer.makeRenderCommandEncoder(descriptor: passDescriptor) else { return }
@@ -408,7 +443,13 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
                 level: smoothedLevel, fps: currentFPS, commandBuffer: buffer)
         }
         buffer.commit(); submitted = true
-        frameMetrics.record(start: cpuStart, end: CACurrentMediaTime(), cleared: !active)
+        frameMetrics.record(start: cpuStart, end: CACurrentMediaTime(), cleared: !motion.isVisible)
+        stateLock.lock();let canIdle=automaticIdle;stateLock.unlock()
+        if canIdle,!motion.isVisible,!active {
+            setPaused(true)
+            // A press may race the final transparent frame. Never lose its wake.
+            if activeProvider() { setPaused(false) }
+        }
     }
     private func encode(texture: MTLTexture, uniforms: inout WaveUniforms,
                         commandBuffer: MTLCommandBuffer) -> Bool {

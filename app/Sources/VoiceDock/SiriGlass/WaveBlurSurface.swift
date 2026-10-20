@@ -32,7 +32,13 @@ final class WaveBlurSurface: @unchecked Sendable {
         presented = visible
         CATransaction.begin(); CATransaction.setDisableActions(true)
         layer?.isHidden = !visible
-        if !visible { clearLocked() }
+        if !visible { layer?.opacity=0;clearLocked() }
+        CATransaction.commit()
+    }
+    func setOpacity(_ value:Float) {
+        lock.lock(); defer { lock.unlock() }
+        CATransaction.begin();CATransaction.setDisableActions(true)
+        layer?.opacity=presented ? min(1,max(0,value)) : 0
         CATransaction.commit()
     }
     func clear() {

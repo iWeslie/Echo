@@ -255,9 +255,14 @@ final class PhysicalDictationTrace: @unchecked Sendable {
   }
   func editorObservation(_ counts: [String: Int], preparationRefreshes: Int = 0) {
     if preparationRefreshes > 0 { state["editor_preparation_refreshes"] = preparationRefreshes }
-    guard !counts.isEmpty else { return }
+    let timings = counts.filter { key, _ in
+      ["editor_read_", "write_guard_", "keyboard_post_"].contains(where: key.hasPrefix)
+    }
+    if !timings.isEmpty { state["editor_write_timings"] = timings }
+    let failures = counts.filter { timings[$0.key] == nil }
+    guard !failures.isEmpty else { return }
     // Only the first failed write in this hold. The type enforces numeric values.
-    if state["editor_write_observation"] == nil { state["editor_write_observation"] = counts }
+    if state["editor_write_observation"] == nil { state["editor_write_observation"] = failures }
   }
   func partial(characters: Int, insertion: String, writeDurationMS: Double) {
     if state["first_write_issue"] == nil,
