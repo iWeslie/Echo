@@ -87,8 +87,28 @@ class BilingualASRModel:
         return mx.where(self._score_masks[width],logits,float('-inf'))
 
     def prefill(self, *args, **kwargs):
+        if self.supports_verified_replay:
+            return self.prefill_tail(*args, **kwargs, output_tail=1)
         self._check_budget()
         return self._filter(self._base.prefill(*args,**kwargs))
+
+    @property
+    def supports_verified_replay(self):
+        return type(self._base).__module__ == 'mlx_qwen3_asr.model'
+
+    def prefill_tail(self, input_ids, audio_features, position_ids, cache, *, output_tail):
+        """One causal target-model pass, including candidates to verify later.
+
+        MLX's causal mask aligns lower-right, including an existing KV prefix.
+        Token/audio validation, original weights and bilingual score mask stay.
+        """
+        self._check_budget()
+        base = self._base
+        embeds = base._embed_tokens(input_ids, validate_input_ids=True)
+        embeds = base._inject_audio_features(embeds, audio_features, input_ids == base.audio_token_id)
+        hidden = base.model(inputs_embeds=embeds, position_ids=position_ids,
+                            attention_mask='causal', cache=cache)
+        return self._filter(base.lm_head(hidden[:, -output_tail:, :]))
 
     def step(self, *args, **kwargs):
         self._check_budget()

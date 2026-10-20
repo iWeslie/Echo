@@ -212,6 +212,16 @@ final class PhysicalDictationTrace: @unchecked Sendable {
     state["capture_start_ms"] = milliseconds
     state["target_ready_ms"] = targetReadyMS
   }
+  func processingProgress(_ event: [String: Any], capturedFrames: Int) {
+    guard let processed = event["audio_processed_ms"] as? Double,
+      processed.isFinite, processed >= 0 else { return }
+    let lag = max(0, Double(capturedFrames) * 20 - processed)
+    state["asr_audio_lag_ms"] = lag
+    state["asr_max_audio_lag_ms"] = max(state["asr_max_audio_lag_ms"] as? Double ?? 0, lag)
+    state["asr_progress_updates"] = (state["asr_progress_updates"] as? Int ?? 0) + 1
+    // Keep these in memory until the normal partial/final snapshot. A pause
+    // or cleaned filler must not create extra disk writes or UI invalidations.
+  }
   func captureOutcome(_ session: HeldDictationSession) {
     state["capture_id"] = session.id.uuidString
     state["capture_cancelled"] = session.isCancelled

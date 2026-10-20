@@ -64,7 +64,10 @@ class CorrectionWorker:
     def note_decode(self, elapsed_ms, audio_ms, backlog_packets):
         self.check_memory_budget()
         # Optional review cannot compete with an ASR stream falling behind.
-        if elapsed_ms > max(450, audio_ms * 1.2) and backlog_packets >= 16:
+        # Yield before a large review prefill turns a nearly occupied speech
+        # lane into a visible stall. Review remains available with real slack;
+        # the acoustic target, context and precision are never reduced.
+        if elapsed_ms > max(180, audio_ms * .7) and backlog_packets >= 8:
             self.latency_limited = True
             self.healthy_decodes = 0
             self.cooldown_until = max(self.cooldown_until, time.monotonic() + 30)

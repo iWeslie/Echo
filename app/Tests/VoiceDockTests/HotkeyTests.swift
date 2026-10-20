@@ -4,6 +4,22 @@ import XCTest
 @testable import VoiceDock
 
 final class HotkeyTests: XCTestCase {
+  @MainActor func testAudioProgressSeparatesComputeLagFromUnchangedWords() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let diagnostics = DictationDiagnostics(directory: directory)
+    diagnostics.begin(focus: "editable")
+    diagnostics.processingProgress(["audio_processed_ms": 320.0], capturedFrames: 50)
+    diagnostics.processingProgress(["audio_processed_ms": 800.0], capturedFrames: 50)
+    diagnostics.processingProgress(["audio_processed_ms": Double.nan], capturedFrames: 50)
+    diagnostics.note("finished", insertion: "verified_unchanged", characters: 0)
+    let state = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf:
+      directory.appendingPathComponent("dictation-status.json"))) as? [String: Any])
+    XCTAssertEqual(state["asr_audio_lag_ms"] as? Double, 200)
+    XCTAssertEqual(state["asr_max_audio_lag_ms"] as? Double, 680)
+    XCTAssertEqual(state["asr_progress_updates"] as? Int, 2)
+    XCTAssertNil(state["received_partials"], "Progress must not manufacture words")
+  }
   @MainActor func testEmptyFinalDistinguishesNoSpeechFromEmptyRecognition() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }

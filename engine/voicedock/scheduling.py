@@ -5,7 +5,7 @@ import importlib
 import sys
 from .memory_usage import apply_cache_budget
 
-_counts = dict(started=0, ended=0, unavailable=0)
+_counts = dict(started=0, ended=0, unavailable=0, live_started=0, finish_started=0, finish_boosts=0)
 SPEECH_RESIDENCY_IDLE_SECONDS = 45
 
 
@@ -26,7 +26,59 @@ def _api():
         return None
 
 
-def speech_call(function, arguments):
+class SpeechPriority:
+    """Let short visual work lead while held; donate to in-flight stop work.
+
+    Every override belongs to one call and is released on success, failure or
+    cancellation drainage. This object is per recognition session, never a
+    process-wide priority change or a permanent background boost.
+    """
+    def __init__(self, live_quality=0x19):
+        import threading
+        self._lock = threading.Lock()
+        self._live_quality = live_quality
+        self._finishing = False
+        self._active = None
+
+    def begin_finishing(self):
+        with self._lock:
+            if self._finishing:
+                return
+            self._finishing = True
+            scope = self._active
+            if scope is not None and scope['api'] is not None and scope['quality'] != 0x21:
+                token = scope['api'].pthread_override_qos_class_start_np(scope['thread'], 0x21, 0)
+                scope['boost'] = token
+                _counts['started' if token else 'unavailable'] += 1
+                if token: _counts['finish_boosts'] += 1
+
+    def run(self, function, arguments):
+        api = _api()
+        with self._lock:
+            if self._active is not None:
+                raise RuntimeError('Speech priority calls must use the serial model owner')
+            quality = 0x21 if self._finishing else self._live_quality
+            thread = api.pthread_self() if api is not None else None
+            token = api.pthread_override_qos_class_start_np(thread, quality, 0) if api else None
+            scope = dict(api=api, thread=thread, token=token, boost=None, quality=quality)
+            self._active = scope
+            _counts['started' if token else 'unavailable'] += 1
+            if token: _counts['finish_started' if self._finishing else 'live_started'] += 1
+        try:
+            apply_cache_budget()
+            return function(*arguments)
+        finally:
+            with self._lock:
+                self._active = None
+                boost = scope['boost']
+            for held in (boost, token):
+                if held and api.pthread_override_qos_class_end_np(held) == 0:
+                    _counts['ended'] += 1
+
+
+def speech_call(function, arguments, priority=None):
+    if priority is not None:
+        return priority.run(function, arguments)
     api = _api()
     token = api.pthread_override_qos_class_start_np(api.pthread_self(), 0x21, 0) if api else None
     _counts['started' if token else 'unavailable'] += 1
@@ -65,8 +117,10 @@ class SpeechResidency:
             mx = _mlx()
             info = mx.device_info()
             # Only a process-local ceiling, not a preallocation or system tweak.
-            # Reserve no more than 1/8 of physical RAM or 3 GiB.
-            limit = min(3072*1048576, info['memory_size']//8,
+            # The 1.7B target peaks just above 3 GiB during prefix prefill.
+            # A 4 GiB ceiling prevents churning its live working set. It pins
+            # only existing allocations, with a physical-RAM bound and lease.
+            limit = min(4096*1048576, info['memory_size']//6,
                         info['max_recommended_working_set_size'])
             if limit < 128*1048576:
                 return

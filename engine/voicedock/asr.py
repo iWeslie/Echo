@@ -11,13 +11,14 @@ from .models import models, compute, context_hint
 from . import store
 from .asr_language import FORCED_LANGUAGE, SnapshotGuard, supported, DecodeBudgetExceeded
 from .context_worker_client import worker as correction_worker
-from .scheduling import speech_call, SpeechResidency, SPEECH_RESIDENCY_IDLE_SECONDS
+from .scheduling import speech_call, SpeechPriority, SpeechResidency, SPEECH_RESIDENCY_IDLE_SECONDS
+from .asr_acceleration import DecodePacing, VerifiedStreamingModel
 
 speech_memory = SpeechResidency()
 
 
-async def voice_compute(function, *arguments):
-    return await compute(speech_call, function, arguments)
+async def voice_compute(function, *arguments, priority=None):
+    return await compute(speech_call, function, arguments, priority)
 
 # The decoder itself keeps a 30 s rolling window with silence-aware boundaries.
 # Bound saved refinement audio separately, without restarting live ASR every 28 s.
@@ -79,10 +80,18 @@ class Decoder:
         self.state = init_streaming(
             model=models.paths[models.active_asr], context=context_hint(context), language=FORCED_LANGUAGE,
             chunk_size_sec=0.32, max_context_sec=30,
-            endpoint_min_chunk_sec=0.2, unfixed_token_num=2,
+            endpoint_min_chunk_sec=0.2, unfixed_token_num=8,
             unfixed_chunk_num=2, finalization_mode="latency",
         )
         self.language_guard = SnapshotGuard()
+        self.pacing = DecodePacing()
+        self.partial_callback = None
+        self.forward_commits = 0
+        self.finalizing = False
+        self.full_tail_reviews = self.fast_tail_reviews = 0
+        self.replay = VerifiedStreamingModel(self.model, self.state) if getattr(self.model, 'supports_verified_replay', False) else None
+        if self.replay is not None:
+            self.model = self.replay
 
     def _text(self):
         raw = self.state.text
@@ -105,23 +114,97 @@ class Decoder:
         # Keep the first words fast, then amortize repeated window decoding so
         # long uninterrupted speech does not accumulate a growing audio queue.
         # feed_audio retains any partial batch; no input samples are discarded.
-        if self.state.chunk_id >= 8 or (self.state.chunk_id >= 1 and correction_worker.realtime_limited):
-            self.state.chunk_size_samples = 10240
-        else:
-            self.state.chunk_size_samples = 5120
+        self.state.chunk_size_samples = self.pacing.chunk_samples
+        state = self.state
+        near_commit = (len(state.audio_accum) + len(state.buffer) + len(audio)
+                       >= state.max_context_samples - state.commit_lookback_samples)
+        # A shorter live refresh must not permanently freeze its earlier words.
+        # Reopen eight tokens every third refresh, at window onset/commit and
+        # for the captured final tail. The model retains the full 30 s window.
+        full_review = (getattr(self, 'finalizing', False) or state._window_chunk_id < 6
+                       or state.chunk_id % 3 == 0 or near_commit)
+        state.unfixed_token_num = 8 if full_review else 4
+        counter = 'full_tail_reviews' if full_review else 'fast_tail_reviews'
+        setattr(self, counter, getattr(self, counter, 0) + 1)
         if catch_up:
             # Skip stale intermediate hypotheses, never audio. Encode the full
             # retained prefix plus every queued sample in one refresh.
-            self.state.chunk_size_samples = max(self.state.chunk_size_samples, len(self.state.buffer) + len(audio))
-        self.state = feed_audio(audio, self.state, model=self.model)
+            self.state.chunk_size_samples = max(1, len(self.state.buffer) + len(audio))
+        began, previous_chunk = time.monotonic(), self.state.chunk_id
+        if self.replay is not None: self.replay.on_partial = self.partial_callback
+        try:
+            forward = self._forward_commit_input(audio)
+            if forward is None:
+                self.state = feed_audio(audio, self.state, model=self.model)
+            else:
+                from mlx_qwen3_asr.streaming import _commit_window
+                # Finalize at an already captured pause before crossing the
+                # context limit. No previously decoded audio is truncated, so
+                # the old suffix does not need a second large rollback pass.
+                self.state.chunk_size_samples = len(self.state.buffer) + forward
+                self.state = feed_audio(audio[:forward], self.state, model=self.model)
+                _commit_window(self.state)
+                self.state.stable_text = self.state.text
+                self.state._commit_silence_events += 1
+                self.forward_commits += 1
+                if len(audio) > forward:
+                    self.state.chunk_size_samples = len(audio) - forward
+                    self.state = feed_audio(audio[forward:], self.state, model=self.model)
+        finally:
+            if self.replay is not None:
+                self.replay.on_partial = None
+                self.replay.clear_replay()
+        if self.state.chunk_id > previous_chunk:
+            self.pacing.observe((time.monotonic() - began) * 1000 / (self.state.chunk_id-previous_chunk))
         return self._text()
 
-    def finish(self):
-        from mlx_qwen3_asr.streaming import finish_streaming, streaming_metrics
+    def _forward_commit_input(self, audio):
+        """Locate the upstream pause boundary ahead of decoded audio, if any."""
+        from copy import copy
+        state = self.state
+        maximum = getattr(state,'max_context_samples',0)
+        if not maximum or not getattr(state,'commit_at_silence',False): return None
+        from mlx_qwen3_asr.streaming import _select_commit_boundary
+        old,buffered = len(state.audio_accum),len(state.buffer)
+        if old+buffered+len(audio) < maximum-state.commit_lookback_samples: return None
+        probe = copy(state)
+        probe.audio_accum = np.concatenate([state.audio_accum,state.buffer,audio])[:maximum]
+        cut = _select_commit_boundary(probe)
+        # A past boundary requires the upstream accuracy-preserving rollback.
+        # Returning the end means no suitable pause was found. Leave both paths
+        # unchanged; only a genuine forward pause can take this shortcut.
+        if not old+buffered < cut < len(probe.audio_accum): return None
+        return cut-old-buffered
 
-        self.state = finish_streaming(self.state, model=self.model)
+    @property
+    def pending_samples(self):
+        return len(self.state.buffer)
+
+    @property
+    def next_feed_samples(self):
+        # A 480 ms target must not be rounded up by a 320 ms transport tick.
+        return max(1, self.pacing.chunk_samples - len(self.state.buffer))
+
+    def finish(self):
+        from mlx_qwen3_asr.streaming import finish_streaming, streaming_metrics, _decode_and_update
+
+        try:
+            short_last_refresh = self.state.unfixed_token_num < 8
+            self.state.unfixed_token_num = 8
+            if short_last_refresh and not len(self.state.buffer) and len(self.state.audio_accum):
+                # Even an exactly aligned stop must reopen the complete mutable
+                # tail. Usually finish_chunk already does this with pending PCM.
+                _decode_and_update(self.state, self.model)
+                self.state.chunk_id += 1
+            self.state = finish_streaming(self.state, model=self.model)
+        finally:
+            if self.replay is not None: self.replay.clear_replay()
         text, _ = self._text()
-        return text, dict(streaming_metrics(self.state), language_rejected_updates=self.language_guard.rejected)
+        return text, dict(streaming_metrics(self.state), language_rejected_updates=self.language_guard.rejected,
+                          forward_window_commits=self.forward_commits,
+                          full_tail_review_batches=getattr(self, 'full_tail_reviews', 0),
+                          fast_tail_review_batches=getattr(self, 'fast_tail_reviews', 0),
+                          **(self.replay.metrics() if self.replay else {}))
 
 
 _warmed_asr = None
@@ -170,8 +253,14 @@ async def session(ws, events, start, config):
     remove_fillers = start.get('remove_fillers', True)
     if not isinstance(remove_fillers, bool):
         raise ValueError('remove_fillers 必须是布尔值')
+    progress_enabled = start.get('diagnostics_progress', False)
+    if not isinstance(progress_enabled, bool):
+        raise ValueError('diagnostics_progress 必须是布尔值')
     if start.get("sample_rate", 16000) != 16000 or start.get("format", "pcm_s16le") != "pcm_s16le":
         raise ValueError("ASR 需要 16kHz 单声道 PCM16")
+    # Short visual submissions lead while held. A received stop immediately
+    # donates priority to the in-flight decode, not just the next queued call.
+    speech_priority = SpeechPriority(live_quality=0x21 if start.get('auto_endpoint', False) else 0x19)
     inbox = asyncio.Queue(maxsize=64)
     queued_audio_bytes = 0
     cancelled = threading.Event()
@@ -191,12 +280,18 @@ async def session(ws, events, start, config):
                         await inbox.put(ValueError("PCM16 数据包须为偶数字节，且不超过 1 秒"))
                         return
                     queued_audio_bytes += len(frame)
-                    await inbox.put(frame)
+                    # A batched native send is still inspected at 20 ms
+                    # boundaries. Queue storage and catch-up stay bounded by
+                    # audio duration, independent of transport packet size.
+                    for offset in range(0,len(frame),640):
+                        await inbox.put(frame[offset:offset+640])
                 elif message.get("text"):
                     kind = json.loads(message["text"]).get("type")
                     if kind in ["cancel", "stop"]:
                         if kind == "cancel":
                             cancelled.set()
+                        else:
+                            speech_priority.begin_finishing()
                         await inbox.put(None)
                         return
         except Exception as e:
@@ -212,6 +307,8 @@ async def session(ws, events, start, config):
     last_text = ""
     committed = ""
     pending = np.empty(0, dtype=np.float32)
+    queued_work_pending = False
+    pending_packets = 0
     onset_audio = np.empty(0, dtype=np.float32)
     speech_detected = False
     second_pass_ms = 0.0
@@ -266,17 +363,71 @@ async def session(ws, events, start, config):
             nonlocal max_owner_wait_ms
             max_owner_wait_ms = max(max_owner_wait_ms, (time.monotonic()-submitted)*1000)
             return function(*arguments)
-        return await voice_compute(run)
+        return await voice_compute(run, priority=speech_priority)
+
+    async def feed_live(audio, catch_up=False):
+        """Publish actual target-model tokens while the owner keeps decoding.
+
+        The single-slot mailbox coalesces obsolete snapshots, never audio or
+        final results. All event sends, cleanup and context patches stay on the
+        session's event loop, in order, and finish before finalization proceeds.
+        """
+        nonlocal last_text
+        loop = asyncio.get_running_loop()
+        updates = asyncio.Queue(maxsize=1)
+        active = True
+        current_decoder, prefix = decoder, committed
+        def offer(text, stable_length):
+            if active and not cancelled.is_set():
+                if updates.full(): updates.get_nowait()
+                updates.put_nowait((text, stable_length))
+        def notify(text, stable_length):
+            loop.call_soon_threadsafe(offer, text, stable_length)
+        async def pump():
+            nonlocal last_text
+            while True:
+                item = await updates.get()
+                if item is None: return
+                text, stable_length = item
+                if not supported(text): continue
+                whole = join_text(prefix, text)
+                if whole != last_text:
+                    await publish(whole, len(join_text(prefix, text[:stable_length])))
+                    last_text = whole
+        publisher = asyncio.create_task(pump())
+        current_decoder.partial_callback = notify
+        try:
+            result = await measured_voice(current_decoder.feed, audio, *([True] if catch_up else []))
+            # Process callbacks already scheduled by the owner before placing
+            # the sentinel, so the last real token cannot be overtaken.
+            await asyncio.sleep(0)
+            active = False
+            if publisher.done(): await publisher
+            await updates.put(None)
+            await publisher
+            return result
+        finally:
+            active = False
+            current_decoder.partial_callback = None
+            if not publisher.done(): publisher.cancel()
+            await asyncio.gather(publisher, return_exceptions=True)
 
     async def finish_chunk():
         nonlocal decoder, committed, audio_parts, sample_count, second_pass_ms, pending, last_text
         nonlocal max_finish_ms, max_decode_ms
+        nonlocal queued_work_pending, pending_packets, coalesced_audio_packets
         if decoder is None:
             audio_parts, sample_count = [], 0
             return
+        decoder.finalizing = True
         if len(pending):
             began = time.monotonic()
-            await measured_voice(decoder.feed, pending)
+            # Stop owns the complete retained tail. Process it in one refresh:
+            # an ordinary small batch can otherwise decode once here and once
+            # more in finish() for the few samples left over from that batch.
+            await feed_live(pending, True)
+            if queued_work_pending and not start.get('auto_endpoint',False):
+                coalesced_audio_packets += max(0,pending_packets-1)
             max_decode_ms = max(max_decode_ms, (time.monotonic()-began)*1000)
             pending = np.empty(0, dtype=np.float32)
         began = time.monotonic()
@@ -291,53 +442,27 @@ async def session(ws, events, start, config):
         committed = join_text(committed, text)
         last_text = committed
         decoder, audio_parts, sample_count = None, [], 0
+        queued_work_pending = False
+        pending_packets = 0
 
     receiver = asyncio.create_task(receive())
     residency_acquired = False
-    input_stopped = False
-    deferred_packet = None
     try:
         # compute drains submitted owner work before rethrowing cancellation.
         # Pair its lease even if cancellation arrives during acquisition.
         residency_acquired = True
-        await voice_compute(speech_memory.acquire)
+        await voice_compute(speech_memory.acquire, priority=speech_priority)
         if corrector:
             await corrector.begin()
         while not cancelled.is_set():
-            if input_stopped:
-                break
             max_inbox_packets = max(max_inbox_packets, inbox.qsize())
-            if deferred_packet is not None:
-                packet, deferred_packet = deferred_packet, None
-            else:
-                packet = await inbox.get()
+            packet = await inbox.get()
             if isinstance(packet, Exception):
                 raise packet
             if packet is None:
                 break
             queued_audio_bytes -= len(packet)
-            catch_up = False
-            # Packets may contain several adjacent native capture frames. Use
-            # retained audio duration, not transport packet count, for catch-up.
-            if not start.get('auto_endpoint',False) and queued_audio_bytes >= 10240 and (latency_constrained or correction_worker.realtime_limited):
-                packets, queued_bytes = [packet], len(packet)
-                while not inbox.empty() and queued_bytes < 40960:
-                    queued = inbox.get_nowait()
-                    if isinstance(queued,Exception):
-                        raise queued
-                    if queued is None:
-                        input_stopped = True
-                        break
-                    if queued_bytes + len(queued) > 40960:
-                        deferred_packet = queued
-                        break
-                    queued_audio_bytes -= len(queued)
-                    packets.append(queued)
-                    queued_bytes += len(queued)
-                if len(packets) > 1:
-                    coalesced_audio_packets += len(packets)-1
-                    packet = b''.join(packets)
-                    catch_up = True
+            queued_work_pending |= queued_audio_bytes >= 5120
             audio = np.frombuffer(packet, dtype="<i2").astype(np.float32) / 32768
             total_samples += len(audio)
             rms = float(np.sqrt(np.mean(audio * audio))) if len(audio) else 0
@@ -362,16 +487,32 @@ async def session(ws, events, start, config):
             audio_parts.append(audio)
             sample_count += len(audio)
             pending = np.concatenate([pending, audio])
-            if len(pending) >= 5120:
+            pending_packets += 1
+            required = getattr(decoder, 'next_feed_samples', 5120)
+            # Inspect every packet with VAD before combining model work. A
+            # byte-level merge can swallow an entire pause and its endpoint.
+            # Drain already waiting audio once, rather than decode stale
+            # intermediate batches or wait idle for a larger planned batch.
+            draining = queued_work_pending and not start.get('auto_endpoint',False)
+            ready = (len(pending) >= required if not draining else
+                len(pending) >= 5120 and (queued_audio_bytes == 0 or len(pending) > 20160 or (vad and vad.endpoint)))
+            if ready:
                 decode_began = time.monotonic()
-                if catch_up:
-                    text, stable = await measured_voice(decoder.feed, pending, True)
+                if draining or (not start.get('auto_endpoint', False) and len(pending) >= required * 2):
+                    text, stable = await feed_live(pending, True)
                 else:
-                    text, stable = await measured_voice(decoder.feed, pending)
+                    text, stable = await feed_live(pending)
                 elapsed_ms = (time.monotonic() - decode_began) * 1000
                 max_decode_ms = max(max_decode_ms, elapsed_ms)
                 latency_constrained |= correction_worker.note_decode(elapsed_ms, len(pending) / 16, (queued_audio_bytes + 639) // 640)
                 pending = np.empty(0, dtype=np.float32)
+                if draining: coalesced_audio_packets += max(0,pending_packets-1)
+                queued_work_pending = False
+                pending_packets = 0
+                if progress_enabled:
+                    await events.send('progress', audio_processed_ms=(total_samples-getattr(decoder,'pending_samples',0))/16,
+                                      audio_received_ms=total_samples/16, decode_ms=elapsed_ms,
+                                      queued_audio_ms=queued_audio_bytes/32)
                 whole = join_text(committed, text)
                 if whole != last_text:
                     await publish(whole, len(join_text(committed, stable)))

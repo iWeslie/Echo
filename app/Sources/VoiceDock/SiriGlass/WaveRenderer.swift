@@ -15,12 +15,21 @@ final class WaveFrameMetrics: @unchecked Sendable {
         var intervalBuckets = [Int](repeating: 0, count: 128)
         var latestClearBeganAt = 0.0
         var latestVisibleBeganAt = 0.0
-        func intervalPercentile(_ fraction: Double) -> Double {
-            let total = intervalBuckets.reduce(0, +)
+        var presentedFrames = 0
+        var maximumPresentationIntervalMS = 0.0
+        var presentationBuckets = [Int](repeating: 0, count: 128)
+        var presentationCallbacks = 0
+        var unpresentedCallbacks = 0
+        var reorderedPresentations = 0
+        var presentationSampleOverflow = false
+        func intervalPercentile(_ fraction: Double) -> Double { percentile(intervalBuckets, fraction) }
+        func presentationPercentile(_ fraction: Double) -> Double { percentile(presentationBuckets, fraction) }
+        private func percentile(_ buckets: [Int], _ fraction: Double) -> Double {
+            let total = buckets.reduce(0, +)
             guard total > 0 else { return 0 }
             let target = max(1, Int(ceil(Double(total) * min(1, max(0, fraction)))))
             var count = 0
-            for (index, value) in intervalBuckets.enumerated() {
+            for (index, value) in buckets.enumerated() {
                 count += value
                 if count >= target { return Double(index + 1) }
             }
@@ -30,6 +39,11 @@ final class WaveFrameMetrics: @unchecked Sendable {
     private let lock = NSLock()
     private var value = Snapshot()
     private var lastFrame: Double?
+    private var lastPresented: Double?
+    private var measurementBeganAt = 0.0
+    // Enabled only by explicit bounded acceptance measurements, never by a
+    // normal long dictation. Presentation callbacks may arrive out of order.
+    private var presentationSamples: [Double]?
     private var lastFrameWasClear = false
     func record(start: Double, end: Double, cleared: Bool = false) {
         lock.lock(); defer { lock.unlock() }
@@ -50,10 +64,47 @@ final class WaveFrameMetrics: @unchecked Sendable {
         value.maximumCPUMS = max(value.maximumCPUMS, (end - start) * 1000)
         lastFrame = start
     }
-    func snapshot() -> Snapshot { lock.lock(); defer { lock.unlock() }; return value }
-    func resetInterval() { lock.lock(); lastFrame = nil; lock.unlock() }
+    var presentationMeasurementEnabled: Bool {
+        lock.lock(); defer { lock.unlock() }; return presentationSamples != nil
+    }
+    func snapshot() -> Snapshot {
+        lock.lock(); var result = value; let samples = presentationSamples; lock.unlock()
+        if let samples {
+            let ordered = Set(samples).sorted()
+            result.presentedFrames = ordered.count
+            result.presentationBuckets = [Int](repeating: 0, count: 128)
+            result.maximumPresentationIntervalMS = 0
+            for (first, second) in zip(ordered, ordered.dropFirst()) {
+                let interval = (second - first) * 1000
+                result.maximumPresentationIntervalMS = max(result.maximumPresentationIntervalMS, interval)
+                result.presentationBuckets[min(127, Int(interval))] += 1
+            }
+        }
+        return result
+    }
+    func recordPresentation(at time: Double, submittedAt: Double) {
+        lock.lock(); defer { lock.unlock() }
+        guard submittedAt >= measurementBeganAt else { return }
+        value.presentationCallbacks += 1
+        guard time.isFinite, time > 0 else { value.unpresentedCallbacks += 1; return }
+        if presentationSamples != nil {
+            if presentationSamples!.count < 16_384 { presentationSamples!.append(time) }
+            else { value.presentationSampleOverflow = true }
+        }
+        value.presentedFrames += 1
+        guard lastPresented.map({ time > $0 }) ?? true else { value.reorderedPresentations += 1; return }
+        if let lastPresented {
+            let interval = (time - lastPresented) * 1000
+            value.maximumPresentationIntervalMS = max(value.maximumPresentationIntervalMS, interval)
+            value.presentationBuckets[min(127, Int(interval))] += 1
+        }
+        lastPresented = time
+    }
+    func resetInterval() { lock.lock(); lastFrame = nil; lastPresented = nil; lock.unlock() }
     func resetMeasurement() {
-        lock.lock(); value = Snapshot(); lastFrame = nil; lastFrameWasClear = false; lock.unlock()
+        lock.lock(); value = Snapshot(); lastFrame = nil; lastPresented = nil
+        measurementBeganAt = CACurrentMediaTime(); presentationSamples = []
+        lastFrameWasClear = false; lock.unlock()
     }
 }
 
@@ -167,9 +218,10 @@ final class WaveMTKView: NSView {
         let dynamicRange = WaveDynamicRange.forScreen(screen)
         if let metalLayer = layer as? CAMetalLayer { dynamicRange.apply(to: metalLayer) }
         let scale = window?.backingScaleFactor ?? 2
-        layer?.contentsScale = scale
+        if layer?.contentsScale != scale { layer?.contentsScale = scale }
         if bounds.width > 0, bounds.height > 0 {
-            drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+            let size = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+            if drawableSize != size { drawableSize = size }
         }
         displayConfigurationChanged?(WaveDisplayConfiguration(
             height: Float(bounds.height), scale: Float(window?.backingScaleFactor ?? 2),
@@ -406,15 +458,17 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
         if want != currentFPS {
             currentFPS = want
             let fps = Float(want)
-            link.preferredFrameRateRange = CAFrameRateRange(minimum: min(fps, 30), maximum: fps, preferred: fps)
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: fps, maximum: fps, preferred: fps)
         }
         let texture = drawable.texture
         guard texture.width >= 2, let buffer = queue.makeCommandBuffer() else { return }
         let active = activeProvider()
         let motion=presence.sample(active:active,at:now,reduceMotion:config.reduceMotion)
-        CATransaction.begin();CATransaction.setDisableActions(true)
-        layer.opacity=motion.opacity
-        CATransaction.commit()
+        if layer.opacity != motion.opacity {
+            CATransaction.begin();CATransaction.setDisableActions(true)
+            layer.opacity=motion.opacity
+            CATransaction.commit()
+        }
         onVisibility?(motion.opacity)
         if motion.isVisible {
             wasActive = true
@@ -437,11 +491,16 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
         stateLock.lock(); let valid = !paused && generation == heldGeneration; stateLock.unlock()
         guard valid else { return }
         buffer.addCompletedHandler { [inFlight] _ in inFlight.signal() }
-        buffer.present(drawable)
+        if frameMetrics.presentationMeasurementEnabled {
+            drawable.addPresentedHandler { [frameMetrics] presented in
+                frameMetrics.recordPresentation(at: presented.presentedTime, submittedAt: cpuStart)
+            }
+        }
         if PerfStats.enabled {
             PerfStats.shared.frame(start: cpuStart, end: CACurrentMediaTime(), wait: 0,
                 level: smoothedLevel, fps: currentFPS, commandBuffer: buffer)
         }
+        buffer.present(drawable)
         buffer.commit(); submitted = true
         frameMetrics.record(start: cpuStart, end: CACurrentMediaTime(), cleared: !motion.isVisible)
         stateLock.lock();let canIdle=automaticIdle;stateLock.unlock()

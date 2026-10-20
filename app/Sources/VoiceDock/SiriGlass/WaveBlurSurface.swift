@@ -22,6 +22,7 @@ final class WaveBlurSurface: @unchecked Sendable {
     }
     func layout(_ bounds: CGRect) {
         lock.lock(); defer { lock.unlock() }
+        guard layer?.frame != bounds || width != Float(bounds.width) || height != Float(bounds.height) else { return }
         width = Float(bounds.width); height = Float(bounds.height)
         CATransaction.begin(); CATransaction.setDisableActions(true)
         layer?.frame = bounds
@@ -37,8 +38,10 @@ final class WaveBlurSurface: @unchecked Sendable {
     }
     func setOpacity(_ value:Float) {
         lock.lock(); defer { lock.unlock() }
+        let opacity: Float = presented ? min(1,max(0,value)) : 0
+        guard layer?.opacity != opacity else { return }
         CATransaction.begin();CATransaction.setDisableActions(true)
-        layer?.opacity=presented ? min(1,max(0,value)) : 0
+        layer?.opacity=opacity
         CATransaction.commit()
     }
     func clear() {

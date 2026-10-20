@@ -504,6 +504,7 @@ import SwiftUI
           "type": "start", "sample_rate": 16000, "format": "pcm_s16le", "language": "zh-en",
           "two_pass": twoPass, "auto_endpoint": forConversation || (!strictFn && hotkey.toggle),
           "bounded_refinement": !fullRefinement,
+          "diagnostics_progress": DebugModePreferences.enabled(.standard),
           "remove_fillers": removeFillers,
           "contextual_revision": !forConversation && dictationMode == "stream" && contextCorrection,
           "context": [
@@ -565,6 +566,10 @@ import SwiftUI
                 dictationDiagnostics.receivedPartial(text: hypothesis,
                   contextualReview: event["contextual_review"] as? Bool ?? false)
                 liveWriter.submit(text: hypothesis, stableScalars: event["stable_len"] as? Int ?? 0)
+              }
+              if kind == "progress" {
+                let frames = buffered?.audio.statistics.frames ?? captureLevels.statistics.frames
+                dictationDiagnostics.processingProgress(event, capturedFrames: frames)
               }
               if kind == "final", let final = event["text"] as? String {
                 dictationDiagnostics.recognizedFinal(final)

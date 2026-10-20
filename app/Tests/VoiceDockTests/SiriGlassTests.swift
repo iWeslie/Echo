@@ -4,6 +4,63 @@ import MetalKit
 
 @available(macOS 15.0, *)
 final class SiriGlassTests: XCTestCase {
+  @MainActor func testSiriAndASRShareApplicationUnderMemoryLoad() async throws {
+    guard ProcessInfo.processInfo.environment["VOICEDOCK_COSCHEDULED_ASR"] == "1" else {
+      throw XCTSkip("Run the opt-in native parent/child ASR pressure acceptance")
+    }
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let control = root.appendingPathComponent("outputs/qa/high-pressure-control.json")
+    let report = root.appendingPathComponent("outputs/qa/long-continuous-same-app-pressure.json")
+    let log = root.appendingPathComponent("outputs/long-continuous-same-app-pressure.log")
+    FileManager.default.createFile(atPath: log.path, contents: nil)
+    let output = try FileHandle(forWritingTo: log)
+    defer { try? output.close() }
+    let child = Process()
+    child.executableURL = root.appendingPathComponent("engine/.venv/bin/python")
+    child.currentDirectoryURL = root
+    child.arguments = ["tools/dictation_pressure_probe.py", "--module-root", "engine",
+      "--cache-root", FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/VoiceDock/models").path,
+      "--fixture", "outputs/qa/asr-prompt-chinese16.wav", "--rapid-fixtures", "outputs/qa/context-mixed16.wav",
+      "--output", report.path, "--control", control.path, "--balloon-mb", "4096", "--reserve-mb", "2048",
+      "--long-repeats", "6", "--trim-tail", "--word-alignment", "outputs/qa/long-continuous-word-alignment.json"]
+    var environment = ProcessInfo.processInfo.environment
+    for key in environment.keys where key.hasPrefix("DYLD_") || key.hasPrefix("XCInject") || key.hasPrefix("XCTest") {
+      environment.removeValue(forKey: key)
+    }
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    child.environment = environment
+    child.standardOutput = output; child.standardError = output
+    let began = Date().timeIntervalSince1970
+    try child.run()
+    defer { if child.isRunning { child.terminate() } }
+    var ready = false
+    for _ in 0..<1600 {
+      guard child.isRunning else { break }
+      if let data = try? Data(contentsOf: control),
+        let status = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+        status["active"] as? Bool == true, status["balloon_mb"] as? Int == 4096,
+        status["pid"] as? Int32 == child.processIdentifier,
+        let timestamp = status["epoch"] as? Double, timestamp >= began {
+        ready = true; break
+      }
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    XCTAssertTrue(ready, "The actual child process must reach the controlled memory load")
+    guard ready else { return }
+    try await testSiriRenderingUnderControlledMemoryLoad()
+    for _ in 0..<2200 {
+      if !child.isRunning { break }
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    XCTAssertFalse(child.isRunning)
+    guard !child.isRunning else { return }
+    XCTAssertEqual(child.terminationStatus, 0)
+    let result = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: report)) as? [String: Any])
+    XCTAssertEqual(result["parent_pid"] as? Int32, ProcessInfo.processInfo.processIdentifier)
+    XCTAssertTrue(result["error"] is NSNull)
+    XCTAssertEqual(result["all_balloon_memory_released"] as? Bool, true)
+  }
   @MainActor func testOrdinaryAppleDisplayDoesNotRequestEDREvenWithPotentialHeadroom() throws {
     // This MacBook Air reports potential=2 and reference=0. The ordinary
     // panel must not reserve SDR brightness for a decorative HDR effect.
@@ -110,6 +167,29 @@ final class SiriGlassTests: XCTestCase {
     XCTAssertEqual(metrics.snapshot().intervalPercentile(0.95), 0)
   }
 
+  func testPresentationMetricsCountUniqueRealFramesAndRejectStaleCallbacks() {
+    let metrics = WaveFrameMetrics()
+    XCTAssertFalse(metrics.presentationMeasurementEnabled)
+    let oldSubmission = CACurrentMediaTime()
+    metrics.resetMeasurement()
+    XCTAssertTrue(metrics.presentationMeasurementEnabled)
+    let submitted = CACurrentMediaTime()
+    metrics.recordPresentation(at: submitted + 1/60, submittedAt: oldSubmission)
+    XCTAssertEqual(metrics.snapshot().presentationCallbacks, 0)
+    metrics.recordPresentation(at: submitted + 3/60, submittedAt: submitted)
+    metrics.recordPresentation(at: submitted + 1/60, submittedAt: submitted)
+    metrics.recordPresentation(at: submitted + 2/60, submittedAt: submitted)
+    metrics.recordPresentation(at: submitted + 2/60, submittedAt: submitted)
+    metrics.recordPresentation(at: 0, submittedAt: submitted)
+    let result = metrics.snapshot()
+    XCTAssertEqual(result.presentationCallbacks, 5)
+    XCTAssertEqual(result.unpresentedCallbacks, 1)
+    XCTAssertEqual(result.presentedFrames, 3)
+    XCTAssertEqual(result.presentationBuckets.reduce(0,+), 2)
+    XCTAssertEqual(result.presentationPercentile(0.95), 17)
+    XCTAssertEqual(result.maximumPresentationIntervalMS, 1000/60, accuracy: 0.001)
+  }
+
   @MainActor func testSiriRenderingUnderControlledMemoryLoad() async throws {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -118,7 +198,6 @@ final class SiriGlassTests: XCTestCase {
       let control = try JSONSerialization.jsonObject(with: data) as? [String: Any],
       control["active"] as? Bool == true,
       control["balloon_mb"] as? Int == 4096,
-      control["pressure_level"] as? Int == 2,
       let updated = control["epoch"] as? Double, Date().timeIntervalSince1970 - updated < 120
     else { throw XCTSkip("Run with the bounded dictation pressure probe") }
     let signal = WaveAudioSignal()
@@ -132,27 +211,54 @@ final class SiriGlassTests: XCTestCase {
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     panel.isReleasedWhenClosed = false; panel.isFloatingPanel = true
     panel.level = .floating; panel.hidesOnDeactivate = false
+    // Match the actual HUD's Space policy. An off-Space test surface can be
+    // compositor-throttled even when its drawing thread has ample headroom.
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    panel.animationBehavior = .none
+    if let frame = NSScreen.main?.visibleFrame {
+      panel.setFrameOrigin(NSPoint(x: frame.midX - 320, y: frame.minY))
+    }
     panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
     panel.ignoresMouseEvents = true; panel.contentView = container
     panel.orderFrontRegardless(); container.layoutSubtreeIfNeeded(); container.setSiriGlassPresented(true)
     defer { panel.orderOut(nil); container.setSiriGlassPresented(false); panel.close(); session.finishPriorityActivity() }
     try await Task.sleep(for: .milliseconds(600))
+    XCTAssertTrue(panel.isOnActiveSpace, "Measure the visible production HUD policy")
+    XCTAssertTrue(panel.occlusionState.contains(.visible), "Offscreen frames are not visible animation acceptance")
     renderer.frameMetrics.resetMeasurement()
     let began = CACurrentMediaTime()
     var windows: [Double] = []
-    for index in 0..<8 {
+    let requestedSeconds = Double(ProcessInfo.processInfo.environment["VOICEDOCK_PRESSURE_RENDER_SECONDS"] ?? "6") ?? 6
+    let windowsToMeasure = Int(ceil(min(90, max(6, requestedSeconds)) / 0.75))
+    for index in 0..<windowsToMeasure {
       let before = renderer.frameMetrics.snapshot().frames, start = CACurrentMediaTime()
       if index.isMultiple(of: 3) { blockCallingThread(0.75) }
       else { try await Task.sleep(for: .milliseconds(750)) }
       windows.append(Double(renderer.frameMetrics.snapshot().frames - before) / (CACurrentMediaTime() - start))
     }
     let snapshot = renderer.frameMetrics.snapshot()
-    let fps = Double(snapshot.frames) / (CACurrentMediaTime() - began)
+    let measuredDuration = CACurrentMediaTime() - began
+    let fps = Double(snapshot.frames) / measuredDuration
+    let presentedFPS = Double(snapshot.presentedFrames) / measuredDuration
     let released = CACurrentMediaTime(); session.release(at: ProcessInfo.processInfo.systemUptime)
     blockCallingThread(0.5)
     let clear = renderer.frameMetrics.snapshot()
     let releaseMS = max(0, (clear.latestClearBeganAt - released) * 1000)
+    // The bounded probe allocates real random memory. Do not pretend that
+    // a 4 GiB load necessarily produces a system-wide warning on every Mac.
     let result: [String: Any] = ["control": control, "actual_display_link": true,
+      "additional_random_memory_mb": 4096,
+      "os_memory_warning_observed": [2, 4].contains(control["pressure_level"] as? Int ?? 0),
+      "panel_on_active_space": panel.isOnActiveSpace,
+      "panel_visible": panel.occlusionState.contains(.visible),
+      "presented_average_fps": presentedFPS,
+      "presented_interval_p95_ms": snapshot.presentationPercentile(0.95),
+      "presented_interval_p99_ms": snapshot.presentationPercentile(0.99),
+      "maximum_presented_interval_ms": snapshot.maximumPresentationIntervalMS,
+      "presentation_callbacks": snapshot.presentationCallbacks,
+      "unpresented_callbacks": snapshot.unpresentedCallbacks,
+      "reordered_presentation_callbacks": snapshot.reorderedPresentations,
+      "measurement_seconds": measuredDuration,
       "average_fps": fps, "window_fps": windows, "frame_interval_p95_ms": snapshot.intervalPercentile(0.95),
       "frame_interval_p99_ms": snapshot.intervalPercentile(0.99), "maximum_frame_interval_ms": snapshot.maximumIntervalMS,
       "maximum_frame_cpu_ms": snapshot.maximumCPUMS, "release_clear_ms": releaseMS,
@@ -161,6 +267,11 @@ final class SiriGlassTests: XCTestCase {
     try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
       .write(to: root.appendingPathComponent("outputs/qa/siri-high-pressure.json"))
     XCTAssertGreaterThanOrEqual(fps, 50)
+    XCTAssertFalse(snapshot.presentationSampleOverflow)
+    XCTAssertGreaterThanOrEqual(presentedFPS, 50, "Count frames actually presented, not just submitted")
+    XCTAssertLessThanOrEqual(snapshot.presentationPercentile(0.95), 24)
+    XCTAssertLessThanOrEqual(snapshot.presentationPercentile(0.99), 40)
+    XCTAssertLessThanOrEqual(snapshot.maximumPresentationIntervalMS, 100)
     XCTAssertLessThanOrEqual(snapshot.intervalPercentile(0.95), 24)
     XCTAssertLessThanOrEqual(snapshot.intervalPercentile(0.99), 40)
     XCTAssertLessThanOrEqual(snapshot.maximumIntervalMS, 100)

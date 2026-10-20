@@ -41,11 +41,158 @@ class VAD:
 async def direct(fn, *args): return fn(*args)
 
 
+@pytest.mark.parametrize('buffered', [0, 321])
+def test_final_review_reopens_the_earlier_fast_prefix_once_without_losing_audio(monkeypatch, buffered):
+    from mlx_qwen3_asr import streaming
+    from voicedock.asr_language import SnapshotGuard
+    decoder = asr.Decoder.__new__(asr.Decoder)
+    decoder.state = streaming.init_streaming(model='unused', language='Chinese', unfixed_token_num=4)
+    decoder.state.audio_accum = np.full(16000, .02, dtype=np.float32)
+    decoder.state.buffer = np.full(buffered, .03, dtype=np.float32)
+    decoder.state.text = decoder.state.window_text = '前词待纠正'
+    decoder.model = object(); decoder.replay = None; decoder.forward_commits = 0
+    decoder.language_guard = SnapshotGuard()
+    expected = np.concatenate([decoder.state.audio_accum, decoder.state.buffer])
+    reviews = []
+    def review(state, model):
+        assert state.unfixed_token_num == 8
+        np.testing.assert_array_equal(state.audio_accum, expected)
+        reviews.append(True)
+        state.text = state.window_text = '前词已纠正'
+    monkeypatch.setattr(streaming, '_decode_and_update', review)
+    text, _ = decoder.finish()
+    assert text == '前词已纠正' and reviews == [True]
+    assert len(decoder.state.buffer) == 0
+
+
+@pytest.mark.parametrize('buffered',[0,320])
+def test_forward_pause_commit_preserves_every_sample_without_redecoding_a_past_cut(monkeypatch,buffered):
+    from mlx_qwen3_asr import streaming
+    from voicedock.asr_acceleration import DecodePacing
+    from voicedock.asr_language import SnapshotGuard
+    decoder=asr.Decoder.__new__(asr.Decoder)
+    decoder.state=streaming.init_streaming(model='unused',language='Chinese',chunk_size_sec=.32,max_context_sec=30)
+    decoder.state.audio_accum=np.full(round(28.9*16000),.02,dtype=np.float32)
+    decoder.state.buffer=np.full(buffered,.02,dtype=np.float32)
+    decoder.state.text=decoder.state.window_text='旧句'
+    decoder.model=object();decoder.replay=None;decoder.partial_callback=None
+    decoder.pacing=DecodePacing();decoder.language_guard=SnapshotGuard();decoder.forward_commits=0
+    encoded=[];windows=[]
+    def feed(audio,state,model):
+        state.buffer=np.concatenate([state.buffer,audio])
+        while len(state.buffer)>=state.chunk_size_samples:
+            part=state.buffer[:state.chunk_size_samples];state.buffer=state.buffer[len(part):]
+            encoded.append(part.copy());state.audio_accum=np.concatenate([state.audio_accum,part])
+            windows.append(len(state.audio_accum))
+            assert len(state.audio_accum)<=state.max_context_samples
+            state.window_text='旧句' if len(encoded)==1 else '新句'
+            state.text=state.committed_text+state.window_text
+            state.stable_text=state.text;state.chunk_id+=1
+        return state
+    monkeypatch.setattr(streaming,'feed_audio',feed)
+    audio=np.concatenate([np.full(8000,.02,dtype=np.float32),np.zeros(3840,dtype=np.float32),np.full(6400,.02,dtype=np.float32)])
+    decoder.feed(audio,True)
+    np.testing.assert_array_equal(np.concatenate(encoded),np.concatenate([np.full(buffered,.02,dtype=np.float32),audio]))
+    assert len(encoded)==2 and decoder.forward_commits==1
+    assert decoder.state.committed_text=='旧句' and decoder.state.text=='旧句新句'
+    assert decoder.state._commit_silence_events==1 and len(decoder.state.buffer)==0
+    assert windows[0]>28*16000 and windows[1]<2*16000
+
+
+@pytest.mark.parametrize('past_pause',[False,True])
+def test_forward_commit_cannot_truncate_decoded_audio_or_invent_a_pause(past_pause):
+    from mlx_qwen3_asr import streaming
+    decoder=asr.Decoder.__new__(asr.Decoder)
+    decoder.state=streaming.init_streaming(model='unused',language='Chinese',max_context_sec=30)
+    decoder.state.audio_accum=np.full(round(29.9*16000),.02,dtype=np.float32)
+    if past_pause:decoder.state.audio_accum[round(29.44*16000):round(29.68*16000)]=0
+    before=decoder.state.audio_accum.copy()
+    assert decoder._forward_commit_input(np.full(10240,.02,dtype=np.float32)) is None
+    np.testing.assert_array_equal(decoder.state.audio_accum,before)
+
+
+def test_actual_owner_tokens_reach_events_before_the_decode_batch_finishes(monkeypatch):
+    import threading
+    install_fakes(monkeypatch)
+    delivered=threading.Event(); finished=threading.Event()
+    async def threaded(fn,*args,**kwargs): return await asyncio.to_thread(fn,*args)
+    monkeypatch.setattr(asr,'voice_compute',threaded)
+    def feed(self,audio,catch_up=False):
+        self.partial_callback('第一词',0)
+        assert delivered.wait(2), 'Live token was held until feed returned'
+        self.partial_callback('第一词第二词',0)
+        finished.set(); return '第一词第二词',''
+    monkeypatch.setattr(Decoder,'feed',feed)
+    monkeypatch.setattr(Decoder,'finish',lambda self:('第一词第二词。',{}))
+    class Observed(Events):
+        async def send(self,kind,**values):
+            if kind=='partial' and values['text']=='第一词':
+                assert not finished.is_set()
+                delivered.set()
+            await super().send(kind,**values)
+    async def run():
+        ws,events=Socket(),Observed()
+        await ws.queue.put({'bytes':(np.ones(5120)*4000).astype('<i2').tobytes()})
+        await ws.queue.put({'text':'{"type":"stop"}'})
+        await asyncio.wait_for(asr.session(ws,events,{'two_pass':False},{'history_enabled':False}),3)
+        assert [v['text'] for k,v in events.items if k=='partial'][:2]==['第一词','第一词第二词']
+        assert events.items[-1][0]=='final'
+    asyncio.run(run())
+
+
+def test_ready_owner_does_not_wait_for_a_larger_batch_while_speech_is_queued(monkeypatch):
+    install_fakes(monkeypatch)
+    monkeypatch.setattr(asr.correction_worker,'memory_pressure',False)
+    monkeypatch.setattr(asr.correction_worker,'latency_limited',False)
+    monkeypatch.setattr(asr.correction_worker,'cooldown_until',0)
+    seen=[]
+    class PlannedLargeBatch(Decoder):
+        next_feed_samples=10240
+        def feed(self,audio,catch_up=False):
+            seen.append((audio.copy(),catch_up)); return '持续出词',''
+    monkeypatch.setattr(asr,'Decoder',PlannedLargeBatch)
+    async def run():
+        ws,events=Socket(),Events()
+        samples=np.full(24*320,4000,dtype='<i2')
+        for offset in range(0,len(samples),320):
+            await ws.queue.put({'bytes':samples[offset:offset+320].tobytes()})
+        await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws,events,{'two_pass':False},{'history_enabled':False})
+        assert len(seen[0][0])==len(samples) and seen[0][1] is True
+        np.testing.assert_array_equal(np.concatenate([s for s,_ in seen]),samples.astype(np.float32)/32768)
+    asyncio.run(run())
+
+
+def test_live_publisher_failure_does_not_hang_or_leak_the_owner_callback(monkeypatch):
+    install_fakes(monkeypatch)
+    decoders=[]
+    class FailingDecoder(Decoder):
+        def __init__(self,context): decoders.append(self)
+        def feed(self,audio,catch_up=False):
+            self.partial_callback('第一词',0)
+            return '完整',''
+    monkeypatch.setattr(asr,'Decoder',FailingDecoder)
+    class Broken(Events):
+        async def send(self,kind,**values):
+            if kind=='partial': raise RuntimeError('receiver closed')
+            await super().send(kind,**values)
+    async def run():
+        before=asyncio.all_tasks(); ws=Socket()
+        await ws.queue.put({'bytes':(np.ones(5120)*4000).astype('<i2').tobytes()})
+        await ws.queue.put({'text':'{"type":"stop"}'})
+        with pytest.raises(RuntimeError,match='receiver closed'):
+            await asyncio.wait_for(asr.session(ws,Broken(),{'two_pass':False},{'history_enabled':False}),2)
+        await asyncio.sleep(0)
+        assert not (asyncio.all_tasks()-before)
+        assert decoders[0].partial_callback is None
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize('enabled',[None,True,False])
 def test_disfluencies_are_optional_in_both_live_and_final_results(monkeypatch,enabled):
     install_fakes(monkeypatch)
     raw='呃嗯我想，然后，然后测试 Siri Glass，金额 15000，不是 5000。'
-    monkeypatch.setattr(Decoder,'feed',lambda self,a:(raw,raw))
+    monkeypatch.setattr(Decoder,'feed',lambda self,a,catch_up=False:(raw,raw))
     monkeypatch.setattr(Decoder,'finish',lambda self:(raw,{}))
     async def run():
         ws,events=Socket(),Events()
@@ -94,7 +241,7 @@ def test_cancellation_during_residency_acquisition_still_releases_lease(monkeypa
         def acquire(self):calls.append('acquire')
         def release(self):calls.append('release');return None
     monkeypatch.setattr(asr,'speech_memory',Residency())
-    async def cancelled_owner(fn,*args):
+    async def cancelled_owner(fn,*args,**kwargs):
         result=fn(*args)
         if fn==asr.speech_memory.acquire:raise asyncio.CancelledError()
         return result
@@ -152,12 +299,59 @@ def test_catchup_uses_audio_duration_with_batched_native_packets(monkeypatch, pa
     asyncio.run(run())
 
 
+def test_one_second_transport_packets_keep_endpoint_boundaries_and_bounded_model_batches(monkeypatch):
+    install_fakes(monkeypatch)
+    monkeypatch.setattr(asr.correction_worker,'memory_pressure',True)
+    created=[];received=[]
+    class Capture(Decoder):
+        def __init__(self,context): created.append(self)
+        def feed(self,audio,catch_up=False):
+            received.append(audio.copy()); return '完整语音',''
+    monkeypatch.setattr(asr,'Decoder',Capture)
+    async def run():
+        ws,events=Socket(),Events()
+        # The pause sits inside a packet followed immediately by more speech.
+        # Combining transport bytes before VAD used to erase this endpoint.
+        first=np.concatenate([np.full(6400,4000,dtype='<i2'),np.zeros(9600,dtype='<i2')])
+        following=np.full(3*16000,4000,dtype='<i2')
+        audio=np.concatenate([first,following])
+        for offset in range(0,len(audio),16000):
+            await ws.queue.put({'bytes':audio[offset:offset+16000].tobytes()})
+        await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws,events,{'two_pass':False},{'history_enabled':False})
+        assert len(created)==2
+        assert max(map(len,received))<=20480
+        np.testing.assert_array_equal(np.concatenate(received),audio.astype(np.float32)/32768)
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize('packet_samples',[641,777,16000])
+def test_fractional_transport_frames_cannot_overshoot_catchup_bound(monkeypatch,packet_samples):
+    install_fakes(monkeypatch)
+    received=[]
+    class Capture(Decoder):
+        def feed(self,audio,catch_up=False):
+            received.append(audio.copy()); return '完整',''
+    monkeypatch.setattr(asr,'Decoder',Capture)
+    async def run():
+        ws,events=Socket(),Events()
+        audio=(np.arange(60000)%3000+1000).astype('<i2')
+        for offset in range(0,len(audio),packet_samples):
+            await ws.queue.put({'bytes':audio[offset:offset+packet_samples].tobytes()})
+        await ws.queue.put({'text':'{"type":"stop"}'})
+        await asr.session(ws,events,{'two_pass':False},{'history_enabled':False})
+        assert max(map(len,received))<=20480
+        np.testing.assert_array_equal(np.concatenate(received),audio.astype(np.float32)/32768)
+    asyncio.run(run())
+
+
 def test_decoder_catchup_encodes_all_buffered_audio_in_one_refresh(monkeypatch):
     import sys
     from types import SimpleNamespace
     decoded=[]
     def initialize(**kwargs):
-        return SimpleNamespace(chunk_id=8,chunk_size_samples=10240,buffer=np.zeros(5120),text='',stable_text='')
+        return SimpleNamespace(chunk_id=8,chunk_size_samples=10240,buffer=np.zeros(5120),text='',stable_text='',
+            audio_accum=np.empty(0),max_context_samples=480000,commit_lookback_samples=32000,_window_chunk_id=8)
     def feed(audio,state,model):
         state.buffer=np.concatenate([state.buffer,audio])
         while len(state.buffer)>=state.chunk_size_samples:
@@ -464,7 +658,9 @@ def test_long_decode_pacing_preserves_partial_batches_and_fast_session_start(mon
     decoded = []
     def initialize(**kwargs):
         return SimpleNamespace(chunk_id=0, chunk_size_samples=5120,
-                               buffered=0, text='', stable_text='', unfixed_token_num=2)
+                               buffered=0, buffer=np.empty(0), audio_accum=np.empty(0), max_context_samples=480000,
+                               commit_lookback_samples=32000, _window_chunk_id=0,
+                               text='', stable_text='', unfixed_token_num=8)
     def feed(audio, state, model):
         state.buffered += len(audio)
         while state.buffered >= state.chunk_size_samples:
@@ -479,12 +675,11 @@ def test_long_decode_pacing_preserves_partial_batches_and_fast_session_start(mon
     monkeypatch.setitem(asr.models.loaded, asr.models.active_asr, object())
     decoder = asr.Decoder({})
     for _ in range(13): decoder.feed(np.zeros(5120, dtype=np.float32))
-    fast = 1 if pressure else 8
-    assert decoded[:fast] == [5120] * fast
-    assert decoded[fast:] == [10240] * (6 if pressure else 2)
+    assert decoded == [5120] * 13, 'Fast actual compute must retain continuous updates even after eight chunks or a pressure notification'
     assert sum(decoded) + decoder.state.buffered == 13 * 5120
-    assert decoder.state.buffered == (0 if pressure else 5120), 'Finalization must still receive every pending sample'
+    assert decoder.state.buffered == 0, 'Every retained sample must be consumed or left for finalization'
     assert asr.Decoder({}).state.chunk_size_samples == 5120, 'New utterances retain fast first words'
+
 
 
 
@@ -497,7 +692,7 @@ def test_later_phrase_corrects_earlier_segment_without_blocking_live_asr(monkeyp
         def __init__(self, context):
             self.index=len(created);created.append(self)
         def enable_contextual_revision(self):pass
-        def feed(self,audio):
+        def feed(self,audio,catch_up=False):
             return ('测试 classfication 一词的识别。' if self.index==0 else '后面明确给出 classification 这个英文单词。'), ''
         def finish(self):return self.feed(None)[0],{}
     monkeypatch.setattr(asr,'Decoder',ContextDecoder)
@@ -548,8 +743,10 @@ def test_context_layer_keeps_fast_acoustic_batching_unchanged(monkeypatch):
     from types import SimpleNamespace
     seen=[]
     def initialize(**kwargs):
-        return SimpleNamespace(chunk_id=0, chunk_size_samples=5120, unfixed_token_num=2,
-            buffer=np.empty(0), text='', stable_text='', committed_text='', language='Chinese', _window_language=None)
+        return SimpleNamespace(chunk_id=0, chunk_size_samples=5120, unfixed_token_num=kwargs['unfixed_token_num'],
+            buffer=np.empty(0), audio_accum=np.empty(0), max_context_samples=480000,
+            commit_lookback_samples=32000, _window_chunk_id=0,
+            text='', stable_text='', committed_text='', language='Chinese', _window_language=None)
     def feed(audio,state,model):
         state.buffer=np.concatenate([state.buffer,audio])
         while len(state.buffer)>=state.chunk_size_samples:
@@ -563,11 +760,11 @@ def test_context_layer_keeps_fast_acoustic_batching_unchanged(monkeypatch):
     monkeypatch.setitem(asr.models.loaded,asr.models.active_asr,object())
     decoder=asr.Decoder({})
     for _ in range(40):decoder.feed(np.zeros(5120))
-    assert seen[:8]==[2]*8, 'Fast first words must keep the original token budget'
-    assert seen==[2]*24, 'Background spelling review must not increase acoustic token rollback'
-    assert decoder.state.unfixed_token_num==2
+    assert seen[:8]==[8]*8, 'Fast first words must keep the configured token budget'
+    assert seen==[8]*40, 'Background spelling review must not increase acoustic token rollback'
+    assert decoder.state.unfixed_token_num==8
     assert decoder.state._window_language is None
-    assert len(seen)==24, 'Review must reuse an ordinary batch, not decode the audio twice'
+    assert len(seen)==40, 'Review must reuse an ordinary batch, not decode the audio twice'
 
 
 def test_foreign_second_pass_and_cleanup_never_reach_final_or_partial(monkeypatch):
@@ -601,7 +798,7 @@ def test_loud_non_speech_cannot_decode_or_echo_the_prompt(monkeypatch):
             from voicedock.models import context_hint
             created.append(True)
             self.text = context_hint(context)
-        def feed(self, audio): return self.text, self.text
+        def feed(self, audio, catch_up=False): return self.text, self.text
         def finish(self): return self.text, {}
     monkeypatch.setattr(asr, 'StreamingVAD', NonSpeech)
     monkeypatch.setattr(asr, 'Decoder', Echo)
@@ -626,7 +823,7 @@ def test_delayed_voice_detection_keeps_audio_from_inside_the_hold(monkeypatch):
         def feed(self, audio): self.seen_speech |= bool(np.any(audio > .2))
     class Inspect:
         def __init__(self, context): pass
-        def feed(self, audio): received.append(audio.copy()); return '今天测试中文。', ''
+        def feed(self, audio, catch_up=False): received.append(audio.copy()); return '今天测试中文。', ''
         def finish(self): return '今天测试中文。', {}
     monkeypatch.setattr(asr, 'StreamingVAD', DelayedVoice)
     monkeypatch.setattr(asr, 'Decoder', Inspect)
@@ -650,7 +847,7 @@ def test_onset_buffer_is_bounded_and_does_not_keep_whole_noise_recording(monkeyp
         def feed(self, audio): self.seen_speech |= bool(np.any(audio > .2))
     class Inspect:
         def __init__(self, context): pass
-        def feed(self, audio): received.append(audio.copy()); return '中文。', ''
+        def feed(self, audio, catch_up=False): received.append(audio.copy()); return '中文。', ''
         def finish(self): return '中文。', {}
     monkeypatch.setattr(asr, 'StreamingVAD', DelayedVoice)
     monkeypatch.setattr(asr, 'Decoder', Inspect)
@@ -667,7 +864,7 @@ def test_onset_buffer_is_bounded_and_does_not_keep_whole_noise_recording(monkeyp
 def test_actually_spoken_technical_words_are_not_a_keyword_blacklist(monkeypatch):
     install_fakes(monkeypatch)
     spoken='Qwen MLX SwiftUI VoiceDock WeChat'
-    monkeypatch.setattr(Decoder,'feed',lambda self,a:(spoken,spoken))
+    monkeypatch.setattr(Decoder,'feed',lambda self,a,catch_up=False:(spoken,spoken))
     monkeypatch.setattr(Decoder,'finish',lambda self:(spoken,{}))
     async def run():
         ws, events=Socket(),Events()
@@ -676,3 +873,97 @@ def test_actually_spoken_technical_words_are_not_a_keyword_blacklist(monkeypatch
         await asr.session(ws,events,{'two_pass':False},{'history_enabled':False})
         assert next(v for k,v in events.items if k=='final')['text']==spoken
     asyncio.run(run())
+
+
+def test_release_coalesces_retained_tail_before_final_decode(monkeypatch):
+    install_fakes(monkeypatch)
+    seen = []
+    def feed(self, audio, catch_up=False):
+        seen.append((len(audio), catch_up))
+        return '尾音完整', ''
+    monkeypatch.setattr(Decoder, 'feed', feed)
+    async def run():
+        ws, events = Socket(), Events()
+        # 640 ms creates ordinary live work; the last 180 ms is retained until
+        # stop and must join the decoder's partial batch in one final refresh.
+        await ws.queue.put({'bytes': np.full(10240, 4000, dtype='<i2').tobytes()})
+        await ws.queue.put({'bytes': np.full(2880, 4000, dtype='<i2').tobytes()})
+        await ws.queue.put({'text': '{"type":"stop"}'})
+        await asr.session(ws, events, dict(two_pass=False), dict(history_enabled=False))
+        assert seen == [(13120, True)]
+        assert sum(count for count, _ in seen) == 13120
+        assert next(v for k, v in events.items if k == 'final')['text'] == '语音。'
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize('enabled', [None, False, True])
+def test_compute_progress_is_opt_in_without_changing_transcript(monkeypatch, enabled):
+    install_fakes(monkeypatch)
+    async def run():
+        ws, events = Socket(), Events()
+        await ws.queue.put({'bytes': np.full(16000, 4000, dtype='<i2').tobytes()})
+        await ws.queue.put({'text': '{"type":"stop"}'})
+        start = dict(two_pass=False)
+        if enabled is not None: start['diagnostics_progress'] = enabled
+        await asr.session(ws, events, start, dict(history_enabled=False))
+        progress = [v for k, v in events.items if k == 'progress']
+        assert bool(progress) is (enabled is True)
+        if progress:
+            assert progress[-1]['audio_processed_ms'] == 1000
+            assert 'text' not in progress[-1]
+        assert next(v for k, v in events.items if k == 'final')['text'] == '语音。'
+    asyncio.run(run())
+
+
+def test_adaptive_480ms_batch_is_not_quantized_to_640ms(monkeypatch):
+    install_fakes(monkeypatch)
+    fed = []
+    class Exact:
+        next_feed_samples = 7680
+        def __init__(self, context): pass
+        def feed(self, audio, catch_up=False): fed.append(len(audio)); return '完整语音', ''
+        def finish(self): return '完整语音', {}
+    monkeypatch.setattr(asr, 'Decoder', Exact)
+    async def run():
+        ws, events = Socket(), Events()
+        for _ in range(24): await ws.queue.put({'bytes': np.full(320, 4000, dtype='<i2').tobytes()})
+        await ws.queue.put({'text': '{"type":"stop"}'})
+        await asr.session(ws, events, dict(two_pass=False, auto_endpoint=True), dict(history_enabled=False))
+        assert fed == [7680]
+    asyncio.run(run())
+
+
+def test_large_native_packet_does_not_decode_hidden_intermediate_hypotheses(monkeypatch):
+    install_fakes(monkeypatch)
+    fed = []
+    def feed(self, audio, catch_up=False):
+        fed.append((len(audio), catch_up)); return '完整语音', ''
+    monkeypatch.setattr(Decoder, 'feed', feed)
+    async def run():
+        ws, events = Socket(), Events()
+        await ws.queue.put({'bytes': np.full(16000, 4000, dtype='<i2').tobytes()})
+        await ws.queue.put({'text': '{"type":"stop"}'})
+        await asr.session(ws, events, dict(two_pass=False), dict(history_enabled=False))
+        assert fed == [(16000, True)]
+    asyncio.run(run())
+
+
+def test_final_sub_batch_is_decoded_once_with_all_previously_retained_samples(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    decoded = []
+    def initialize(**kwargs):
+        return SimpleNamespace(chunk_id=8, chunk_size_samples=5120, buffer=np.zeros(1000), text='', stable_text='',
+            audio_accum=np.empty(0),max_context_samples=480000,commit_lookback_samples=32000,_window_chunk_id=8)
+    def feed(audio, state, model):
+        state.buffer = np.concatenate([state.buffer, audio])
+        while len(state.buffer) >= state.chunk_size_samples:
+            decoded.append(state.chunk_size_samples)
+            state.buffer = state.buffer[state.chunk_size_samples:]; state.chunk_id += 1
+        return state
+    monkeypatch.setitem(sys.modules, 'mlx_qwen3_asr.streaming', SimpleNamespace(init_streaming=initialize, feed_audio=feed))
+    monkeypatch.setattr(asr.models, 'load', lambda mid: None)
+    monkeypatch.setitem(asr.models.paths, asr.models.active_asr, 'cached-test-model')
+    monkeypatch.setitem(asr.models.loaded, asr.models.active_asr, object())
+    decoder = asr.Decoder({}); decoder.feed(np.zeros(2680), catch_up=True)
+    assert decoded == [3680] and decoder.pending_samples == 0

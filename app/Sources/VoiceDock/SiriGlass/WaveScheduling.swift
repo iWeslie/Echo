@@ -118,6 +118,7 @@ final class WaveDisplayLoop: @unchecked Sendable {
                 let keeper = CFRunLoopSourceCreate(nil, 0, &context)!
                 CFRunLoopAddSource(current, keeper, .commonModes)
                 let displayLink = CAMetalDisplayLink(metalLayer: metalLayer)
+                displayLink.preferredFrameLatency = 2
                 displayLink.delegate = delegate
                 displayLink.isPaused = true
                 link = displayLink

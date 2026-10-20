@@ -61,7 +61,7 @@ final class WaveContainerView: NSView {
     override var mouseDownCanMoveWindow: Bool { true }
     override func layout() {
         super.layout()
-        waveView.frame = bounds
+        if waveView.frame != bounds { waveView.frame = bounds }
         (waveView as? WaveMTKView)?.publishConfiguration()
         blurSurface.layout(bounds)
     }

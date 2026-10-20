@@ -286,6 +286,20 @@ def test_asr_backlog_releases_review_and_requires_sustained_recovery(monkeypatch
     asyncio.run(run())
 
 
+@pytest.mark.parametrize('elapsed,audio,backlog,paused',[(280,320,14,True),(130,320,6,False),(300,1280,16,False)])
+def test_review_yields_before_the_speech_lane_exhausts_its_latency_budget(monkeypatch,elapsed,audio,backlog,paused):
+    from voicedock.context_worker_client import CorrectionWorker
+    async def run():
+        worker=CorrectionWorker();closed=[]
+        monkeypatch.setattr(worker,'check_memory_budget',lambda **kwargs:None)
+        async def close(): closed.append(True)
+        monkeypatch.setattr(worker,'close',close)
+        assert worker.note_decode(elapsed,audio,backlog) is paused
+        await asyncio.sleep(0)
+        assert bool(closed) is paused
+    asyncio.run(run())
+
+
 def test_changing_selected_local_model_replaces_the_old_worker(monkeypatch):
     from voicedock.context_worker_client import CorrectionWorker
     async def run():
