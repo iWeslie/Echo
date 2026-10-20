@@ -79,6 +79,7 @@ import SwiftUI
     set { dictationPresentation.level.rms = newValue }
   }
   @Published var synthesizing = false
+  @Published var preparingSpeech = false
   @Published var remotePlaying = false
   @Published var remoteVoiceName = ""
   var playbackRelay: URLSessionWebSocketTask?
@@ -789,18 +790,19 @@ import SwiftUI
     let generation = UUID()
     speechGeneration = generation
     synthesizing = true
+    preparingSpeech = true
+    var segmentDurations: [Double] = []
     segments = []
     firstAudio = 0
     rtf = 0
     duration = 0
     audioPath = ""
-    // Keep a small reserve for cloned-speech codec/model scheduling jitter.
-    // Live conversation retains its existing low-latency default.
-    playback.beginStream(prebufferSeconds: 0.72)
+    playback.stop()
     playback.onStart = nil
     playback.onFinish = { [weak self] _ in
       guard let self, self.speechGeneration == generation else { return }
       self.synthesizing = false
+      self.preparingSpeech = false
     }
     playback.onSegment = { [weak self] index in self?.playingIndex = index }
     playback.volume = Float(volume)
@@ -821,9 +823,11 @@ import SwiftUI
         let message = try await ws.receive()
         guard speechGeneration == generation else { return }
         switch message {
-        case .data(let data):
+        case .data:
           if firstAudio == 0 { firstAudio = (ProcessInfo.processInfo.systemUptime - began) * 1000 }
-          try playback.append(data)
+          // The engine writes these exact samples to its export WAV. Play that
+          // file continuously once complete, so slower-than-realtime inference
+          // cannot introduce gaps or change the apparent phrasing.
         case .string(let text):
           guard let data = text.data(using: .utf8),
             let event = try JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -842,11 +846,14 @@ import SwiftUI
             if firstAudio == 0 { firstAudio = event["first_audio_ms"] as? Double ?? 0 }
             rtf = event["rtf"] as? Double ?? 0
             duration += event["duration_s"] as? Double ?? 0
+            segmentDurations.append(event["duration_s"] as? Double ?? 0)
           }
           if kind == "done" || kind == "cancelled" {
             audioPath = event["audio_path"] as? String ?? ""
-            playback.finishStream()
-            if segments.isEmpty { synthesizing = false }
+            preparingSpeech = false
+            if kind == "done", !audioPath.isEmpty {
+              try playback.playFile(URL(fileURLWithPath: audioPath), segmentDurations: segmentDurations)
+            } else { synthesizing = false }
             ws.cancel(with: .normalClosure, reason: nil)
             return
           }
@@ -857,6 +864,7 @@ import SwiftUI
       guard speechGeneration == generation else { return }
       self.error = error.localizedDescription
       synthesizing = false
+      preparingSpeech = false
     }
   }
   func cancelSpeech() {
@@ -866,6 +874,7 @@ import SwiftUI
     if let ws = ttsSocket { Task { try? await engine.send(ws, ["type": "cancel"]) } }
     ttsSocket?.cancel(with: .goingAway, reason: nil)
     synthesizing = false
+    preparingSpeech = false
     ttsSocket = nil
   }
   func startConversation() async {

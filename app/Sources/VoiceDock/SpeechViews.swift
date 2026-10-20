@@ -2,7 +2,7 @@ import SwiftUI
 
 struct PlaygroundView: View {
   @EnvironmentObject private var store: AppState
-  @SceneStorage("playgroundText") private var text = "你好，欢迎来到 VoiceDock。把想说的话写在这里，让每一个句子，自然地发声。"
+  @AppStorage("playgroundText") private var text = "你好，欢迎来到 VoiceDock。把想说的话写在这里，让每一个句子，自然地发声。"
   @State private var comparing = false
   @State private var inspecting = false
   @SceneStorage("playgroundSpeed") private var speed = 1.0
@@ -36,7 +36,7 @@ struct PlaygroundView: View {
           Spacer()
           if store.synthesizing {
             ProgressView().controlSize(.small)
-            Text("正在生成与播放").font(.caption).foregroundStyle(.secondary)
+            Text(store.preparingSpeech ? "正在生成，完成后连续播放" : "正在播放").font(.caption).foregroundStyle(.secondary)
           }
         }.padding(.horizontal, 20).padding(.vertical, 12)
         List {
@@ -45,13 +45,13 @@ struct PlaygroundView: View {
               Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 24)
               Text(segment).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
               Image(
-                systemName: index == store.playingIndex && store.synthesizing
+                systemName: index == store.playingIndex && store.synthesizing && !store.preparingSpeech
                   ? "speaker.wave.2.fill" : "checkmark"
               )
               .foregroundStyle(
-                index == store.playingIndex && store.synthesizing ? Color.accentColor : .secondary
+                index == store.playingIndex && store.synthesizing && !store.preparingSpeech ? Color.accentColor : .secondary
               )
-              .accessibilityLabel(index == store.playingIndex && store.synthesizing ? "播放中" : "已生成")
+              .accessibilityLabel(index == store.playingIndex && store.synthesizing && !store.preparingSpeech ? "播放中" : "已生成")
             }.padding(.vertical, 5)
           }
         }.listStyle(.inset(alternatesRowBackgrounds: false))
@@ -70,8 +70,8 @@ struct PlaygroundView: View {
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       BottomBar {
-        Image(systemName:store.synthesizing ? "speaker.wave.2" : "speaker").foregroundStyle(.secondary)
-        Text(store.remotePlaying ? "机器人任务 · \(store.remoteVoiceName)" : store.synthesizing ? "正在播放" : "准备就绪")
+        Image(systemName:store.preparingSpeech ? "waveform" : store.synthesizing ? "speaker.wave.2" : "speaker").foregroundStyle(.secondary)
+        Text(store.remotePlaying ? "机器人任务 · \(store.remoteVoiceName)" : store.preparingSpeech ? "正在生成" : store.synthesizing ? "正在播放" : "准备就绪")
           .foregroundStyle(.secondary).lineLimit(1)
         Spacer()
         if store.duration > 0 { Text("\(store.duration,specifier:"%.1f") 秒").monospacedDigit().foregroundStyle(.secondary) }

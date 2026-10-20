@@ -216,8 +216,6 @@ final class AudioRing: @unchecked Sendable {
   private var ready = false
   private var generation = 0
   private var queued = 0
-  private var queuedFrames = 0
-  private var prebufferFrames = 0
   private var expectingMore = false
   private var didStart = false
   private var playedSegments = Set<Int>()
@@ -230,16 +228,14 @@ final class AudioRing: @unchecked Sendable {
     self.shared = engine != nil
     self.engine = engine ?? AVAudioEngine()
   }
-  func beginStream(prebufferSeconds: Double = 0) {
+  func beginStream() {
     stop()
-    prebufferFrames = Int(min(2, max(0, prebufferSeconds)) * 24000)
     expectingMore = true
     didStart = false
     playedSegments = []
   }
   func finishStream() {
     expectingMore = false
-    startWhenBuffered()
     if queued == 0 && didStart { onFinish?(ProcessInfo.processInfo.systemUptime * 1000) }
   }
   func append(_ data: Data) throws {
@@ -252,9 +248,11 @@ final class AudioRing: @unchecked Sendable {
       engine.attach(player)
       engine.connect(player, to: engine.mainMixerNode, format: format)
       if !engine.isRunning { try engine.start() }
+      player.play()
       ready = true
     } else if !engine.isRunning {
       try engine.start()
+      player.play()
     }
     let n = data.count / 2
     guard n > 0,
@@ -270,7 +268,6 @@ final class AudioRing: @unchecked Sendable {
       }
     }
     queued += 1
-    queuedFrames += n
     let version = generation
     let index = segment
     let lengthMs = Double(n) / 24
@@ -285,22 +282,63 @@ final class AudioRing: @unchecked Sendable {
         }
         if self.playedSegments.insert(index).inserted { self.onSegment?(index) }
         self.queued = max(0, self.queued - 1)
-        self.queuedFrames = max(0, self.queuedFrames - n)
         if self.queued == 0 && !self.expectingMore { self.onFinish?(actualEnd) }
       }
     }
-    startWhenBuffered()
   }
-  private func startWhenBuffered() {
-    guard ready, queued > 0, !player.isPlaying,
-      !expectingMore || queuedFrames >= prebufferFrames else { return }
+  func playFile(_ url: URL, segmentDurations: [Double]) throws {
+    stop()
+    let file = try AVAudioFile(forReading: url)
+    let format = file.processingFormat
+    guard file.length > 0, format.sampleRate == 24000, format.channelCount == 1 else {
+      throw NSError(domain: "VoiceDock", code: 24,
+        userInfo: [NSLocalizedDescriptionKey: "合成文件需要包含 24kHz 单声道声音"])
+    }
+    if !shared { try AudioDevices.select(engine.outputNode, preference: "outputDevice") }
+    engine.attach(player)
+    engine.connect(player, to: engine.mainMixerNode, format: format)
+    ready = true
+    if !engine.isRunning { try engine.start() }
+    var counts: [AVAudioFramePosition] = []
+    var remaining = file.length
+    for duration in segmentDurations where remaining > 0 {
+      let count = min(remaining, AVAudioFramePosition(max(0, duration) * 24000 + 0.5))
+      if count > 0 { counts.append(count); remaining -= count }
+    }
+    if remaining > 0 {
+      if counts.isEmpty { counts = [remaining] }
+      else { counts[counts.count - 1] += remaining }
+    }
+    let version = generation
+    var offset: AVAudioFramePosition = 0
+    // AVAudioPlayerNode streams file ranges internally; never read a long
+    // synthesis into one giant in-memory PCM buffer.
+    for (index, count) in counts.enumerated() {
+      guard count <= AVAudioFramePosition(UInt32.max) else {
+        stop()
+        throw NSError(domain: "VoiceDock", code: 25,
+          userInfo: [NSLocalizedDescriptionKey: "单个合成片段过长"])
+      }
+      queued += 1
+      player.scheduleSegment(file, startingFrame: offset, frameCount: AVAudioFrameCount(count),
+        at: nil, completionCallbackType: .dataPlayedBack) { @Sendable [weak self] _ in
+          let end = ProcessInfo.processInfo.systemUptime * 1000
+          Task { @MainActor in
+            guard let self, self.generation == version else { return }
+            self.queued = max(0, self.queued - 1)
+            if self.queued == 0 { self.onFinish?(end) }
+            else { self.onSegment?(index + 1) }
+          }
+        }
+      offset += count
+    }
+    onSegment?(0)
+    onStart?(ProcessInfo.processInfo.systemUptime * 1000)
     player.play()
   }
   func stop() {
     generation += 1
     queued = 0
-    queuedFrames = 0
-    prebufferFrames = 0
     expectingMore = false
     player.stop()
     if !shared { engine.stop() }
