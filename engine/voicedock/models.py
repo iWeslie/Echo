@@ -469,13 +469,16 @@ class Models:
                 # only the reference plus zero placeholders, never target text.
                 runtime._restore_decoder(raw)
                 cfg = model.config.talker_config
-                first = model._sample_token(logits, temperature=0,
-                    suppress_tokens=[i for i in range(cfg.vocab_size-1024, cfg.vocab_size)
-                                     if i != cfg.codec_eos_token_id])
+                from .qwen_sampling import first_codebook
+                first, key = first_codebook(mx, logits, [],
+                    [i for i in range(cfg.vocab_size-1024, cfg.vocab_size)
+                     if i != cfg.codec_eos_token_id], key)
                 codes, codec, next_key = runtime._residual()(value[:, -1:, :], first, key)
-                wave = raw.streaming_step(codes[:, :, None])
+                is_eos = first[0, 0] == cfg.codec_eos_token_id
+                safe_codes = mx.where(is_eos, mx.zeros_like(codes), codes)
+                wave = raw.streaming_step(safe_codes[:, :, None])
                 mx.eval(codec + runtime.reference['pad'], codes,
-                        first[0, 0] == cfg.codec_eos_token_id, next_key, wave)
+                        is_eos, next_key, wave)
                 for count in (1, 2, 3):
                     if cancelled is not None and cancelled.is_set():
                         return dict(prepared=False, deferred=True)
@@ -488,13 +491,13 @@ class Models:
             finally:
                 raw.reset_streaming_state()
             runtime.kernels_ready = True
-        from .tts import speech_text
+        from .tts import model_text
         import re
         prepared_prompts = 0
         for prompt in prompts[:16]:
             if cancelled is not None and cancelled.is_set():
                 break  # A live Fn/Play request takes the next model-owner slot.
-            text = speech_text(prompt)
+            text = model_text(prompt)
             if text:
                 language = "Chinese" if re.search(r"[\u3400-\u9fff]", text) else "auto"
                 prepared_prompts += int(runtime.prepare_prompt(text, reference, ref_text, language))
@@ -506,7 +509,7 @@ class Models:
                     kv_workspace_mb=round(runtime.workspace_bytes/1048576, 2))
 
     def synthesize(self, text, reference, ref_text, output, cancelled=None, speed=1.0):
-        from .tts import POLICY, readout_seed, reference_stream, repeatable, speech_text
+        from .tts import POLICY, readout_seed, reference_stream, repeatable, model_text
         from contextlib import nullcontext
         import mlx.core as mx
 
@@ -514,7 +517,7 @@ class Models:
             return {}
         if not 0.5 <= speed <= 2:
             raise ValueError("语速须在 0.5–2 倍之间")
-        text = speech_text(text)
+        text = model_text(text)
         if not text:
             raise ValueError("没有可朗读的文字")
         load_started = time.perf_counter()

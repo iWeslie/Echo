@@ -95,12 +95,13 @@ def test_tiled_prefill_preserves_every_token_and_masks_the_cached_prefix():
             assert evaluated, 'Bulk prefill must still flush bounded working graphs'
 
 
-def first_frame_runtime(eos_first=False, decoder_failure=False):
+def first_frame_runtime(monkeypatch, eos_first=False, decoder_failure=False):
     events = []
 
     class Raw:
         def streaming_step(self, codes):
             events.append(('decode', codes.shape))
+            assert np.all(codes < 8), 'Never gather an EOS token from the audio codebook'
             if decoder_failure:
                 raise ValueError('decoder failed')
             return np.ones((1, 1, 1920), dtype=np.float32)
@@ -136,7 +137,10 @@ def first_frame_runtime(eos_first=False, decoder_failure=False):
         return np.array([[99 if eos_first or len(calls) > 1 else 1]])
 
     owner._sample_token = sample
+    monkeypatch.setattr('voicedock.qwen_sampling.first_codebook',
+        lambda mx, logits, generated, suppress, key: (sample(logits), key))
     core = SimpleNamespace(array=np.array, concatenate=np.concatenate,
+        where=np.where, zeros_like=np.zeros_like,
         eval=lambda *args: events.append(('eval', len(args))),
         random=SimpleNamespace(key=lambda seed: np.array(seed)), uint16=np.uint16)
     runtime = QwenStream(owner, core)
@@ -145,12 +149,12 @@ def first_frame_runtime(eos_first=False, decoder_failure=False):
     runtime.prepare = lambda *args: None
     runtime._restore_decoder = lambda decoder: None
     runtime._residual = lambda: lambda h, first, key: (
-        np.zeros((1, 16), dtype=np.int32), np.zeros((1, 1, 4)), key)
+        np.full((1, 16), int(first[0, 0]), dtype=np.int32), np.zeros((1, 1, 4)), key)
     return owner, runtime, events
 
 
-def test_first_packet_uses_one_gpu_wait_and_is_not_emitted_twice():
-    owner, runtime, events = first_frame_runtime()
+def test_first_packet_uses_one_gpu_wait_and_is_not_emitted_twice(monkeypatch):
+    owner, runtime, events = first_frame_runtime(monkeypatch)
     packets = list(runtime.generate('测试', 'reference.wav', '参考', 'Chinese'))
     assert len(packets) == 1 and packets[0].audio.size == 1920
     assert events[:2] == [('decode', (1, 16, 1)), ('eval', 5)]
@@ -159,24 +163,24 @@ def test_first_packet_uses_one_gpu_wait_and_is_not_emitted_twice():
     assert runtime.timings['first_pipeline_ms'] > 0
 
 
-def test_first_eos_never_publishes_the_speculatively_decoded_frame():
-    owner, runtime, events = first_frame_runtime(eos_first=True)
+def test_first_eos_never_publishes_the_speculatively_decoded_frame(monkeypatch):
+    owner, runtime, events = first_frame_runtime(monkeypatch, eos_first=True)
     assert list(runtime.generate('测试', 'reference.wav', '参考', 'Chinese')) == []
     assert events[-1] == ('reset',)
     assert runtime.codes_digest is None
 
 
-def test_cancelling_after_first_packet_releases_streaming_state():
-    owner, runtime, events = first_frame_runtime()
+def test_cancelling_after_first_packet_releases_streaming_state(monkeypatch):
+    owner, runtime, events = first_frame_runtime(monkeypatch)
     stream = runtime.generate('测试', 'reference.wav', '参考', 'Chinese')
     assert next(stream).audio.size == 1920
     stream.close()
     assert events[-1] == ('reset',)
 
 
-def test_first_decode_failure_releases_streaming_state():
+def test_first_decode_failure_releases_streaming_state(monkeypatch):
     import pytest
-    owner, runtime, events = first_frame_runtime(decoder_failure=True)
+    owner, runtime, events = first_frame_runtime(monkeypatch, decoder_failure=True)
     with pytest.raises(ValueError, match='decoder failed'):
         list(runtime.generate('测试', 'reference.wav', '参考', 'Chinese'))
     assert events[-1] == ('reset',)

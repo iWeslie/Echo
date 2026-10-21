@@ -363,6 +363,7 @@ class QwenStream:
 
     def generate(self, text, reference, transcript, language, cancelled=None, seed=0):
         from types import SimpleNamespace
+        from .qwen_sampling import first_codebook
         mx, model = self.mx, self.owner()
         self.codes_digest = None
         self.workspace_reused = False
@@ -411,8 +412,7 @@ class QwenStream:
                     logits, hidden = self._prefill(emb, cache)
                 else:
                     logits, hidden = t(emb, cache=cache)
-                first = model._sample_token(logits, temperature=0, top_k=50, top_p=1,
-                    repetition_penalty=1.5, generated_tokens=generated or None, suppress_tokens=suppress)
+                first, key = first_codebook(mx, logits, generated, suppress, key)
                 is_eos = first[0, 0] == cfg.codec_eos_token_id
                 codes, codec, key = residual(hidden[:, -1:, :], first, key)
                 emb = codec + (trailing[:, step:step+1] if step < trailing.shape[1] else pad)
@@ -423,7 +423,11 @@ class QwenStream:
                     # Waiting on its codes first introduced another host/GPU
                     # round trip on the latency-critical first packet. EOS is
                     # still checked before publishing any audio.
-                    first_wave = raw.streaming_step(codes[:, :, None]).squeeze(1)[0]
+                    # EOS is a talker token, not a valid tokenizer code. Keep
+                    # the speculative decoder gather in range; its private
+                    # waveform is discarded when EOS is true below.
+                    safe_codes = mx.where(is_eos, mx.zeros_like(codes), codes)
+                    first_wave = raw.streaming_step(safe_codes[:, :, None]).squeeze(1)[0]
                     mx.eval(emb, codes, is_eos, key, first_wave)
                 else:
                     mx.eval(emb, codes, is_eos, key)

@@ -13,8 +13,9 @@ import threading
 import unicodedata
 
 from .text import CLOSERS, SentenceSplitter, clean_text
+from .prosody import spoken_word_cues, word_safe_cut
 
-POLICY = "reference-stream-v5"
+POLICY = "reference-prosody-v6"
 _history_lock = threading.Lock()
 _history_loggers = {}
 NUMBER = "〇零一二三四五六七八九十百千万两0123456789"
@@ -58,6 +59,11 @@ def speech_text(text):
     text = re.sub(r"[，,]{2,}", "，", text)
     text = re.sub(r"[，,](?=[。！？!?；;])", "", text)
     return text.strip(" ，,")
+
+
+def model_text(text):
+    """Keep pronunciation cues inside inference, away from displayed text."""
+    return spoken_word_cues(speech_text(text))
 
 
 class SpeechSplitter(SentenceSplitter):
@@ -121,6 +127,7 @@ class SpeechSplitter(SentenceSplitter):
                     if match.start() < cut < match.end():
                         cut = match.start() if match.start() > 0 else match.end()
                         break
+                cut = word_safe_cut(self.buffer, cut)
             elif final:
                 cut = len(self.buffer)
             else:

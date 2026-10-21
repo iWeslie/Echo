@@ -6,6 +6,8 @@
 
 最新音色流式合成优化与未完成项见 [低延迟验收记录](docs/tts-streaming-acceptance.md)。当前桌面负载下的持续供给和每句 200 ms 目标仍未全部通过；接口首包、冷准备和实际声学起声分别记录。
 
+“先生成”词边界、保守韵律采样和三档模型复测见 [中文朗读修正](docs/tts-semantic-prosody.md)。发音提示只进入推理，界面文字保留原样；任意多音字与主观自然度尚未全部验收。
+
 ## 使用
 
 打开 `outputs/VoiceDock.app`。本机安装包位于 `outputs/VoiceDock-0.1.0-arm64.dmg`。App 内置 Python 运行时、锁定依赖与 ffmpeg，不依赖终端环境启动。打包版使用本机 Application Support 保存模型与项目；开发版可以使用仓库的 `runtime/`。其他 Mac 首次使用需要下载模型。
