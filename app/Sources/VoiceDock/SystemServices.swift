@@ -219,6 +219,12 @@ final class AudioRing: @unchecked Sendable {
   private var expectingMore = false
   private var didStart = false
   private var playedSegments = Set<Int>()
+  private var priorityActivity: NSObjectProtocol?
+  var realtimePriorityActive: Bool { priorityActivity != nil }
+  private func endPriorityActivity() {
+    if let priorityActivity { ProcessInfo.processInfo.endActivity(priorityActivity) }
+    priorityActivity = nil
+  }
   var segment = 0
   var onStart: ((Double) -> Void)?
   var onFinish: ((Double) -> Void)?
@@ -230,13 +236,19 @@ final class AudioRing: @unchecked Sendable {
   }
   func beginStream() {
     stop()
+    priorityActivity = ProcessInfo.processInfo.beginActivity(
+      options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+      reason: "Streaming speech playback")
     expectingMore = true
     didStart = false
     playedSegments = []
   }
   func finishStream() {
     expectingMore = false
-    if queued == 0 && didStart { onFinish?(ProcessInfo.processInfo.systemUptime * 1000) }
+    if queued == 0 {
+      endPriorityActivity()
+      if didStart { onFinish?(ProcessInfo.processInfo.systemUptime * 1000) }
+    }
   }
   func append(_ data: Data) throws {
     guard
@@ -282,7 +294,10 @@ final class AudioRing: @unchecked Sendable {
         }
         if self.playedSegments.insert(index).inserted { self.onSegment?(index) }
         self.queued = max(0, self.queued - 1)
-        if self.queued == 0 && !self.expectingMore { self.onFinish?(actualEnd) }
+        if self.queued == 0 && !self.expectingMore {
+          self.endPriorityActivity()
+          self.onFinish?(actualEnd)
+        }
       }
     }
   }
@@ -338,6 +353,7 @@ final class AudioRing: @unchecked Sendable {
   }
   func stop() {
     generation += 1
+    endPriorityActivity()
     queued = 0
     expectingMore = false
     player.stop()

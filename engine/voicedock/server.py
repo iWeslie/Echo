@@ -23,6 +23,16 @@ from .context_worker_client import worker as correction_worker
 from .memory_usage import MemoryHistory, process_memory
 MEMORY_HISTORY = None
 _MEMORY_LOCK = threading.Lock()
+_TTS_WARM_UNTIL = 0.0
+_TTS_WARM_CANCELLED = threading.Event()
+
+
+class _WarmSpeechGate:
+    def is_set(self):
+        return INTERACTIVE.is_set() or _TTS_WARM_CANCELLED.is_set()
+
+
+_TTS_WARM_GATE = _WarmSpeechGate()
 
 TOKEN = os.environ.get("VOICEDOCK_TOKEN") or secrets.token_urlsafe(32)
 CONFIG = dict(
@@ -264,12 +274,21 @@ async def memory_pressure(payload: dict | None = None):
         raise ValueError('无效内存压力级别')
     await correction_worker.set_memory_pressure(level != 'normal')
     if level == 'normal':
+        _TTS_WARM_CANCELLED.clear()
         return dict(released=[],background_paused=correction_worker.realtime_limited)
+    if level == 'critical':
+        _TTS_WARM_CANCELLED.set()
     for job in studio.JOBS.values():
         if job.get("kind") == "pipeline" and job.get("state") == "running": job["cancel"] = True
     released = []
+    from .memory_usage import available_memory_mb
+    headroom = available_memory_mb()
+    keep_prepared = (level == 'warning' and time.monotonic() < _TTS_WARM_UNTIL
+                     and headroom is not None and headroom >= 2048)
     for mid in list(models.loaded):
         role = models.entry(mid)["role"]
+        if role == 'tts' and mid == models.active_tts and keep_prepared:
+            continue
         if role in ["aligner","overlap"] or (not INTERACTIVE.is_set() and role in ["tts","llm"]):
             await compute(models.unload,mid)
             released.append(mid)
@@ -712,7 +731,92 @@ async def asr_session(ws, events, start=None):
     await session(ws, events, start or await ws.receive_json(), CONFIG)
 
 
+@app.post("/v1/tts/prepare")
+async def prepare_speech(payload: dict):
+    # Yield optional correction weights before measuring admission headroom.
+    # A live Fn session retains priority and never waits for this background work.
+    requested = time.monotonic()
+    if INTERACTIVE.is_set():
+        return await _prepare_speech(payload, requested)
+    async with correction_worker.speech_scope():
+        return await _prepare_speech(payload, requested)
+
+
+async def _prepare_speech(payload: dict, requested):
+    global _TTS_WARM_UNTIL
+    from .memory_usage import available_memory_mb, system_memory_pressure_level
+    from .tts import record_synthesis
+    available = available_memory_mb()
+    pressure, interactive = system_memory_pressure_level(), INTERACTIVE.is_set()
+    state = dict(created_at=store.now(), available_mb=available, pressure=pressure, interactive=interactive)
+    # An existing model needs only bounded planning buffers. A cold quality
+    # load still leaves about 2 GiB at warning admission. Critical pressure
+    # always wins, and background work checks the live-input gate between calls.
+    resident = models.active_tts in models.loaded
+    target_model = models.active_tts
+    minimum = 2048 if resident else (5120 if pressure == 2 else 4096)
+    insufficient = (available is None and pressure == 2) or (available is not None and available < minimum)
+    unrecovered_critical = _TTS_WARM_CANCELLED.is_set() and pressure not in (1, 2)
+    if interactive or pressure == 4 or insufficient or unrecovered_critical:
+        result = dict(prepared=False, deferred=True)
+        await asyncio.to_thread(record_synthesis, store.ROOT, dict(state, **result), True)
+        return result
+    voice = store.voice(payload.get("voice_id"))
+    index = max(0, min(int(payload.get("reference_index", 0)), len(voice["references"])-1))
+    ref = voice["references"][index]
+    preview = payload.get("preview_text", "")
+    if not isinstance(preview, str) or len(preview) > 4000:
+        raise ValueError("试听预备文本须为最多 4000 字的文字")
+    from .tts import SpeechSplitter
+    prompts = [clean_text(text) for text in SpeechSplitter().feed(preview, final=True)][:16]
+    _TTS_WARM_CANCELLED.clear()
+    _TTS_WARM_UNTIL = time.monotonic() + 45
+    try:
+        preparing_started = requested
+        def work():
+            from .process_activity import ProcessActivity
+            with ProcessActivity() as activity:
+                arguments = (store.ROOT / "voices" / voice["id"] / ref["audio"], ref["text"])
+                value = models.prepare_tts(*arguments, prompts=prompts, cancelled=_TTS_WARM_GATE)
+                value["helper_activity"] = bool(activity.token)
+                return value
+        result = await compute(work)
+        # A critical notification can arrive while loading a model which was
+        # absent from the notification handler's initial snapshot. Drain this
+        # work before releasing that late allocation on the same model owner.
+        if not result.get("prepared") and _TTS_WARM_CANCELLED.is_set() and target_model in models.loaded:
+            await compute(models.unload, target_model)
+            result["released_after_critical"] = True
+        _TTS_WARM_UNTIL = time.monotonic() + 45 if result.get("prepared") else 0.0
+        result["ready_ms"] = round((time.monotonic() - preparing_started) * 1000, 2)
+    except Exception as error:
+        # Keep text private even when tokenizer/prefill errors quote inputs.
+        message = str(error).replace(ref["text"], "<reference>").replace(str(store.ROOT), "<data>")
+        for private_text in [preview, *prompts]:
+            if private_text: message = message.replace(private_text, "<preview>")
+        if preview:
+            message = "试听文字预备失败"  # Exceptions can also quote only part of a draft.
+        message = message[:400]
+        import traceback
+        frames = [dict(file=Path(x.filename).name, function=x.name, line=x.lineno)
+                  for x in traceback.extract_tb(error.__traceback__)[-5:]]
+        await asyncio.to_thread(record_synthesis, store.ROOT,
+            dict(state, prepared=False, error_type=type(error).__name__, message=message, frames=frames), True)
+        raise
+    await asyncio.to_thread(record_synthesis, store.ROOT, dict(state, **result), True)
+    return result
+
+
 async def synthesize_segment(events, text, vid, index, cancelled, speed=1.0, reference_index=0):
+    started = time.monotonic()
+    async with correction_worker.speech_scope():
+        return await _synthesize_segment(events, text, vid, index, cancelled, speed, reference_index, started)
+
+
+async def _synthesize_segment(events, text, vid, index, cancelled, speed, reference_index, started):
+    if index == 0:
+        events.tts_supply_end = None
+        events.tts_supply_gap_ms = 0.0
     voice = store.voice(vid)
     reference_index = max(0, min(int(reference_index), len(voice["references"])-1))
     ref = voice["references"][reference_index]
@@ -722,7 +826,6 @@ async def synthesize_segment(events, text, vid, index, cancelled, speed=1.0, ref
     all_audio = []
     rate = 24000
     first = None
-    started = time.monotonic()
     synthesis = {}
     await events.send("segment", index=index, text=text)
 
@@ -745,8 +848,12 @@ async def synthesize_segment(events, text, vid, index, cancelled, speed=1.0, ref
             # Scope donation to this phrase; visual rendering keeps its higher
             # interactive class, and no priority survives cancel/failure.
             from .scheduling import SpeechPriority
-            result = SpeechPriority(live_quality=0x19).run(models.synthesize, (
-                clean_text(text), path, ref["text"], output, cancelled, speed))
+            from .process_activity import ProcessActivity
+            with ProcessActivity() as activity:
+                result = SpeechPriority(live_quality=0x19).run(models.synthesize, (
+                    clean_text(text), path, ref["text"], output, cancelled, speed))
+                if isinstance(result, dict):
+                    result["helper_activity"] = bool(activity.token)
             if isinstance(result, dict):
                 synthesis.update(result)
         except Exception as e:
@@ -781,7 +888,13 @@ async def synthesize_segment(events, text, vid, index, cancelled, speed=1.0, ref
             all_audio.append(pcm)
             for offset in range(0, len(pcm), 4800):
                 if cancelled.is_set(): break
-                await events.ws.send_bytes(pcm[offset : offset + 4800])
+                packet = pcm[offset : offset + 4800]
+                await events.ws.send_bytes(packet)
+                sent = time.monotonic()
+                previous = getattr(events, "tts_supply_end", None)
+                if previous is not None:
+                    events.tts_supply_gap_ms = max(events.tts_supply_gap_ms, max(0.0, sent-previous)*1000)
+                events.tts_supply_end = max(previous or sent, sent) + len(packet)/(rate*2)
         await task
     finally:
         if not completed:
@@ -801,6 +914,7 @@ async def synthesize_segment(events, text, vid, index, cancelled, speed=1.0, ref
         first_audio_mono_ms=started * 1000 + (first or 0),
         rtf=(time.monotonic() - started) / max(duration, 0.001),
         duration_s=duration,
+        max_pcm_supply_gap_ms=round(getattr(events, "tts_supply_gap_ms", 0.0), 2),
         synthesis=synthesis,
     )
     from .tts import record_synthesis

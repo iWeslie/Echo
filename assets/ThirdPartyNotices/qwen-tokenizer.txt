@@ -1,0 +1,9 @@
+The Qwen2 tokenizer construction in voicedock/qwen_loader.py is adapted from
+transformers/models/qwen2/tokenization_qwen2.py.
+
+Copyright 2024 The Qwen team, Alibaba Group and The HuggingFace Inc. team.
+All rights reserved. Licensed under the Apache License, Version 2.0.
+See transformers-Apache-2.0.txt in this directory for the complete license.
+
+Only the tokenizer construction and encode interface are adapted. The model's
+original vocabulary, merge rules, normalization and special-token IDs are used.

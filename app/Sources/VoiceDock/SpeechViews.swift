@@ -2,11 +2,25 @@ import SwiftUI
 
 struct PlaygroundView: View {
   @EnvironmentObject private var store: AppState
+  @EnvironmentObject private var engine: EngineClient
+  @State private var applicationHidden = NSApp.isHidden
   @AppStorage("playgroundText") private var text = "你好，欢迎来到 VoiceDock。把想说的话写在这里，让每一个句子，自然地发声。"
   @State private var comparing = false
   @State private var inspecting = false
+  @State private var voiceReady = false
+  @State private var preparingVoice = false
+  @State private var preparationDeferred = false
   @SceneStorage("playgroundSpeed") private var speed = 1.0
   @SceneStorage("playgroundVolume") private var volume = 0.8
+  private var playbackStatus: String {
+    if store.remotePlaying { return "机器人任务 · \(store.remoteVoiceName)" }
+    if store.preparingSpeech { return "正在生成" }
+    if store.synthesizing { return "正在播放" }
+    if preparingVoice { return "正在准备音色…" }
+    if voiceReady { return "声音已就绪" }
+    if preparationDeferred { return "等待空闲内存…" }
+    return "准备就绪"
+  }
   var body: some View {
     VSplitView {
       VStack(alignment: .leading, spacing: 0) {
@@ -71,7 +85,7 @@ struct PlaygroundView: View {
     .safeAreaInset(edge: .bottom, spacing: 0) {
       BottomBar {
         Image(systemName:store.preparingSpeech ? "waveform" : store.synthesizing ? "speaker.wave.2" : "speaker").foregroundStyle(.secondary)
-        Text(store.remotePlaying ? "机器人任务 · \(store.remoteVoiceName)" : store.preparingSpeech ? "正在生成" : store.synthesizing ? "正在播放" : "准备就绪")
+        Text(playbackStatus)
           .foregroundStyle(.secondary).lineLimit(1)
         Spacer()
         if store.duration > 0 { Text("\(store.duration,specifier:"%.1f") 秒").monospacedDigit().foregroundStyle(.secondary) }
@@ -84,6 +98,33 @@ struct PlaygroundView: View {
     }
     .onChange(of: store.compactNavigationExpanded, initial: true) { _, expanded in
       if expanded { inspecting = false }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didHideNotification)) { _ in
+      applicationHidden = true
+    }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didUnhideNotification)) { _ in
+      applicationHidden = false
+    }
+    .task(id: "\(engine.state)|\(store.selectedVoice)|\(store.selectedReference)|\(applicationHidden)|\(text)") {
+      voiceReady = false
+      preparingVoice = false
+      preparationDeferred = false
+      // Debounce typing. This plans existing text only; no speech is generated
+      // or played until the user presses Play.
+      do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+      while !Task.isCancelled && !applicationHidden && !store.selectedVoice.isEmpty && store.engine.port > 0 {
+        if !store.recording && !store.synthesizing && !store.conversing {
+          preparingVoice = !voiceReady
+          let response = try? await store.engine.raw("/v1/tts/prepare", body: [
+            "voice_id": store.selectedVoice, "reference_index": store.selectedReference,
+            "preview_text": String(text.prefix(4000))])
+          guard !Task.isCancelled else { return }
+          voiceReady = response?["prepared"] as? Bool ?? false
+          preparationDeferred = response?["deferred"] as? Bool ?? false
+          preparingVoice = false
+        }
+        do { try await Task.sleep(for: .seconds(25)) } catch { return }
+      }
     }
     .inspector(isPresented: $inspecting) {
       PlaygroundInspector(speed: $speed, volume: $volume, comparing: $comparing)

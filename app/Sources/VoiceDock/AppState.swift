@@ -320,6 +320,9 @@ import SwiftUI
     do { try await work() } catch { self.error = error.localizedDescription }
   }
   func prepareMicrophone() {
+    // Focus/permission notifications must not reconfigure a graph currently
+    // playing queued speech: stopping it can strand the last audio buffers.
+    guard !synthesizing else { return }
     permissions.refresh()
     if permissions.microphone && !recording && queuedCapture == nil && !conversationMic && !conversing {
       // Configure the graph without starting microphone I/O.
@@ -796,6 +799,9 @@ import SwiftUI
     rtf = 0
     duration = 0
     audioPath = ""
+    // Output can start the shared graph. Remove an idle prepared input tap
+    // first, so speech playback does not wake capture/conversion work.
+    if !capturingDictation && !conversationMic { capture.park() }
     playback.beginStream()
     playback.onStart = { [weak self] _ in
       guard let self, self.speechGeneration == generation else { return }

@@ -1,5 +1,6 @@
 """One engine-owned process. Warming or cancelling it never blocks ASR's executor."""
 import asyncio
+from contextlib import asynccontextmanager
 import json
 import os
 import sys
@@ -31,10 +32,26 @@ class CorrectionWorker:
         self.memory_budget_limited = False
         self.last_memory_check = 0
         self.main_cancellations = set()
+        self.speech_sessions = 0
 
     @property
     def realtime_limited(self):
-        return self.memory_pressure or self.system_pressure_limited or self.memory_budget_limited or self.latency_limited or time.monotonic() < self.cooldown_until
+        return self.speech_sessions > 0 or self.memory_pressure or self.system_pressure_limited or self.memory_budget_limited or self.latency_limited or time.monotonic() < self.cooldown_until
+
+    @asynccontextmanager
+    async def speech_scope(self):
+        """Release optional correction weights; never disable the user's setting.
+
+        This also prevents an unfinished startup warm-up from respawning while
+        foreground speech owns the GPU. The next ASR session may prepare again.
+        """
+        self.speech_sessions += 1
+        try:
+            if self.speech_sessions == 1:
+                await self.close()
+            yield
+        finally:
+            self.speech_sessions -= 1
 
     def pause_review(self):
         if self.pause_task is None or self.pause_task.done():

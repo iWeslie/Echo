@@ -3,6 +3,33 @@ import XCTest
 @testable import VoiceDock
 
 final class SpeechPlaybackTests: XCTestCase {
+  @MainActor func testFocusPreparationCannotStrandQueuedSpeechOnSharedGraph() async throws {
+    let store = AppState()
+    defer { store.playback.stop(); store.capture.stop() }
+    store.synthesizing = true
+    var finished = false
+    store.playback.onFinish = { _ in finished = true }
+    store.playback.beginStream()
+    try store.playback.append(Data(repeating: 0, count: 24000))
+    store.playback.finishStream()
+    XCTAssertTrue(store.capture.engine.isRunning)
+    // This is also called when the user returns to the app during playback.
+    store.prepareMicrophone()
+    XCTAssertTrue(store.capture.engine.isRunning)
+    for _ in 0..<60 where !finished { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertTrue(finished, "Focus preparation must leave queued buffers playing")
+  }
+  @MainActor func testSpeechPriorityCoversPreparationAndEndsOnEmptyFinishOrCancel() {
+    let playback = AudioPlayback()
+    playback.beginStream()
+    XCTAssertTrue(playback.realtimePriorityActive)
+    playback.finishStream()
+    XCTAssertFalse(playback.realtimePriorityActive)
+    playback.beginStream()
+    XCTAssertTrue(playback.realtimePriorityActive)
+    playback.stop()
+    XCTAssertFalse(playback.realtimePriorityActive)
+  }
   @MainActor func testStreamingStartsBeforeFinalMessageAndFinishesAfterLastPacket() async throws {
     let playback = AudioPlayback()
     defer { playback.stop() }

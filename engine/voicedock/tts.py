@@ -14,7 +14,7 @@ import unicodedata
 
 from .text import CLOSERS, SentenceSplitter, clean_text
 
-POLICY = "reference-stream-v2"
+POLICY = "reference-stream-v5"
 _history_lock = threading.Lock()
 _history_loggers = {}
 NUMBER = "〇零一二三四五六七八九十百千万两0123456789"
@@ -144,9 +144,9 @@ def readout_seed(text, reference, ref_text, model):
     return int.from_bytes(digest.digest()[:4], "little")
 
 
-def record_synthesis(root, record):
+def record_synthesis(root, record, preparation=False):
     """Bounded numeric diagnostics; no reference PCM or spoken text in logs."""
-    path = root / "logs" / "synthesis-history.log"
+    path = root / "logs" / ("tts-preparation-history.log" if preparation else "synthesis-history.log")
     with _history_lock:
         logger = _history_loggers.get(path)
         if logger is None:

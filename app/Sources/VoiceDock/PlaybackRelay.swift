@@ -113,6 +113,7 @@ extension AppState {
     firstAudio = 0
     rtf = 0
     audioPath = ""
+    if !capturingDictation && !conversationMic { capture.park() }
     playback.beginStream()
     let id = remotePlaybackID
     playback.onStart = { [weak self] time in

@@ -377,3 +377,68 @@ def test_prewarming_refreshes_idle_time_so_maintenance_does_not_close_a_newly_wa
         assert await worker.prepare()
         assert worker.last_request==1000
     asyncio.run(run())
+
+
+def test_foreground_speech_yields_optional_review_without_changing_user_preference(monkeypatch):
+    from voicedock.context_worker_client import CorrectionWorker
+    async def run():
+        worker = CorrectionWorker()
+        closed = []
+        async def close(): closed.append(True)
+        monkeypatch.setattr(worker, 'close', close)
+        async with worker.speech_scope():
+            assert worker.enabled and worker.realtime_limited
+            assert not await worker.prepare()
+            async with worker.speech_scope():
+                assert worker.speech_sessions == 2
+                assert closed == [True]
+            assert worker.realtime_limited
+        assert worker.enabled and not worker.realtime_limited
+        assert worker.speech_sessions == 0
+    asyncio.run(run())
+
+
+def test_cancelled_background_shutdown_cannot_leave_speech_reservation_stuck(monkeypatch):
+    from voicedock.context_worker_client import CorrectionWorker
+    async def run():
+        worker = CorrectionWorker()
+        entered = asyncio.Event()
+        async def close():
+            entered.set()
+            await asyncio.Event().wait()
+        monkeypatch.setattr(worker, 'close', close)
+        async def speak():
+            async with worker.speech_scope():
+                raise AssertionError('Shutdown has not completed')
+        task = asyncio.create_task(speak())
+        await entered.wait()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        assert worker.speech_sessions == 0 and worker.enabled
+    asyncio.run(run())
+
+
+def test_synthesis_failure_releases_optional_review_reservation(monkeypatch):
+    from voicedock.context_worker_client import CorrectionWorker
+    async def run():
+        worker = CorrectionWorker()
+        async def close(): pass
+        monkeypatch.setattr(worker, 'close', close)
+        with pytest.raises(ValueError):
+            async with worker.speech_scope():
+                raise ValueError('Synthesis failed')
+        assert worker.speech_sessions == 0 and not worker.realtime_limited
+    asyncio.run(run())
+
+
+def test_first_packet_clock_includes_optional_worker_shutdown(monkeypatch):
+    from voicedock import server
+    async def run():
+        async def close(): await asyncio.sleep(.03)
+        async def synthesize(*args):
+            return (server.time.monotonic() - args[-1]) * 1000
+        monkeypatch.setattr(server.correction_worker, 'close', close)
+        monkeypatch.setattr(server, '_synthesize_segment', synthesize)
+        assert await server.synthesize_segment(None, '测试', 'voice', 0, None) >= 30
+        assert server.correction_worker.speech_sessions == 0
+    asyncio.run(run())

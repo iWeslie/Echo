@@ -327,7 +327,7 @@ class Models:
 
                 self.active_llm = mid
             else:
-                from mlx_audio.tts.utils import load_model
+                from .qwen_loader import load_model
 
                 self.active_tts = mid
             for old in list(self.loaded):
@@ -384,6 +384,109 @@ class Models:
             for x in items
         ]
 
+    def _tts_runtime(self, reference, ref_text):
+        import mlx.core as mx
+        from importlib.metadata import version
+        from .qwen_stream import QwenStream
+        from .reference_window import prepare
+        from .memory_usage import system_memory_pressure_level
+        model = self.loaded[self.active_tts]
+        if getattr(model, "talker", None) is None:
+            return None
+        had_aligner = "aligner" in self.loaded
+        try:
+            window = prepare(reference, ref_text, self.align, ROOT / "cache/tts-reference/windows",
+                self.entry("aligner")["revision"], allow_compute=system_memory_pressure_level() in (None, 1))
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+            window = None  # Full, verified reference remains the safe fallback.
+        finally:
+            if not had_aligner and "aligner" in self.loaded:
+                self.unload("aligner")
+        runtime = self.tts_streams.get(self.active_tts)
+        if runtime is None:
+            identity = ":".join((self.active_tts, self.entry(self.active_tts)["revision"],
+                                 version("mlx"), version("mlx-audio")))
+            runtime = self.tts_streams[self.active_tts] = QwenStream(model, mx,
+                ROOT / "cache/tts-reference" / self.active_tts / "reference.safetensors", identity, window)
+        runtime.window = window
+        return runtime
+
+    def prepare_tts(self, reference, ref_text, prompts=(), cancelled=None):
+        """Warm conditions/kernels only. No utterance or PCM is sent or saved."""
+        import mlx.core as mx
+        from .tts import readout_seed
+        if cancelled is not None and cancelled.is_set():
+            return dict(prepared=False, deferred=True)
+        start = time.perf_counter()
+        cold = self.active_tts not in self.loaded
+        load_started = time.perf_counter()
+        self.load(self.active_tts)
+        load_ms = (time.perf_counter()-load_started)*1000
+        runtime = self._tts_runtime(reference, ref_text)
+        if runtime is None:
+            return dict(prepared=False)
+        source = None
+        for language in ("auto", "Chinese"):
+            if cancelled is not None and cancelled.is_set():
+                return dict(prepared=False, deferred=True)
+            runtime.prepare(reference, ref_text, language)
+            source = source or runtime.reference_source
+        model = self.loaded[self.active_tts]
+        if not getattr(runtime, "kernels_ready", False):
+            hidden = mx.zeros((1, 1, model.config.talker_config.hidden_size), runtime.reference['prefix'].dtype)
+            # Cached-prefix attention uses an explicit rectangular mask, unlike
+            # reference preparation's uncached causal attention. Warm that
+            # actual path too; dummy target states are discarded immediately.
+            for states in runtime.prefix_variants.values():
+                for length in (32, 64, 66):
+                    if cancelled is not None and cancelled.is_set():
+                        return dict(prepared=False, deferred=True)
+                    cache = model.talker.make_cache()
+                    for item, state in zip(cache, states):
+                        item.state = tuple(mx.array(value) for value in state)
+                    prompt = mx.zeros((1, length, hidden.shape[-1]), hidden.dtype)
+                    logits, value = runtime._prefill(prompt, cache)
+                    mx.eval(logits, value, [item.state for item in cache])
+                    runtime.keep_workspace(cache)
+                # Ordinary frame generation has one query and no causal mask.
+                # Prefill-only warming misses its GEMV/attention specializations
+                # and can defer their first compilation until after audio starts.
+                if cancelled is not None and cancelled.is_set():
+                    return dict(prepared=False, deferred=True)
+                logits, value = model.talker(hidden, cache=cache)
+                mx.eval(logits, value, [item.state for item in cache])
+                runtime.keep_workspace(cache)
+            if cancelled is not None and cancelled.is_set():
+                return dict(prepared=False, deferred=True)
+            key = mx.random.key(readout_seed("", reference, ref_text, self.active_tts))
+            mx.eval(runtime._residual()(hidden, mx.array([[0]], mx.int32), key))
+            raw = model.speech_tokenizer.decoder.reset_streaming_state.__self__
+            try:
+                for count in (1, 2, 3):
+                    if cancelled is not None and cancelled.is_set():
+                        return dict(prepared=False, deferred=True)
+                    runtime._restore_decoder(raw)
+                    mx.eval(raw.streaming_step(runtime.reference['codes'][..., :count]))
+            finally:
+                raw.reset_streaming_state()
+            runtime.kernels_ready = True
+        from .tts import speech_text
+        import re
+        prepared_prompts = 0
+        for prompt in prompts[:16]:
+            if cancelled is not None and cancelled.is_set():
+                break  # A live Fn/Play request takes the next model-owner slot.
+            text = speech_text(prompt)
+            if text:
+                language = "Chinese" if re.search(r"[\u3400-\u9fff]", text) else "auto"
+                prepared_prompts += int(runtime.prepare_prompt(text, reference, ref_text, language))
+        self.last_tts = time.monotonic()
+        return dict(prepared=True, model=self.active_tts, prepare_ms=round((time.perf_counter()-start)*1000, 2),
+                    cold=cold, load_ms=round(load_ms, 2), reference_source=source,
+                    context_frames=int(runtime.reference['codes'].shape[-1]),
+                    prepared_prompts=prepared_prompts, prompt_cache_mb=round(runtime.prompt_bytes/1048576, 2),
+                    kv_workspace_mb=round(runtime.workspace_bytes/1048576, 2))
+
     def synthesize(self, text, reference, ref_text, output, cancelled=None, speed=1.0):
         from .tts import POLICY, readout_seed, reference_stream, repeatable, speech_text
         from contextlib import nullcontext
@@ -396,14 +499,13 @@ class Models:
         text = speech_text(text)
         if not text:
             raise ValueError("没有可朗读的文字")
+        load_started = time.perf_counter()
         self.load(self.active_tts)
+        load_ms = (time.perf_counter() - load_started) * 1000
         model = self.loaded[self.active_tts]
-        runtime = None
-        if getattr(model, "talker", None) is not None:
-            from .qwen_stream import QwenStream
-            runtime = self.tts_streams.get(self.active_tts)
-            if runtime is None:
-                runtime = self.tts_streams[self.active_tts] = QwenStream(model, mx)
+        planning_started = time.perf_counter()
+        runtime = self._tts_runtime(reference, ref_text)
+        planning_ms = (time.perf_counter()-planning_started)*1000
         self.last_tts = time.monotonic()
         seed = readout_seed(text, reference, ref_text, self.active_tts)
         args = dict(text=text, ref_audio=str(reference), ref_text=ref_text)
@@ -427,9 +529,9 @@ class Models:
         chunk_levels = []
         try:
             context = nullcontext({}) if runtime else reference_stream(model, mx)
-            with repeatable(mx, seed), context as conditioning:
+            with (nullcontext() if runtime else repeatable(mx, seed)), context as conditioning:
                 if runtime:
-                    generator = runtime.generate(text, reference, ref_text, args.get("lang_code", "auto"), cancelled)
+                    generator = runtime.generate(text, reference, ref_text, args.get("lang_code", "auto"), cancelled, seed=seed)
                 else:
                     generator = model.generate(**args)
                 try:
@@ -461,6 +563,13 @@ class Models:
                 tempo.close()
             self.last_tts = time.monotonic()
         return dict(policy=POLICY, seed=seed,
+                    load_ms=round(load_ms, 2),
+                    reference_plan_ms=round(planning_ms, 2),
+                    timings={k: round(v, 2) for k, v in runtime.timings.items()} if runtime else {},
+                    reference_source=runtime.reference_source if runtime else "upstream",
+                    codes_sha256=runtime.codes_digest if runtime else None,
+                    prompt_cache_hit=runtime.prompt_hit if runtime else False,
+                    kv_workspace_reused=runtime.workspace_reused if runtime else False,
                     reference_cache_hit=conditioning.get("cache_hit", False),
                     reference_conditioned=conditioning.get("primed_tokens", 0) > 0,
                     reference_tokens=conditioning.get("primed_tokens", 0),

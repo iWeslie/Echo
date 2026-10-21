@@ -31,6 +31,9 @@ import Security
     intentionalStop = false
     onDebugEvent?(recovering ? "engine_restarting" : "engine_starting", ["restart_attempt": restarts])
     let p = Process()
+    // The helper serves a user waiting for speech. Give the spawned process
+    // that service class before launch; phrase/hold scopes refine it later.
+    p.qualityOfService = .userInitiated
     let stdout = Pipe()
     let stderr = Pipe()
     let bundled = Bundle.main.url(forResource: "Runtime", withExtension: nil)

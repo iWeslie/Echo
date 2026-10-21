@@ -77,6 +77,18 @@ class VoiceDock:
 
         return b"".join([chunk async for chunk in self.stream_say(phrases(), voice_id)])
 
+    async def prepare_voice(self, voice_id=None, reference_index=0, preview_text=""):
+        """Prepare voice/optional known text, without generating an utterance."""
+        if not isinstance(preview_text, str) or len(preview_text) > 4000:
+            raise ValueError("preview_text must be a string of at most 4000 characters")
+        async with httpx.AsyncClient(timeout=180) as client:
+            response = await client.post(self.base + "/v1/tts/prepare",
+                headers={"Authorization": f"Bearer {self.token}"},
+                json=dict(voice_id=voice_id or self.voice_id, reference_index=reference_index,
+                          preview_text=preview_text))
+            response.raise_for_status()
+            return response.json()
+
     async def stream_say(self, text_iter, voice_id=None):
         # Retry connections only before any data is sent. Replaying spoken text after a reconnect duplicates speech.
         ws = await self._open_connection("/robot/v1" if self.robot else "/v1/tts/stream")

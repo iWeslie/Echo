@@ -63,6 +63,173 @@ def test_missing_voice_errors_without_fake_audio():
         assert event["type"] == "error"
 
 
+def test_voice_preparation_has_no_audio_and_defers_to_foreground_speech(monkeypatch):
+    from voicedock import server, memory_usage
+    from voicedock.models import models
+    voice = dict(id="voice_prepare", name="Prepare", references=[dict(audio="ref.wav", text="参考声音")])
+    store.save_voice(voice)
+    calls = []
+    def prepare(path, text, **kwargs):
+        calls.append((path, text))
+        return dict(prepared=True, prepare_ms=24)
+    monkeypatch.setattr(models, "prepare_tts", prepare)
+    monkeypatch.setattr(memory_usage, "available_memory_mb", lambda: 12000)
+    monkeypatch.setattr(memory_usage, "system_memory_pressure_level", lambda: 1)
+    monkeypatch.setattr(server.INTERACTIVE, "is_set", lambda: False)
+    response = client.post("/v1/tts/prepare", json=dict(voice_id=voice["id"]))
+    assert response.json()["prepared"] and response.json()["prepare_ms"] == 24
+    assert len(calls) == 1 and calls[0][1] == "参考声音"
+    monkeypatch.setattr(server.INTERACTIVE, "is_set", lambda: True)
+    assert client.post("/v1/tts/prepare", json=dict(voice_id=voice["id"])).json() == dict(prepared=False, deferred=True)
+    assert len(calls) == 1
+
+
+def test_preview_plans_complete_spoken_phrases_without_synthesizing(monkeypatch):
+    from voicedock import server, memory_usage
+    voice = dict(id="voice_preview", references=[dict(audio="ref.wav", text="参考声音")])
+    store.save_voice(voice)
+    calls = []
+    def prepare(path, text, *, prompts, cancelled):
+        calls.append((prompts, cancelled))
+        return dict(prepared=True, prepared_prompts=len(prompts))
+    monkeypatch.setattr(server.models, "prepare_tts", prepare)
+    monkeypatch.setattr(server.models, "synthesize", lambda *a, **kw: pytest.fail('Preparation must not generate audio'))
+    monkeypatch.setattr(memory_usage, "available_memory_mb", lambda: 12000)
+    monkeypatch.setattr(memory_usage, "system_memory_pressure_level", lambda: 1)
+    monkeypatch.setattr(server.INTERACTIVE, "is_set", lambda: False)
+    response = client.post('/v1/tts/prepare', json=dict(
+        voice_id=voice['id'], preview_text='第一句。第二句。'))
+    assert response.status_code == 200 and response.json()['prepared_prompts'] == 2
+    assert calls == [(['第一句。', '第二句。'], server._TTS_WARM_GATE)]
+    assert client.post('/v1/tts/prepare', json=dict(voice_id=voice['id'], preview_text='字'*4001)).status_code == 400
+    assert client.post('/v1/tts/prepare', json=dict(voice_id=voice['id'], preview_text=42)).status_code == 400
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("pressure,headroom,prepared", [
+    (1, 4095, False), (1, 4096, True), (2, 5119, False),
+    (2, 5120, True), (2, None, False), (4, 24000, False),
+])
+def test_voice_warmup_respects_real_headroom_under_memory_pressure(monkeypatch, pressure, headroom, prepared):
+    from voicedock import server, memory_usage
+    voice = dict(id="voice_headroom", name="Headroom", references=[dict(audio="ref.wav", text="参考声音")])
+    store.save_voice(voice)
+    calls = []
+    def prepare(*args, **kwargs):
+        calls.append(True)
+        return dict(prepared=True)
+    monkeypatch.setattr(server.models, "prepare_tts", prepare)
+    monkeypatch.setattr(server.models, "loaded", {})
+    monkeypatch.setattr(memory_usage, "available_memory_mb", lambda: headroom)
+    monkeypatch.setattr(memory_usage, "system_memory_pressure_level", lambda: pressure)
+    monkeypatch.setattr(server.INTERACTIVE, "is_set", lambda: False)
+    response = client.post("/v1/tts/prepare", json=dict(voice_id=voice["id"]))
+    assert response.status_code == 200 and response.json()["prepared"] is prepared
+    assert bool(calls) is prepared
+
+
+@pytest.mark.parametrize('headroom,expected', [(2047, False), (2048, True)])
+def test_resident_voice_can_prepare_bounded_text_under_warning(monkeypatch, headroom, expected):
+    from voicedock import server, memory_usage
+    voice = dict(id='voice_resident', references=[dict(audio='ref.wav', text='参考')])
+    store.save_voice(voice)
+    monkeypatch.setattr(server.models, 'loaded', {server.models.active_tts: object()})
+    monkeypatch.setattr(server.models, 'prepare_tts', lambda *a, **kw: dict(prepared=True))
+    monkeypatch.setattr(memory_usage, 'available_memory_mb', lambda: headroom)
+    monkeypatch.setattr(memory_usage, 'system_memory_pressure_level', lambda: 2)
+    monkeypatch.setattr(server.INTERACTIVE, 'is_set', lambda: False)
+    assert client.post('/v1/tts/prepare', json=dict(voice_id=voice['id'])).json()['prepared'] is expected
+
+
+def test_optional_correction_yields_before_warmup_admission(monkeypatch):
+    from voicedock import server, memory_usage
+    voice = dict(id='voice_yield_first', references=[dict(audio='ref.wav', text='参考')])
+    store.save_voice(voice)
+    released = []
+    async def close(): released.append(True)
+    monkeypatch.setattr(server.correction_worker, 'close', close)
+    monkeypatch.setattr(server.models, 'loaded', {})
+    monkeypatch.setattr(server.models, 'prepare_tts', lambda *a, **kw: dict(prepared=True))
+    monkeypatch.setattr(memory_usage, 'available_memory_mb', lambda: 6000 if released else 3000)
+    monkeypatch.setattr(memory_usage, 'system_memory_pressure_level', lambda: 2)
+    monkeypatch.setattr(server.INTERACTIVE, 'is_set', lambda: False)
+    assert client.post('/v1/tts/prepare', json=dict(voice_id=voice['id'])).json()['prepared']
+    assert released == [True]
+
+
+def test_preparation_ready_time_includes_yielding_background_worker(monkeypatch):
+    import asyncio
+    from voicedock import server, memory_usage
+    voice = dict(id='voice_total_ready', references=[dict(audio='ref.wav', text='参考')])
+    store.save_voice(voice)
+    async def close(): await asyncio.sleep(.03)
+    monkeypatch.setattr(server.correction_worker, 'close', close)
+    monkeypatch.setattr(server.models, 'prepare_tts', lambda *a, **kw: dict(prepared=True, prepare_ms=1))
+    monkeypatch.setattr(memory_usage, 'available_memory_mb', lambda: 12000)
+    monkeypatch.setattr(memory_usage, 'system_memory_pressure_level', lambda: 1)
+    monkeypatch.setattr(server.INTERACTIVE, 'is_set', lambda: False)
+    result = client.post('/v1/tts/prepare', json=dict(voice_id=voice['id'])).json()
+    assert result['prepare_ms'] == 1 and result['ready_ms'] >= 30
+
+
+@pytest.mark.parametrize('level,headroom,leased,kept', [
+    ('warning', 3000, True, True), ('warning', 2047, True, False),
+    ('warning', 3000, False, False), ('critical', 10000, True, False),
+])
+def test_pressure_preserves_short_voice_lease_but_critical_always_wins(monkeypatch, level, headroom, leased, kept):
+    import time, threading
+    from voicedock import server, memory_usage
+    loaded = {mid: object() for mid in ['asr-standard', 'vad', 'tts-quality', 'aligner']}
+    monkeypatch.setattr(server.models, 'loaded', loaded)
+    monkeypatch.setattr(server.models, 'active_tts', 'tts-quality')
+    monkeypatch.setattr(server.models, 'unload', lambda mid: loaded.pop(mid))
+    monkeypatch.setattr(server, '_TTS_WARM_UNTIL', time.monotonic() + (45 if leased else -1))
+    monkeypatch.setattr(server, '_TTS_WARM_CANCELLED', threading.Event())
+    monkeypatch.setattr(server.correction_worker, 'memory_pressure', False)
+    monkeypatch.setattr(server.correction_worker, 'healthy_decodes', 0)
+    monkeypatch.setattr(memory_usage, 'available_memory_mb', lambda: headroom)
+    monkeypatch.setattr(server.INTERACTIVE, 'is_set', lambda: False)
+    result = client.post('/v1/system/memory-pressure', json=dict(level=level))
+    assert result.status_code == 200
+    assert ('tts-quality' in loaded) is kept
+    assert 'asr-standard' in loaded and 'vad' in loaded and 'aligner' not in loaded
+    assert server._TTS_WARM_GATE.is_set() is (level == 'critical')
+
+
+def test_unknown_pressure_cannot_clear_critical_preparation_stop(monkeypatch):
+    import threading
+    from voicedock import server, memory_usage
+    stopped = threading.Event(); stopped.set()
+    monkeypatch.setattr(server, '_TTS_WARM_CANCELLED', stopped)
+    monkeypatch.setattr(memory_usage, 'available_memory_mb', lambda: 12000)
+    monkeypatch.setattr(memory_usage, 'system_memory_pressure_level', lambda: None)
+    monkeypatch.setattr(server.INTERACTIVE, 'is_set', lambda: False)
+    monkeypatch.setattr(server.models, 'prepare_tts', lambda *a, **kw: pytest.fail('Unknown is not recovery'))
+    assert client.post('/v1/tts/prepare', json=dict(voice_id='unused')).json() == dict(prepared=False, deferred=True)
+    assert stopped.is_set()
+
+
+def test_critical_during_warm_load_releases_model_missed_by_initial_snapshot(monkeypatch):
+    import threading
+    from voicedock import server, memory_usage
+    voice = dict(id='voice_critical_race', references=[dict(audio='ref.wav', text='参考')])
+    store.save_voice(voice)
+    stopped = threading.Event(); loaded = {}
+    def prepare(*args, **kwargs):
+        loaded[server.models.active_tts] = object()
+        stopped.set()
+        return dict(prepared=False, deferred=True)
+    monkeypatch.setattr(server, '_TTS_WARM_CANCELLED', stopped)
+    monkeypatch.setattr(server.models, 'loaded', loaded)
+    monkeypatch.setattr(server.models, 'prepare_tts', prepare)
+    monkeypatch.setattr(server.models, 'unload', lambda mid: loaded.pop(mid))
+    monkeypatch.setattr(memory_usage, 'available_memory_mb', lambda: 12000)
+    monkeypatch.setattr(memory_usage, 'system_memory_pressure_level', lambda: 1)
+    monkeypatch.setattr(server.INTERACTIVE, 'is_set', lambda: False)
+    result = client.post('/v1/tts/prepare', json=dict(voice_id=voice['id'])).json()
+    assert result['released_after_critical'] and not result['prepared'] and not loaded
+
+
 def test_multiple_tts_sentences_do_not_cancel_after_first(monkeypatch):
     from voicedock.models import models
 
@@ -179,6 +346,7 @@ def test_memory_pressure_keeps_asr_and_vad_available(active, monkeypatch):
     from voicedock.models import INTERACTIVE, models
     loaded={mid:object() for mid in ['asr-standard','vad','llm-local','aligner','tts-standard']}
     monkeypatch.setattr(models,'loaded',loaded)
+    monkeypatch.setattr(server,'_TTS_WARM_UNTIL',0)
     monkeypatch.setattr(models,'unload',lambda mid:loaded.pop(mid))
     monkeypatch.setattr(server.studio,'JOBS',{})
     monkeypatch.setattr(server.correction_worker,'cooldown_until',0)

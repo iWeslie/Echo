@@ -25,7 +25,11 @@ def main():
     parser.add_argument('--text-file', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--transcribe', action='store_true')
+    parser.add_argument('--prepare', action='store_true', help='Record cold preparation separately, then test the ready service')
+    parser.add_argument('--prepare-text', action='store_true', help='Also plan the already-known text; no target audio is pre-generated')
     args = parser.parse_args()
+    if args.prepare_text and not args.prepare:
+        parser.error('--prepare-text requires --prepare so its cost is recorded')
     import numpy as np
     import soundfile as sf
     import mlx.core as mx
@@ -34,6 +38,7 @@ def main():
     from voicedock.models import models
     from voicedock.tts import SpeechSplitter
     from voicedock.scheduling import SpeechPriority
+    from voicedock.process_activity import ProcessActivity
     from voicedock.analysis import embedding
     voice = store.voice(args.voice_id)
     ref = voice['references'][0]
@@ -43,8 +48,13 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     mx.set_cache_limit(256*1048576)
     models.active_tts = args.model
-    report = dict(model=args.model, reference_sha256=digest, first_packet_ms=80, later_packets_ms=240, cases=[],
+    report = dict(model=args.model, reference_sha256=digest, first_packet_ms=80, later_packets_max_ms=240, cases=[],
                   latency_target_ms=200, scope='Real local PCM emission; speaker output separately tested natively')
+    if args.prepare:
+        with ProcessActivity():
+            report['preparation'] = SpeechPriority().run(models.prepare_tts, (reference, ref['text'], phrases if args.prepare_text else ()))
+        report['scope'] += '; preparation time is separate and is not claimed as a sub-200ms cold start'
+        report['known_text_planned'] = args.prepare_text
     virtual_end = None
     origin = time.monotonic()
     all_audio = []
@@ -60,7 +70,8 @@ def main():
                 gaps.append(max(0, now-virtual_end)*1000)
             virtual_end = max(virtual_end or now, now)+len(wave)/rate
             chunks.append(wave.copy())
-        metadata = SpeechPriority().run(models.synthesize, (text, reference, ref['text'], output, threading.Event()))
+        with ProcessActivity():
+            metadata = SpeechPriority().run(models.synthesize, (text, reference, ref['text'], output, threading.Event()))
         audio = np.concatenate(chunks)
         all_audio.append(audio)
         sf.write(args.output/f'{index+1:02}.wav', audio, 24000)
@@ -73,13 +84,17 @@ def main():
     # Repetition and cancellation must not pollute cached reference decoder/KV.
     expected = all_audio[0]
     check = []
-    SpeechPriority().run(models.synthesize, (phrases[0], reference, ref['text'], lambda a,s: check.append(a.copy()), threading.Event()))
+    repeated = SpeechPriority().run(models.synthesize, (phrases[0], reference, ref['text'], lambda a,s: check.append(a.copy()), threading.Event()))
     report['exact_repeat'] = np.array_equal(expected, np.concatenate(check))
+    report['repeat_codes_identical'] = report['cases'][0]['synthesis']['codes_sha256'] == repeated['codes_sha256']
+    report['repeat_max_sample_error'] = float(np.max(np.abs(expected-np.concatenate(check))))
     cancelled = threading.Event()
     SpeechPriority().run(models.synthesize, (phrases[0], reference, ref['text'], lambda a,s: cancelled.set(), cancelled))
     check.clear()
-    SpeechPriority().run(models.synthesize, (phrases[0], reference, ref['text'], lambda a,s: check.append(a.copy()), threading.Event()))
+    repeated = SpeechPriority().run(models.synthesize, (phrases[0], reference, ref['text'], lambda a,s: check.append(a.copy()), threading.Event()))
     report['exact_repeat_after_cancel'] = np.array_equal(expected, np.concatenate(check))
+    report['cancel_repeat_codes_identical'] = report['cases'][0]['synthesis']['codes_sha256'] == repeated['codes_sha256']
+    report['cancel_repeat_max_sample_error'] = float(np.max(np.abs(expected-np.concatenate(check))))
     models.unload(args.model)
     ref_audio, sr = sf.read(reference)
     ref_vec = embedding(resample_poly(ref_audio, 16000, sr).astype(np.float32))
@@ -103,7 +118,10 @@ def main():
     print(json.dumps({key:value for key,value in report.items() if key != 'cases'},ensure_ascii=False,indent=2),flush=True)
     for row in report['cases']:
         print(row['index'],round(row['first_ms']),round(row['reference_cosine'],3),row.get('asr_transcript',''),flush=True)
-    assert report['exact_repeat'] and report['exact_repeat_after_cancel'] and report['reference_unchanged']
+    # Adaptive packet sizes can change float32 vocoder rounding; they must not
+    # change even one acoustic code or exceed two PCM16 least-significant bits.
+    assert report['repeat_codes_identical'] and report['cancel_repeat_codes_identical'] and report['reference_unchanged']
+    assert max(report['repeat_max_sample_error'], report['cancel_repeat_max_sample_error']) <= 2/32768
 
 
 if __name__ == '__main__':
