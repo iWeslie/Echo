@@ -10,6 +10,7 @@
 | --- | --- |
 | 最终包，新到达文本的首包 | 两组共 23 句，107–149 ms，全部小于 200 ms |
 | 最终包，连续音频供给 | 两组最大虚拟 PCM 供给空档均为 0 ms；每句生成时间均短于音频时长 |
+| 额外内存负载 | 完整识别、合成模型常驻后增加 2 GiB，11 段首包 108–145 ms、供给空档 0 ms；全程系统内存警告 2，临时负载已释放。该项没有桌面渲染负载 |
 | 最终包，冷准备 | HTTP 实测 2.28–2.82 秒，包含释放可选后台模型、加载、参考条件与内核预热；已有参考派生缓存 |
 | 既有文本的界面播放 | v15 实机 11 段首包 52–147 ms，39.1 秒播放完成；目标音频均在按下播放后生成 |
 | 最后发现的原生断供 | v16 在真实内存警告下测得约 305 ms；后续缓存容量复用、逐帧预热和自适应分包已通过接口复查，最终界面复测待解锁 |
@@ -36,6 +37,7 @@
 - `outputs/qa/tts-latency-final-interface-summary.json`：最终两组接口、逐声学码与 PCM 对照，以及保留数据汇总。
 - `outputs/qa/tts-live-server-final-delivered-final-v18/`：截图原 11 段的真实 HTTP/WebSocket、冷准备、PCM 和内存记录。
 - `outputs/qa/tts-live-server-final-delivered-unseen-final-v18/`：另外 12 段，新文本无需预备文字缓存。
+- `outputs/qa/tts-live-server-final-memory-load-final-v18/`：最多 2 GiB 的临时自有内存负载；保留至少 4 GiB 准入余量，严重压力/低于 3 GiB/180 秒超时自动释放。实测 2 GiB 全程保持，47 次采样均为警告 2，正常请求结束后释放。
 - `outputs/qa/tts-prompt-cache-bundled-v18/`：最终签名运行时的三档模型、禁止目标采样的文字预备、波形和取消恢复对照。
 - `outputs/qa/tts-latency-installed-v15.json`、`tts-latency-installed-v16.json`：实际原生播放已完成的结果；v16 的断供失败仍保留，未当作通过。
 - `outputs/tts-latency-engine-tests.log`、`tts-latency-native-v15.log`：完整回归；原生代码自该原生回归后未改。
