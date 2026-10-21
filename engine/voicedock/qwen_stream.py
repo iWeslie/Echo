@@ -367,7 +367,8 @@ class QwenStream:
         self.codes_digest = None
         self.workspace_reused = False
         self.timings = dict(reference_ms=0.0, first_pipeline_ms=0.0, frames_ms=0.0, decode_ms=0.0,
-                            max_frame_ms=0.0, max_decode_ms=0.0, frames=0)
+                            max_frame_ms=0.0, max_decode_ms=0.0, frames=0,
+                            first_frame_trace_ms=[])
         started = time.perf_counter()
         self.prepare(reference, transcript, language, cancelled)
         self.timings["reference_ms"] = (time.perf_counter() - started) * 1000
@@ -416,6 +417,7 @@ class QwenStream:
                 codes, codec, key = residual(hidden[:, -1:, :], first, key)
                 emb = codec + (trailing[:, step:step+1] if step < trailing.shape[1] else pad)
                 first_wave = None
+                submitted = time.perf_counter()
                 if step == 0:
                     # Decode the first complete frame in the same lazy graph.
                     # Waiting on its codes first introduced another host/GPU
@@ -426,6 +428,10 @@ class QwenStream:
                 else:
                     mx.eval(emb, codes, is_eos, key)
                 frame_ms = (time.perf_counter() - started) * 1000
+                if step < 32:
+                    self.timings['first_frame_trace_ms'].append([
+                        round((submitted-started)*1000, 2),
+                        round((time.perf_counter()-submitted)*1000, 2)])
                 self.timings["first_pipeline_ms" if step == 0 else "frames_ms"] += frame_ms
                 if step > 0:
                     self.timings["max_frame_ms"] = max(self.timings["max_frame_ms"], frame_ms)

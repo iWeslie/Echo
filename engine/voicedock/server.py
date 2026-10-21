@@ -272,12 +272,14 @@ async def memory_pressure(payload: dict | None = None):
     level = (payload or {}).get('level','warning')
     if level not in ['normal','warning','critical']:
         raise ValueError('无效内存压力级别')
+    if level == 'critical':
+        _TTS_WARM_CANCELLED.set()  # Signal before waiting for the Metal owner.
     await correction_worker.set_memory_pressure(level != 'normal')
+    from .asr import speech_memory
+    await compute(speech_memory.set_critical, level == 'critical')
     if level == 'normal':
         _TTS_WARM_CANCELLED.clear()
         return dict(released=[],background_paused=correction_worker.realtime_limited)
-    if level == 'critical':
-        _TTS_WARM_CANCELLED.set()
     for job in studio.JOBS.values():
         if job.get("kind") == "pipeline" and job.get("state") == "running": job["cancel"] = True
     released = []
@@ -777,9 +779,11 @@ async def _prepare_speech(payload: dict, requested):
             from .process_activity import ProcessActivity
             with ProcessActivity() as activity:
                 arguments = (store.ROOT / "voices" / voice["id"] / ref["audio"], ref["text"])
-                value = models.prepare_tts(*arguments, prompts=prompts, cancelled=_TTS_WARM_GATE)
+                value = _resident_tts_call(models.prepare_tts, arguments,
+                    asyncio_loop, prompts=prompts, cancelled=_TTS_WARM_GATE)
                 value["helper_activity"] = bool(activity.token)
                 return value
+        asyncio_loop = asyncio.get_running_loop()
         result = await compute(work)
         # A critical notification can arrive while loading a model which was
         # absent from the notification handler's initial snapshot. Drain this
@@ -811,6 +815,30 @@ async def synthesize_segment(events, text, vid, index, cancelled, speed=1.0, ref
     started = time.monotonic()
     async with correction_worker.speech_scope():
         return await _synthesize_segment(events, text, vid, index, cancelled, speed, reference_index, started)
+
+
+def _resident_tts_call(function, arguments, loop, **keywords):
+    """Share the serial owner's finite residency lease with recognition.
+
+    Six GiB is a ceiling on existing buffers, never an allocation; on small
+    devices the physical-memory bound is lower. Keep ready weights resident
+    across short sentence gaps, and restore the original setting after idle.
+    """
+    from .asr import speech_memory
+    from .scheduling import SPEECH_RESIDENCY_IDLE_SECONDS
+    speech_memory.acquire(6144)
+    try:
+        result = function(*arguments, **keywords)
+        if isinstance(result, dict):
+            result['speech_residency_mb'] = round(speech_memory.limit/1048576, 2)
+        return result
+    finally:
+        generation = speech_memory.release()
+        if generation is not None and not loop.is_closed():
+            def arm():
+                loop.call_later(SPEECH_RESIDENCY_IDLE_SECONDS, lambda: asyncio.create_task(
+                    compute(speech_memory.restore_if_idle, generation)))
+            loop.call_soon_threadsafe(arm)
 
 
 async def _synthesize_segment(events, text, vid, index, cancelled, speed, reference_index, started):
@@ -850,8 +878,8 @@ async def _synthesize_segment(events, text, vid, index, cancelled, speed, refere
             from .scheduling import SpeechPriority
             from .process_activity import ProcessActivity
             with ProcessActivity() as activity:
-                result = SpeechPriority(live_quality=0x19).run(models.synthesize, (
-                    clean_text(text), path, ref["text"], output, cancelled, speed))
+                result = SpeechPriority(live_quality=0x19).run(_resident_tts_call, (
+                    models.synthesize, (clean_text(text), path, ref["text"], output, cancelled, speed), loop))
                 if isinstance(result, dict):
                     result["helper_activity"] = bool(activity.token)
             if isinstance(result, dict):

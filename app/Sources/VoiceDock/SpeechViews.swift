@@ -49,7 +49,11 @@ struct PlaygroundView: View {
           Text("合成片段").font(.headline)
           Spacer()
           if store.synthesizing {
-            ProgressView().controlSize(.small)
+            // Keep the workbench still while the real-time audio stream runs.
+            // The speaking segment/status supplies progress without a second
+            // continuously animated surface competing with speech and Siri.
+            Image(systemName: "waveform").foregroundStyle(.secondary)
+              .accessibilityHidden(true)
             Text(store.preparingSpeech ? "正在准备首段声音" : "正在流式播放").font(.caption).foregroundStyle(.secondary)
           }
         }.padding(.horizontal, 20).padding(.vertical, 12)

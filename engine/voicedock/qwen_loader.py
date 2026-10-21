@@ -85,8 +85,9 @@ def load_model(path):
         for layer in list(quantizer.rvq_first.vq.layers) + list(quantizer.rvq_rest.vq.layers):
             layer.codebook.update_in_place()
     model.load_speech_tokenizer(codec)
-    from .qwen_codec import repair_streaming_upsamples
+    from .qwen_codec import repair_streaming_upsamples, compile_streaming_wave
     repair_streaming_upsamples(model.speech_tokenizer.decoder)
+    compile_streaming_wave(model.speech_tokenizer.decoder)
     model.speech_tokenizer.decoder = mx.compile(model.speech_tokenizer.decoder)
     generation = path / "generation_config.json"
     if generation.exists():

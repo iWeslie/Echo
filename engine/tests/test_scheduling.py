@@ -58,6 +58,33 @@ def test_unavailable_residency_never_prevents_speech(monkeypatch):
     assert residency.metrics()==dict(sessions=0,wired_budget_mb=0,restorations=0,unavailable=1)
 
 
+@pytest.mark.parametrize('physical_gib,expected_gib', [(8,2), (16,4), (32,6)])
+def test_tts_promotes_shared_budget_and_critical_pressure_releases_it(monkeypatch, physical_gib, expected_gib):
+    calls=[]
+    class MLX:
+        limit=17
+        def device_info(self):
+            return dict(memory_size=physical_gib*1024**3,
+                        max_recommended_working_set_size=24*1024**3)
+        def set_wired_limit(self,value):
+            old=self.limit;self.limit=value;calls.append(value);return old
+    mx=MLX();monkeypatch.setattr(scheduling,'_mlx',lambda:mx)
+    lease=scheduling.SpeechResidency()
+    lease.acquire()  # An existing held-dictation session shares the same pool.
+    lease.acquire(6144)
+    assert mx.limit==expected_gib*1024**3
+    lease.set_critical(True)
+    assert mx.limit==expected_gib*1024**3  # Never unpin in-flight owner work.
+    assert lease.release() is None
+    generation=lease.release()
+    assert mx.limit==17 and lease.sessions==0
+    lease.set_critical(False);lease.acquire()
+    assert not lease.restore_if_idle(generation)
+    latest=lease.release()
+    assert mx.limit!=17  # Ordinary input retains its short idle lease again.
+    assert lease.restore_if_idle(latest) and mx.limit==17
+
+
 class PriorityAPI:
     def __init__(self): self.calls=[]; self.next=100
     def pthread_self(self): return 42

@@ -434,6 +434,8 @@ class Models:
         model = self.loaded[self.active_tts]
         if not getattr(runtime, "kernels_ready", False):
             hidden = mx.zeros((1, 1, model.config.talker_config.hidden_size), runtime.reference['prefix'].dtype)
+            value = hidden
+            logits = mx.zeros((1, 1, model.config.talker_config.vocab_size), hidden.dtype)
             # Cached-prefix attention uses an explicit rectangular mask, unlike
             # reference preparation's uncached causal attention. Warm that
             # actual path too; dummy target states are discarded immediately.
@@ -459,14 +461,30 @@ class Models:
             if cancelled is not None and cancelled.is_set():
                 return dict(prepared=False, deferred=True)
             key = mx.random.key(readout_seed("", reference, ref_text, self.active_tts))
-            mx.eval(runtime._residual()(hidden, mx.array([[0]], mx.int32), key))
             raw = model.speech_tokenizer.decoder.reset_streaming_state.__self__
             try:
+                # Warm the same lazy CP -> codec graph and tensor layout as a
+                # live first packet. Separate reference-code slices have a
+                # different stride and miss this path. Conditions here contain
+                # only the reference plus zero placeholders, never target text.
+                runtime._restore_decoder(raw)
+                cfg = model.config.talker_config
+                first = model._sample_token(logits, temperature=0,
+                    suppress_tokens=[i for i in range(cfg.vocab_size-1024, cfg.vocab_size)
+                                     if i != cfg.codec_eos_token_id])
+                codes, codec, next_key = runtime._residual()(value[:, -1:, :], first, key)
+                wave = raw.streaming_step(codes[:, :, None])
+                mx.eval(codec + runtime.reference['pad'], codes,
+                        first[0, 0] == cfg.codec_eos_token_id, next_key, wave)
                 for count in (1, 2, 3):
                     if cancelled is not None and cancelled.is_set():
                         return dict(prepared=False, deferred=True)
                     runtime._restore_decoder(raw)
-                    mx.eval(raw.streaming_step(runtime.reference['codes'][..., :count]))
+                    # Live multi-frame packets are time-major stacks transposed
+                    # to NQT; reproduce that layout rather than a strided slice.
+                    codes = mx.transpose(mx.contiguous(mx.transpose(
+                        runtime.reference['codes'][..., :count], (0, 2, 1))), (0, 2, 1))
+                    mx.eval(raw.streaming_step(codes))
             finally:
                 raw.reset_streaming_state()
             runtime.kernels_ready = True
@@ -565,7 +583,8 @@ class Models:
         return dict(policy=POLICY, seed=seed,
                     load_ms=round(load_ms, 2),
                     reference_plan_ms=round(planning_ms, 2),
-                    timings={k: round(v, 2) for k, v in runtime.timings.items()} if runtime else {},
+                    timings={k: round(v, 2) if isinstance(v, (int, float)) else v
+                             for k, v in runtime.timings.items()} if runtime else {},
                     reference_source=runtime.reference_source if runtime else "upstream",
                     codes_sha256=runtime.codes_digest if runtime else None,
                     prompt_cache_hit=runtime.prompt_hit if runtime else False,

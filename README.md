@@ -4,7 +4,7 @@
 
 **本轮正在补齐全部本地功能并逐项验收。当前进度与证据以 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 为准。** 原规格保存在 `docs/product-spec.md`；逐项状态见 [docs/STATUS.md](docs/STATUS.md)，测试证据见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
-最新音色流式合成优化与明确的未完成项见 [低延迟验收记录](docs/tts-streaming-acceptance.md)。接口首包与真实扬声器起声分别记录，界面复测受锁屏阻断时不会记作通过。
+最新音色流式合成优化与未完成项见 [低延迟验收记录](docs/tts-streaming-acceptance.md)。当前桌面负载下的持续供给和每句 200 ms 目标仍未全部通过；接口首包、冷准备和实际声学起声分别记录。
 
 ## 使用
 

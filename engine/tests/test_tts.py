@@ -178,6 +178,54 @@ def test_numeric_synthesis_history_contains_no_reference_or_spoken_text(tmp_path
     assert json.loads((tmp_path / "logs/synthesis-history.log").read_text()) == row
 
 
+def test_frame_diagnostics_cannot_turn_completed_audio_into_an_error(monkeypatch, tmp_path):
+    from voicedock.models import Models
+    model, _, _, mx = fixture_model()
+    monkeypatch.setitem(sys.modules, 'mlx.core', mx)
+    model.generate = lambda text: None
+    trace = [[1.25, 32.5], [3.0, 35.0]]
+    runtime = SimpleNamespace(
+        reference={'codes': np.zeros((1, 16, 36))}, cache_hit=True,
+        reference_source='memory', codes_digest='abc', prompt_hit=True,
+        workspace_reused=True, timings={'frames_ms': 66.1234, 'first_frame_trace_ms': trace},
+        generate=lambda *args, **kwargs: (value for value in [
+            SimpleNamespace(audio=np.ones(1920, dtype=np.float32)*.1, sample_rate=24000)]))
+    adapter = Models(); adapter.loaded[adapter.active_tts] = model
+    monkeypatch.setattr(adapter, 'load', lambda mid: None)
+    monkeypatch.setattr(adapter, '_tts_runtime', lambda *args: runtime)
+    reference = tmp_path/'ref.wav'; reference.write_bytes(b'reference')
+    emitted = []
+    result = adapter.synthesize('测试。', reference, '参考', lambda y, sr: emitted.append(y))
+    assert len(emitted) == 1 and result['samples'] == 1920
+    assert json.loads(json.dumps(result))['timings'] == {
+        'frames_ms': 66.12, 'first_frame_trace_ms': trace}
+
+
+@pytest.mark.parametrize('failing', [False, True])
+def test_tts_owner_lease_is_balanced_even_when_generation_fails(monkeypatch, failing):
+    from voicedock import server, asr
+    calls=[];armed=[]
+    lease=SimpleNamespace(limit=6144*1048576,
+        acquire=lambda value:calls.append(('acquire',value)),
+        release=lambda:(calls.append(('release',)),7)[1],
+        restore_if_idle=lambda generation:None)
+    monkeypatch.setattr(asr,'speech_memory',lease)
+    loop=SimpleNamespace(is_closed=lambda:False,
+        call_soon_threadsafe=lambda callback:callback(),
+        call_later=lambda delay,callback:armed.append((delay,callback)))
+    def generate(value):
+        if failing: raise RuntimeError('interrupted')
+        return dict(samples=value)
+    if failing:
+        with pytest.raises(RuntimeError,match='interrupted'):
+            server._resident_tts_call(generate,(1920,),loop)
+    else:
+        assert server._resident_tts_call(generate,(1920,),loop)==dict(
+            samples=1920,speech_residency_mb=6144)
+    assert calls==[('acquire',6144),('release',)]
+    assert len(armed)==1 and armed[0][0]==45
+
+
 def test_even_failed_decoder_cleanup_restores_original_model():
     model, decoder, prepare, mx = fixture_model()
     decoder.reset_streaming_state = lambda: (_ for _ in ()).throw(RuntimeError("reset failure"))

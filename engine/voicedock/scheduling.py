@@ -107,24 +107,31 @@ class SpeechResidency:
         self.limit = 0
         self.restorations = 0
         self.unavailable = 0
+        self.critical = False
 
-    def acquire(self):
+    def acquire(self, preferred_mb=4096):
         self.sessions += 1
         self.generation += 1
-        if self.previous is not None or self.sessions > 1:
+        if self.previous is not None and preferred_mb*1048576 <= self.limit:
             return
         try:
             mx = _mlx()
             info = mx.device_info()
             # Only a process-local ceiling, not a preallocation or system tweak.
-            # The 1.7B target peaks just above 3 GiB during prefix prefill.
-            # A 4 GiB ceiling prevents churning its live working set. It pins
-            # only existing allocations, with a physical-RAM bound and lease.
-            limit = min(4096*1048576, info['memory_size']//6,
+            # Recognition requests up to 4 GiB. Full TTS can request 6 GiB
+            # with ASR still resident. Pin only existing allocations, with a
+            # physical-RAM bound and a finite, shared idle lease.
+            limit = min(min(preferred_mb,6144)*1048576,
+                        info['memory_size']//(4 if preferred_mb>4096 else 6),
                         info['max_recommended_working_set_size'])
             if limit < 128*1048576:
                 return
-            self.previous = mx.set_wired_limit(limit)
+            if self.previous is None:
+                self.previous = mx.set_wired_limit(limit)
+            elif limit > self.limit:
+                mx.set_wired_limit(limit)
+            else:
+                return
             self.limit = limit
         except (AttributeError, ImportError, OSError, RuntimeError, ValueError):
             self.unavailable += 1
@@ -135,14 +142,25 @@ class SpeechResidency:
         self.sessions -= 1
         if self.sessions == 0:
             self.generation += 1
+            if self.critical:
+                self.restore_if_idle(self.generation)
             return self.generation
         return None
+
+    def set_critical(self, critical):
+        self.critical = critical
+        if critical:
+            self.restore_if_idle(self.generation)
 
     def restore_if_idle(self, generation):
         if self.sessions or self.generation != generation:
             return False
         if self.previous is not None:
-            _mlx().set_wired_limit(self.previous)
+            try:
+                _mlx().set_wired_limit(self.previous)
+            except (AttributeError, ImportError, OSError, RuntimeError, ValueError):
+                self.unavailable += 1
+                return False
             self.previous = None
             self.limit = 0
             self.restorations += 1
