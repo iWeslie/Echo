@@ -997,7 +997,8 @@ async def converse_session(ws, events, start=None):
             async def generate():
                 nonlocal answer
                 from .text import idle_ticks
-                splitter = SentenceSplitter()
+                from .tts import SpeechSplitter
+                splitter = SpeechSplitter()
                 try:
                     source = stream_reply(messages, CONFIG["system_prompt"], cancelled, cache=reply_cache)
                     async for delta in idle_ticks(source):

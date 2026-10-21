@@ -3,6 +3,44 @@ import XCTest
 @testable import VoiceDock
 
 final class SpeechPlaybackTests: XCTestCase {
+  @MainActor func testStreamingStartsBeforeFinalMessageAndFinishesAfterLastPacket() async throws {
+    let playback = AudioPlayback()
+    defer { playback.stop() }
+    var started = false, finished = false
+    var segments: [Int] = []
+    playback.onStart = { _ in started = true }
+    playback.onFinish = { _ in finished = true }
+    playback.onSegment = { segments.append($0) }
+    playback.beginStream()
+    playback.segment = 0
+    try playback.append(Data(repeating: 0, count: 3840)) // 80ms, no file required
+    for _ in 0..<30 where !started { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertTrue(started, "Streaming must play without an end event or complete WAV")
+    XCTAssertFalse(finished)
+    playback.segment = 1
+    try playback.append(Data(repeating: 0, count: 960)) // short 20ms tail
+    playback.finishStream()
+    for _ in 0..<30 where !finished { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertTrue(finished)
+    XCTAssertEqual(segments, [0, 1])
+  }
+
+  @MainActor func testCancelledStreamCannotFinishTheNextStream() async throws {
+    let playback = AudioPlayback()
+    defer { playback.stop() }
+    var finishes = 0
+    playback.onFinish = { _ in finishes += 1 }
+    playback.beginStream()
+    try playback.append(Data(repeating: 0, count: 3840))
+    playback.finishStream()
+    playback.beginStream()
+    try await Task.sleep(for: .milliseconds(200))
+    XCTAssertEqual(finishes, 0)
+    try playback.append(Data(repeating: 0, count: 3840))
+    playback.finishStream()
+    for _ in 0..<30 where finishes == 0 { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertEqual(finishes, 1)
+  }
   private func fixture(seconds: Double = 1, rate: Double = 24000) throws -> URL {
     let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
     let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!

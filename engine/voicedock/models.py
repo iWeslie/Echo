@@ -157,6 +157,7 @@ class Models:
         self.download_endpoint = "https://huggingface.co"
         self.download_source = "huggingface"
         self.loaded = {}
+        self.tts_streams = {}
         self.paths = {}
         self.states = {}
         self.progress = {}
@@ -339,6 +340,9 @@ class Models:
             raise
 
     def unload(self, mid):
+        stream = self.tts_streams.pop(mid, None)
+        if stream is not None:
+            stream.clear()
         self.loaded.pop(mid, None)
         self.states.pop(mid, None)
         gc.collect()
@@ -382,6 +386,7 @@ class Models:
 
     def synthesize(self, text, reference, ref_text, output, cancelled=None, speed=1.0):
         from .tts import POLICY, readout_seed, reference_stream, repeatable, speech_text
+        from contextlib import nullcontext
         import mlx.core as mx
 
         if cancelled and cancelled.is_set():
@@ -393,6 +398,12 @@ class Models:
             raise ValueError("没有可朗读的文字")
         self.load(self.active_tts)
         model = self.loaded[self.active_tts]
+        runtime = None
+        if getattr(model, "talker", None) is not None:
+            from .qwen_stream import QwenStream
+            runtime = self.tts_streams.get(self.active_tts)
+            if runtime is None:
+                runtime = self.tts_streams[self.active_tts] = QwenStream(model, mx)
         self.last_tts = time.monotonic()
         seed = readout_seed(text, reference, ref_text, self.active_tts)
         args = dict(text=text, ref_audio=str(reference), ref_text=ref_text)
@@ -415,8 +426,12 @@ class Models:
         samples, energy, peak, chunks = 0, 0.0, 0.0, 0
         chunk_levels = []
         try:
-            with repeatable(mx, seed), reference_stream(model, mx) as conditioning:
-                generator = model.generate(**args)
+            context = nullcontext({}) if runtime else reference_stream(model, mx)
+            with repeatable(mx, seed), context as conditioning:
+                if runtime:
+                    generator = runtime.generate(text, reference, ref_text, args.get("lang_code", "auto"), cancelled)
+                else:
+                    generator = model.generate(**args)
                 try:
                     for result in generator:
                         if cancelled and cancelled.is_set():
@@ -436,6 +451,9 @@ class Models:
                         (tempo.feed if tempo else output)(audio, rate)
                 finally:
                     generator.close()
+                if runtime and runtime.reference is not None:
+                    conditioning["primed_tokens"] = int(runtime.reference["codes"].shape[-1])
+                    conditioning["cache_hit"] = runtime.cache_hit
             if not samples and not (cancelled and cancelled.is_set()):
                 raise ValueError("本次合成没有生成声音，请检查参考录音与文字")
         finally:
@@ -443,6 +461,7 @@ class Models:
                 tempo.close()
             self.last_tts = time.monotonic()
         return dict(policy=POLICY, seed=seed,
+                    reference_cache_hit=conditioning.get("cache_hit", False),
                     reference_conditioned=conditioning.get("primed_tokens", 0) > 0,
                     reference_tokens=conditioning.get("primed_tokens", 0),
                     samples=samples, chunks=chunks, peak=peak,

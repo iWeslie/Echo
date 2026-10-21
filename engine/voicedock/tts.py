@@ -1,8 +1,7 @@
 """Local clone conditioning and punctuation-aware, repeatable readout.
 
-The pinned MLX ICL path primes the talker with reference codes but omits them
-from the streaming vocoder. Keep both contexts consistent without patching the
-third-party package or changing its sampling/repetition policy.
+Keep reference conditioning consistent without patching the installed package.
+The fallback adapter below also covers the original pinned ICL streaming path.
 """
 from contextlib import contextmanager
 import hashlib
@@ -15,11 +14,18 @@ import unicodedata
 
 from .text import CLOSERS, SentenceSplitter, clean_text
 
-POLICY = "reference-stream-v1"
+POLICY = "reference-stream-v2"
 _history_lock = threading.Lock()
 _history_loggers = {}
 NUMBER = "〇零一二三四五六七八九十百千万两0123456789"
 ATOM = re.compile(rf"(?:构建|版本|第)\s*[{NUMBER}]+(?:版|项|次)?|[A-Za-z0-9]+(?:[._/-][A-Za-z0-9]+)*|[{NUMBER}]+")
+MARKDOWN_LINK = re.compile(r"!?\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)")
+
+
+def spoken_links(text):
+    # Keep the human-readable name, including local file links. Destinations
+    # are navigation metadata, not something the speaker should read aloud.
+    return MARKDOWN_LINK.sub(lambda match: match[1], text)
 
 
 def chinese_integer(digits):
@@ -42,7 +48,7 @@ def chinese_integer(digits):
 
 
 def speech_text(text):
-    text = unicodedata.normalize("NFC", clean_text(text))
+    text = unicodedata.normalize("NFC", clean_text(spoken_links(text)))
     # Parenthetical status is spoken content; brackets are not spoken commands.
     text = re.sub(r"[（(]\s*([^()（）\n]+?)\s*[）)]", r"，\1，", text)
     # Only label integers, not decimals, version components, units or long IDs.
@@ -64,17 +70,35 @@ class SpeechSplitter(SentenceSplitter):
     def __init__(self):
         super().__init__(max_zh=64, max_en=40)
 
+    def boundary(self, i, final):
+        # These characters are unambiguous sentence endings even when they
+        # are the last character in the current LLM/network packet.
+        if self.buffer[i] in "。！？；!?;\n":
+            if not final:
+                for opening, closing in [('“', '”'), ('‘', '’'), ('「', '」'), ('『', '』')]:
+                    prefix = self.buffer[:i]
+                    if prefix.count(opening) > prefix.count(closing) and closing not in self.buffer[i+1:]:
+                        return False
+            return True
+        return super().boundary(i, final)
+
     def feed(self, delta="", final=False, now=None):
-        self.buffer += delta
+        self.buffer = spoken_links(self.buffer + delta)
+        # A Markdown link can span packets. Do not split on punctuation inside
+        # its label or emit its destination while waiting for the closing ')'.
         out = []
         while self.buffer:
+            opening = self.buffer.rfind("[")
+            pending_link = opening if opening >= 0 and not final else len(self.buffer)
             sentence_end = None
             for i in range(len(self.buffer)):
+                if i >= pending_link:
+                    break
                 if self.boundary(i, final):
                     end = i + 1
                     while end < len(self.buffer) and (self.buffer[end] in CLOSERS or self.buffer[end] in "。！？；…!?;\n."):
                         end += 1
-                    if end < len(self.buffer) or final:
+                    if end < len(self.buffer) or final or self.buffer[i] in "。！？；!?;\n":
                         sentence_end = end
                         break
             limits = []
@@ -85,6 +109,8 @@ class SpeechSplitter(SentenceSplitter):
             if len(words) > self.max_en:
                 limits.append(words[self.max_en - 1].end())
             limit = min(limits) if limits else None
+            if limit is not None and limit >= pending_link:
+                limit = pending_link if pending_link > 0 else None
             if sentence_end is not None and (limit is None or sentence_end <= limit):
                 cut = sentence_end
             elif limit is not None:
@@ -108,13 +134,13 @@ class SpeechSplitter(SentenceSplitter):
 
 
 def readout_seed(text, reference, ref_text, model):
-    # Content and reference bytes, not a process-global RNG or a temporary path.
-    digest = hashlib.sha256(POLICY.encode())
-    for value in (model, speech_text(text), ref_text):
-        digest.update(value.encode("utf-8") + b"\0")
+    # Voice-level seed: a sentence change must not select a new random voice.
+    # Transcript changes still invalidate the conditioning cache independently.
+    digest = hashlib.sha256()
     with open(reference, "rb") as source:
         for block in iter(lambda: source.read(65536), b""):
             digest.update(block)
+    digest.update(model.encode("utf-8"))
     return int.from_bytes(digest.digest()[:4], "little")
 
 

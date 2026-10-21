@@ -25,8 +25,21 @@ def test_tts_waits_for_the_rest_of_a_number_through_long_idle():
     splitter = SpeechSplitter()
     assert splitter.feed("构建十", now=0) == []
     assert splitter.feed(now=5) == []
-    assert splitter.feed("三，已解锁。", now=6) == []
-    assert splitter.feed(final=True) == ["构建十三，已解锁。"]
+    assert splitter.feed("三，已解锁。", now=6) == ["构建十三，已解锁。"]
+    assert splitter.feed(final=True) == []
+
+
+def test_explicit_sentence_end_does_not_wait_for_another_text_packet():
+    splitter = SpeechSplitter()
+    assert splitter.feed('你好。') == ['你好。']
+    assert splitter.feed(now=9) == []
+
+
+def test_a_closing_quote_does_not_become_a_second_spoken_fragment():
+    splitter = SpeechSplitter()
+    assert splitter.feed('他说：“你好。') == []
+    assert splitter.feed('”接下来。') == ['他说：“你好。”', '接下来。']
+    assert splitter.feed(final=True) == []
 
 
 def test_short_sentences_and_packet_boundaries_preserve_phrasing():
@@ -56,6 +69,28 @@ def test_seed_uses_reference_bytes_not_file_path(tmp_path):
     assert a == readout_seed("构建十三。", second, "reference transcript", "quality")
     second.write_bytes(b"changed")
     assert a != readout_seed("构建13。", second, "reference transcript", "quality")
+
+
+def test_sentence_changes_do_not_select_another_voice_seed(tmp_path):
+    reference = tmp_path / 'ref.wav'
+    reference.write_bytes(b'one speaker')
+    assert readout_seed('第一句话。', reference, '参考', 'quality') == readout_seed(
+        '完全不同的第二句。', reference, '参考', 'quality')
+    assert readout_seed('第一句话。', reference, '参考', 'quality') != readout_seed(
+        '第一句话。', reference, '参考', 'standard')
+
+
+def test_streamed_markdown_file_link_never_reads_destination():
+    text = '已更新到 [VoiceDock.app](/Applications/VoiceDock.app)。接下来继续。'
+    expected = ['已更新到 VoiceDock.app。', '接下来继续。']
+    assert SpeechSplitter().feed(text, final=True) == expected
+    stream = SpeechSplitter()
+    output = []
+    for char in text:
+        output += stream.feed(char)
+    assert output + stream.feed(final=True) == expected
+    assert speech_text('[下载](https://example.com/file.zip)。') == '下载。'
+    assert speech_text('[报告](</Users/me/My Report.pdf>)。') == '报告。'
 
 
 class Decoder:

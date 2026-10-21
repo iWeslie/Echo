@@ -791,14 +791,16 @@ import SwiftUI
     speechGeneration = generation
     synthesizing = true
     preparingSpeech = true
-    var segmentDurations: [Double] = []
     segments = []
     firstAudio = 0
     rtf = 0
     duration = 0
     audioPath = ""
-    playback.stop()
-    playback.onStart = nil
+    playback.beginStream()
+    playback.onStart = { [weak self] _ in
+      guard let self, self.speechGeneration == generation else { return }
+      self.preparingSpeech = false
+    }
     playback.onFinish = { [weak self] _ in
       guard let self, self.speechGeneration == generation else { return }
       self.synthesizing = false
@@ -823,11 +825,9 @@ import SwiftUI
         let message = try await ws.receive()
         guard speechGeneration == generation else { return }
         switch message {
-        case .data:
+        case .data(let pcm):
           if firstAudio == 0 { firstAudio = (ProcessInfo.processInfo.systemUptime - began) * 1000 }
-          // The engine writes these exact samples to its export WAV. Play that
-          // file continuously once complete, so slower-than-realtime inference
-          // cannot introduce gaps or change the apparent phrasing.
+          try playback.append(pcm)
         case .string(let text):
           guard let data = text.data(using: .utf8),
             let event = try JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -846,14 +846,12 @@ import SwiftUI
             if firstAudio == 0 { firstAudio = event["first_audio_ms"] as? Double ?? 0 }
             rtf = event["rtf"] as? Double ?? 0
             duration += event["duration_s"] as? Double ?? 0
-            segmentDurations.append(event["duration_s"] as? Double ?? 0)
           }
           if kind == "done" || kind == "cancelled" {
             audioPath = event["audio_path"] as? String ?? ""
             preparingSpeech = false
-            if kind == "done", !audioPath.isEmpty {
-              try playback.playFile(URL(fileURLWithPath: audioPath), segmentDurations: segmentDurations)
-            } else { synthesizing = false }
+            if kind == "done", firstAudio > 0 { playback.finishStream() }
+            else { playback.stop(); synthesizing = false }
             ws.cancel(with: .normalClosure, reason: nil)
             return
           }
@@ -863,6 +861,7 @@ import SwiftUI
     } catch {
       guard speechGeneration == generation else { return }
       self.error = error.localizedDescription
+      playback.stop()
       synthesizing = false
       preparingSpeech = false
     }

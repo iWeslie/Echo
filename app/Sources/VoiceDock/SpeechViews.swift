@@ -36,7 +36,7 @@ struct PlaygroundView: View {
           Spacer()
           if store.synthesizing {
             ProgressView().controlSize(.small)
-            Text(store.preparingSpeech ? "正在生成，完成后连续播放" : "正在播放").font(.caption).foregroundStyle(.secondary)
+            Text(store.preparingSpeech ? "正在准备首段声音" : "正在流式播放").font(.caption).foregroundStyle(.secondary)
           }
         }.padding(.horizontal, 20).padding(.vertical, 12)
         List {
