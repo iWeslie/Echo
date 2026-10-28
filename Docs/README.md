@@ -1,6 +1,6 @@
 # VoiceDock 文档
 
-先读 **[Handoff/HANDOFF.md](Handoff/HANDOFF.md)**（截至 2026-10-27 的进度总报告），再读 **[Handoff/PROJECT-REPORT-2026-10-27.md](Handoff/PROJECT-REPORT-2026-10-27.md)**（本次目录整理、图标与 UI 重构，以及仍未解决的问题）。历史文档按日期阅读，不要把旧的"已完成"当作最新结论。
+先读 **[Handoff/HANDOFF.md](Handoff/HANDOFF.md)**（截至 2026-10-27 的进度总报告），再读 **[Handoff/PROJECT-REPORT-2026-10-27.md](Handoff/PROJECT-REPORT-2026-10-27.md)**（目录整理、图标与 UI 重构），以及 **[Handoff/PROGRESS-2026-10-28.md](Handoff/PROGRESS-2026-10-28.md)**（数据迁移、安装、Breeze 供音与听写收尾，以及仍未解决的问题）。历史文档按日期阅读，不要把旧的"已完成"当作最新结论。
 
 | 目录 | 内容 |
 |---|---|
