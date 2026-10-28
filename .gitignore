@@ -6,9 +6,12 @@ xcuserdata/
 DerivedData/
 
 # Local-only data, evidence and build products (see README.md).
-# Data/ is the installed app's real data: never run `git clean -x` here.
-/Data/
-/DevData/
+# Assets/ holds the installed app's real data (models, voices, projects,
+# history) and DevAssets/ is its development copy. Each contains its own
+# empty Git repository, so `git clean -fdx` skips them ("Skipping
+# repository"); only a deliberate `git clean -ffdx` could remove them.
+/Assets/
+/DevAssets/
 /Artifacts/
 /Build/
 

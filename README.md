@@ -30,12 +30,12 @@ Vendor/SiriGlass/        用户提供的 SiriGlass 原始素材
 Docs/                    交接、产品规格、ADR、工程记录、许可证（见 Docs/README.md）
 ```
 
-以下目录不进 Git，只在本机存在。**不要在仓库里运行 `git clean -x`**，否则会连同正式数据一起删除：
+以下目录不进 Git，只在本机存在。`Assets/` 与 `DevAssets/` 内各有一个空的 Git 仓库作保护，`git clean -fdx` 会跳过它们：
 
 | 目录 | 内容 |
 |---|---|
-| `Data/` | **安装版的正式数据**（模型、音色、项目、历史、日志）。打包时写入 App 的 `VoiceDockDataRoot`；偏好设置仍在系统偏好里。 |
-| `DevData/` | 开发版的隔离数据根，是 `Data/` 的 APFS 克隆。Debug 构建、源码引擎与工具默认使用它，不会触碰正式数据。 |
+| `Assets/` | **安装版的正式数据**（模型、音色、项目、听感复核、历史、日志）。打包时写入 App 的 `VoiceDockDataRoot`；偏好设置仍在系统偏好里。 |
+| `DevAssets/` | 开发版的隔离数据根，是 `Assets/` 的 APFS 克隆。Debug 构建、源码引擎与工具默认使用它，不会触碰正式数据。 |
 | `.signing/` | 本机固定签名身份（私钥在独立钥匙串里）。打包用它签名，系统权限才能在更新后保留。 |
 | `Artifacts/` | 历史 QA 证据（文本/截图）、测试夹具音频、当前训练集与候选。旧文档里的 `outputs/qa/…` 对应这里的 `Artifacts/qa/…`。 |
 | `Build/` | 构建产物：DerivedData、打包后的 App、FFmpeg 运行时、SubtitleOCR。可随时重建。 |

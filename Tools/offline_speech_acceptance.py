@@ -10,7 +10,7 @@ import numpy as np
 import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[1]
-os.environ.update(VOICEDOCK_DATA=str(ROOT / "DevData"), HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+os.environ.update(VOICEDOCK_DATA=str(ROOT / "DevAssets"), HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
 sys.path.insert(0, str(ROOT / "Engine"))
 blocked = []
 
@@ -60,7 +60,7 @@ with TestClient(app, headers={"Authorization": "Bearer " + TOKEN}) as client:
                     report["long_asr"] = dict(input_s=len(packet)*13/32000, wall_s=time.monotonic()-started, partials=partials, **event)
                     print(json.dumps(report["long_asr"], ensure_ascii=False), flush=True)
                     break
-    vid = json.loads((ROOT / "DevData/qa-state.json").read_text())["voice"]
+    vid = json.loads((ROOT / "DevAssets/qa-state.json").read_text())["voice"]
     with client.websocket_connect("/v1/converse") as ws:
         ws.send_json(dict(type="start", voice_id=vid))
         assert ws.receive_json()["type"] == "ready"

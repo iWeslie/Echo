@@ -2,8 +2,8 @@ import Foundation
 
 /// Single source of truth for where the native app keeps local files.
 /// Packaged builds carry `VoiceDockDataRoot` in Info.plist (set by
-/// Scripts/package.py, normally the project's `Data/` folder). Development builds
-/// carry `VoiceDockDevelopmentRoot` and use the repository's isolated `DevData/`,
+/// Scripts/package.py, normally the project's `Assets/` folder). Development builds
+/// carry `VoiceDockDevelopmentRoot` and use the repository's isolated `DevAssets/`,
 /// so running from Xcode never touches the installed app's data. Preferences stay
 /// in UserDefaults; only when neither key exists does the app fall back to
 /// ~/Library/Application Support/VoiceDock.
@@ -29,7 +29,7 @@ enum AppPaths {
     if let root = developmentRoot,
       FileManager.default.fileExists(atPath: root.appendingPathComponent("Engine").path)
     {
-      return root.appendingPathComponent("DevData", isDirectory: true)
+      return root.appendingPathComponent("DevAssets", isDirectory: true)
     }
     return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
       .appendingPathComponent("VoiceDock", isDirectory: true)

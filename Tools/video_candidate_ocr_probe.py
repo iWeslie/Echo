@@ -16,7 +16,7 @@ sys.path.insert(0,str(ROOT/'Engine'))
 from voicedock import store,studio,video_studio as video
 stop=threading.Event()
 def foreground():
-    status=(Path(__file__).resolve().parents[1]/'Data')/'dictation-status.json'
+    status=(Path(__file__).resolve().parents[1]/'Assets')/'dictation-status.json'
     while not stop.wait(.15):
         try:
             value=json.loads(status.read_text())
@@ -24,7 +24,7 @@ def foreground():
             studio.INTERACTIVE.set() if active else studio.INTERACTIVE.clear()
         except (OSError,ValueError): pass
 threading.Thread(target=foreground,daemon=True).start()
-db=sqlite3.connect('file:'+str((Path(__file__).resolve().parents[1]/'DevData')/'projects/project_40b3e8c6ea104c68/project.sqlite')+'?mode=ro',uri=True)
+db=sqlite3.connect('file:'+str((Path(__file__).resolve().parents[1]/'DevAssets')/'projects/project_40b3e8c6ea104c68/project.sqlite')+'?mode=ro',uri=True)
 original=db.execute('SELECT path FROM media WHERE id=?',('media_5dc222079e1f435a',)).fetchone()[0]
 source=OUT/'source-120s.mp4'
 if not source.exists():

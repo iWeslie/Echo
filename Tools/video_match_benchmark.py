@@ -8,7 +8,7 @@ os.environ.update(VOICEDOCK_DATA=str(OUT/'data'),VOICEDOCK_FFMPEG=str(ROOT/'Buil
     VOICEDOCK_FFPROBE=str(ROOT/'Build/ffmpeg-runtime/bin/ffprobe'))
 sys.path.insert(0,str(ROOT/'Engine'))
 from voicedock import store,studio,video_studio as video,video_matching as matching
-original=(Path(__file__).resolve().parents[1]/'DevData')/'projects/project_40b3e8c6ea104c68'
+original=(Path(__file__).resolve().parents[1]/'DevAssets')/'projects/project_40b3e8c6ea104c68'
 target='media_5dc222079e1f435a'
 db=sqlite3.connect('file:'+str(original/'project.sqlite')+'?mode=ro',uri=True);db.row_factory=sqlite3.Row
 review_rows=[dict(r) for r in db.execute("SELECT * FROM candidates WHERE status='rejected' OR deleted=1")]
@@ -26,7 +26,7 @@ for row in db.execute('SELECT * FROM media'):
 with store.project_db(pid) as output:
     for row in review_rows:
         output.execute('INSERT INTO candidates('+','.join(row)+') VALUES('+','.join('?' for _ in row)+')',tuple(row.values()))
-(store.ROOT/'models'/'auxiliary').symlink_to((Path(__file__).resolve().parents[1]/'DevData')/'models/auxiliary')
+(store.ROOT/'models'/'auxiliary').symlink_to((Path(__file__).resolve().parents[1]/'DevAssets')/'models/auxiliary')
 report=dict(target=target,source=json.loads(dict(db.execute('SELECT * FROM media WHERE id=?',(target,)).fetchone())['data'])['fingerprint'],
     original_project_unchanged=True,retained_review_records=len(review_rows),variants=[])
 for variant in ['cold','index-cache-hit']:

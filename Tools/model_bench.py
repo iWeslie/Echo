@@ -8,12 +8,12 @@ import numpy as np
 import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[1]
-os.environ.update(VOICEDOCK_DATA=str(ROOT/"DevData"), HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+os.environ.update(VOICEDOCK_DATA=str(ROOT/"DevAssets"), HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
 sys.path.insert(0,str(ROOT/"Engine"))
 from voicedock.models import models, EXECUTOR
 from voicedock import store
 
-voice = store.voice(json.loads((ROOT/"DevData/qa-state.json").read_text())["voice"])
+voice = store.voice(json.loads((ROOT/"DevAssets/qa-state.json").read_text())["voice"])
 ref = voice["references"][0]
 report = []
 for mid in ["tts-standard", "tts-light", "tts-quality"]:

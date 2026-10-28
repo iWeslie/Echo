@@ -104,8 +104,8 @@ def main():
     parser.add_argument("--build-version", help="Explicit monotonically increasing CFBundleVersion")
     parser.add_argument(
         "--data-root",
-        default=str(ROOT / "Data"),
-        help="Data folder the installed app uses; pass an empty string for ~/Library/Application Support/VoiceDock",
+        default=str(ROOT / "Assets"),
+        help="Folder the installed app keeps its data in; pass an empty string for ~/Library/Application Support/VoiceDock",
     )
     args = parser.parse_args()
     run(["xcodegen", "generate"], cwd=ROOT, stdout=subprocess.DEVNULL)

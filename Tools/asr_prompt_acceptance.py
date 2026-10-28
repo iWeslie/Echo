@@ -82,6 +82,6 @@ async def run(vocabulary_only=False):
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--vocabulary-only',action='store_true');args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='voicedock-prompt-acceptance-') as temp:
-        data=Path(temp);(data/'models').symlink_to((Path(__file__).resolve().parents[1]/'DevData')/'models',target_is_directory=True)
+        data=Path(temp);(data/'models').symlink_to((Path(__file__).resolve().parents[1]/'DevAssets')/'models',target_is_directory=True)
         os.environ.update(VOICEDOCK_DATA=str(data),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
         asyncio.run(run(args.vocabulary_only))

@@ -24,17 +24,17 @@
 | `tools/*` 其余 | `Tools/`（平铺，保持脚本间导入不变） |
 | `assets/ThirdPartyNotices/` | `Docs/Licenses/ThirdPartyNotices/` |
 | `docs/*` | `Docs/{Handoff,Product,Decisions,Engineering/*,Research,Licenses,History}/` |
-| `runtime/`（开发数据根） | `DevData/`（APFS 克隆，不占额外空间） |
+| `runtime/`（开发数据根） | `DevAssets/`（APFS 克隆，不占额外空间） |
 | `outputs/`（QA 证据与构建产物） | `Artifacts/`（证据、夹具、数据集）与 `Build/`（构建产物） |
 | `.build/ffmpeg-runtime`、`.build/SubtitleOCR` | `Build/ffmpeg-runtime`、`Build/SubtitleOCR` |
 
 代码中的路径引用已同步改写，清单见 `Meta/path-rewrites.txt`。原生测试改用 `VoiceDockTests/TestPaths.swift` 求仓库根。
 
-`Artifacts/qa/video-studio-bundled-data/`（原生界面渲染测试的夹具数据）中指向旧仓库的绝对路径已改为新位置，`models` 软链改为指向 `DevData/models`。原 `outputs/qa/run-held-queue-acceptance` 与 `run-native-audio-acceptance` 两个空文件是开启真实扬声器播放测试的开关，**有意没有复制**，所以这两项默认跳过，测试保持静音；需要时手动创建同名空文件即可开启。
+`Artifacts/qa/video-studio-bundled-data/`（原生界面渲染测试的夹具数据）中指向旧仓库的绝对路径已改为新位置，`models` 软链改为指向 `DevAssets/models`。原 `outputs/qa/run-held-queue-acceptance` 与 `run-native-audio-acceptance` 两个空文件是开启真实扬声器播放测试的开关，**有意没有复制**，所以这两项默认跳过，测试保持静音；需要时手动创建同名空文件即可开启。
 
 ## 行为上的调整
 
-- 新增 `VoiceDock/Services/System/AppPaths.swift`：开发版的诊断日志、听写会话记录与播放日志写入 `DevData/`，不再硬编码写进 `~/Library/Application Support/VoiceDock`；打包版行为不变。
+- 新增 `VoiceDock/Services/System/AppPaths.swift`：开发版的诊断日志、听写会话记录与播放日志写入 `DevAssets/`，不再硬编码写进 `~/Library/Application Support/VoiceDock`；打包版行为不变。
 - Debug 构建 Bundle ID 改为 `com.weslie.voicedock.dev`，与已安装版分离偏好、钥匙串条目与系统权限。Release 仍为 `com.weslie.voicedock`。
 - `Info.plist` 改用构建变量（Bundle ID、版本号、最低系统版本）。
 - `Scripts/package.py`：输出到 `Build/`；签名身份目录可用 `VOICEDOCK_SIGNING_DIR` 指定，私钥不进仓库。

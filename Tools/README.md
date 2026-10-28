@@ -5,7 +5,7 @@
 运行约定：
 
 - 用引擎虚拟环境运行：`Engine/.venv/bin/python Tools/<脚本>.py …`，从仓库根目录执行。
-- 默认数据根是隔离的 `DevData/`；输出写到 `Artifacts/qa/…`。不要指向 `~/Library/Application Support/VoiceDock`。
+- 默认数据根是隔离的 `DevAssets/`；输出写到 `Artifacts/qa/…`。不要指向 `~/Library/Application Support/VoiceDock`。
 - 合成类工具默认静音，只写 WAV/JSON；同一台机器不要同时起多个重模型进程。
 - 研究探针（尤其 `breeze_*` 的草稿/量化/CoreML/ANE 实验）没有形成同时满足速度与原结果的方案，**禁止自动启用到用户音色**。先读 `Docs/Engineering/Speech/breeze-performance-2026-10-26.md` 与对应证据。
 

@@ -27,7 +27,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--profile', choices=['app-current', 'weslie2-wide'], default='weslie2-wide')
     parser.add_argument('--voice-id', default=DEFAULT_VOICE)
-    parser.add_argument('--data-root', type=Path, default=(Path(__file__).resolve().parents[1]/'DevData'))
+    parser.add_argument('--data-root', type=Path, default=(Path(__file__).resolve().parents[1]/'DevAssets'))
     parser.add_argument('--checkpoint', type=Path, default=ROOT / 'Artifacts/qa/weslie2-wide-v30/training-retry1')
     text = parser.add_mutually_exclusive_group()
     text.add_argument('--text')
