@@ -7,6 +7,7 @@ Only the serial Metal owner may call these methods.
 """
 from collections import OrderedDict
 import hashlib
+import os
 import json
 from pathlib import Path
 import threading
@@ -92,6 +93,7 @@ class BreezeStream:
         self.codec_pipeline = None
         self.pair_runtime = None
         self.prefills = OrderedDict()
+        self.prefix_states = OrderedDict()
         self.prefill_bytes = 0
         self.prefill_entry_limit = 4
         self.prefill_byte_limit = 64*1048576
@@ -117,6 +119,7 @@ class BreezeStream:
         self.ready_kernels.clear()
         self.packed_depth = None
         self.prefills.clear()
+        self.prefix_states.clear()
         self.prefill_bytes = 0
         self.backbone_decode.clear()
         model = self.owner()
@@ -383,7 +386,38 @@ class BreezeStream:
             self.backbone_decode.clear()
         return selected
 
-    def _prefill(self, prompt, cancelled):
+    def prefix(self, reference, transcript, cancelled=None):
+        """Key and length of the reference rows every sentence prompt starts with.
+        Reusing their cache changes rounding (not precision) versus a full-prompt
+        prefill, so sampled codes stop matching earlier builds bit for bit. It is
+        opt-in (VOICEDOCK_BREEZE_PREFIX_CACHE=1) to keep reviewed outputs
+        reproducible."""
+        if reference is None or os.environ.get('VOICEDOCK_BREEZE_PREFIX_CACHE', '0') != '1':
+            return None
+        ref = self._reference(reference, transcript, cancelled)
+        return ref['identity'], int(ref['prefix'].shape[1])
+
+    def _prefix_states(self, prompt, prefix, cancelled):
+        """Causal backbone keys/values of the shared reference rows, computed once.
+        Later rows never change earlier ones, so each sentence reuses them."""
+        import mlx.core as mx
+        key, length = prefix
+        if key not in self.prefix_states:
+            cache = self.owner().backbone_model.make_cache()
+            self.owner().backbone_model(input_embeddings=prompt[:, :length], cache=cache)
+            states = tuple(tuple(mx.contiguous(value) for value in item.state) for item in cache)
+            mx.eval(states)
+            self._check(cancelled)
+            self.prefix_states[key] = states
+            while len(self.prefix_states) > 2:
+                self.prefix_states.popitem(last=False)
+        self.prefix_states.move_to_end(key)
+        return self.prefix_states[key]
+
+    def _prefill(self, prompt, cancelled, frames=32, prefix=None):
+        """`frames` reserves decode positions so a long sentence keeps the
+        compiled fixed-capacity decoder instead of overflowing mid-sentence.
+        `prefix` (from `prefix()`) reuses the shared reference rows' cache."""
         import mlx.core as mx
         self._check(cancelled)
         identity = id(prompt)
@@ -395,7 +429,12 @@ class BreezeStream:
             hit = True
         else:
             cache = model.backbone_model.make_cache()
-            hidden = model.backbone_model(input_embeddings=prompt, cache=cache)[:, -1, :]
+            if prefix is not None and 0 < prefix[1] < prompt.shape[1]:
+                for item, (keys, values) in zip(cache, self._prefix_states(prompt, prefix, cancelled)):
+                    item.keys, item.values, item.offset = keys, values, keys.shape[2]
+                hidden = model.backbone_model(input_embeddings=prompt[:, prefix[1]:], cache=cache)[:, -1, :]
+            else:
+                hidden = model.backbone_model(input_embeddings=prompt, cache=cache)[:, -1, :]
             # Materialize compact immutable snapshots; slices alone would keep
             # each 256-position work buffer pinned behind a short prompt.
             states = tuple(tuple(mx.contiguous(value) for value in item.state) for item in cache)
@@ -410,7 +449,7 @@ class BreezeStream:
         cache = model.backbone_model.make_cache()
         for item, state in zip(cache, states):
             length = state[0].shape[2]
-            capacity = ((length+32+255)//256)*256
+            capacity = ((length+max(32, frames)+255)//256)*256
             padding = [(0,0),(0,0),(0,capacity-length),(0,0)]
             item.keys, item.values = (mx.pad(value,padding) for value in state)
             item.offset = length
@@ -545,11 +584,13 @@ class BreezeStream:
                 target = spoken_text(target)
             instruct = instruction(options)
             prompt = self._prompt(target, reference, transcript, instruct, cancelled)
-            hidden, cache, prefill_hit = self._prefill(prompt, cancelled)
+            from .breeze_pair import expected_frames
+            room, shared = expected_frames(target), self.prefix(reference, transcript, cancelled)
+            hidden, cache, prefill_hit = self._prefill(prompt, cancelled, frames=room, prefix=shared)
             uncache = unconditional = None
             if instruct and options['cfg_scale'] != 1:
                 unprompt = self._prompt(target, reference, transcript, '', cancelled)
-                unconditional, uncache, _ = self._prefill(unprompt, cancelled)
+                unconditional, uncache, _ = self._prefill(unprompt, cancelled, frames=room, prefix=shared)
             decoder.reset_streaming_state()
             if self.codec_pipeline is not None:
                 if self.codec_pipeline.thread.is_alive():

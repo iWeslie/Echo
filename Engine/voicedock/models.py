@@ -597,6 +597,14 @@ class Models:
         finally:
             self.last_tts = time.monotonic()
 
+    def synthesize_stream(self, source, reference, ref_text, output, cancelled=None, options=None):
+        cancelled = cancelled or threading.Event()
+        try:
+            return self._tts_pair(reference, ref_text, options).generate_stream(
+                source, reference, ref_text, output, cancelled, options)
+        finally:
+            self.last_tts = time.monotonic()
+
     def _breeze_runtime(self):
         from .breeze_stream import BreezeStream
         runtime = self.tts_streams.get(self.active_tts)

@@ -1286,6 +1286,166 @@ async def _synthesize_pair_segments(events, texts, vid, index, cancelled, refere
     return [b''.join(chunks) for chunks in audio], metrics
 
 
+async def synthesize_lane_stream(events, source, texts, vid, index, cancelled, reference_index=0):
+    """Breeze continuous lanes: one call for the whole sentence stream."""
+    async with _active_tts_lease(), correction_worker.speech_scope():
+        return await _synthesize_lane_stream(events, source, texts, vid, index, cancelled, reference_index)
+
+
+async def _synthesize_lane_stream(events, source, texts, vid, index, cancelled, reference_index):
+    started = time.monotonic()
+    if index == 0:
+        events.tts_supply_end, events.tts_supply_gap_ms = None, 0.0
+    options = getattr(events, 'tts_options', None)
+    path, reference_text, reference_index = _speech_reference(vid, reference_index, options)
+    loop = asyncio.get_running_loop()
+    from .pcm_bridge import PCMBridge
+    bridge = PCMBridge(loop, cancelled)
+    synthesis = {}
+    def output(seq, wave, rate):
+        pcm = (np.clip(wave, -1, 1)*32767).astype('<i2').tobytes()
+        bridge.put((seq, pcm, rate))
+    def work():
+        error = None
+        try:
+            from .process_activity import ProcessActivity
+            from .scheduling import SpeechPriority
+            with ProcessActivity() as activity:
+                arguments = (source, path, reference_text, output, cancelled)
+                if options is not None:
+                    arguments += (options,)
+                result = SpeechPriority(live_quality=0x21).run(_resident_tts_call, (
+                    models.synthesize_stream, arguments, loop))
+                result['helper_activity'] = bool(activity.token)
+                synthesis.update(result)
+        except Exception as failure:
+            if not cancelled.is_set():
+                error = failure
+        finally:
+            bridge.finish(error)
+    task = loop.run_in_executor(EXECUTOR, work)
+    completed, current, packets, metrics = False, None, [], []
+    audio, first, boundary = [], None, None
+    async def publish(pcm):
+        nonlocal first
+        if first is None:
+            first = (time.monotonic()-started)*1000
+        audio.append(pcm)
+        packets.append(pcm)
+        await _send_tts_pcm(events, pcm, 24000, cancelled)
+    async def close_segment():
+        nonlocal audio, first, boundary
+        for part in boundary.finish():
+            await publish(part)
+        _remember_sentence_boundary(events, texts[current], boundary)
+        duration = sum(len(pcm) for pcm in audio)/(24000*2)
+        metric = dict(index=index+current, first_audio_ms=first or 0,
+            first_audio_mono_ms=started*1000+(first or 0),
+            rtf=(time.monotonic()-started)/max(duration, .001), duration_s=duration,
+            lane_stream=True, boundary_pause_ms=boundary.added_samples/24,
+            source_duration_s=boundary.source_samples/24000,
+            max_pcm_supply_gap_ms=round(getattr(events, 'tts_supply_gap_ms', 0.), 2),
+            pcm_bridge=bridge.metrics(), synthesis=dict(synthesis))
+        metrics.append(metric)
+        audio, first, boundary = [], None, None
+        await events.send('segment_done', **metric)
+    try:
+        while True:
+            item = await bridge.get()
+            if item is None:
+                completed = True
+                break
+            if isinstance(item, Exception):
+                completed = True
+                await task
+                raise item
+            seq, pcm, rate = item
+            if cancelled.is_set():
+                continue
+            if seq != current:
+                # A sentence with nothing readable finishes silently, so seq may skip.
+                if current is not None and seq <= current:
+                    raise RuntimeError('连续合成输出顺序异常')
+                if current is not None:
+                    await close_segment()
+                current = seq
+                boundary = _sentence_boundary(events, index+seq)
+                await events.send('segment', index=index+seq, text=texts[seq])
+            for part in boundary.feed(pcm):
+                await publish(part)
+        await task
+        if current is not None and not cancelled.is_set():
+            await close_segment()
+    finally:
+        if not completed:
+            cancelled.set()
+            async def drain():
+                async with _active_tts_lease():
+                    while True:
+                        value = await bridge.get()
+                        if value is None or isinstance(value, Exception):
+                            break
+                    await task
+            asyncio.create_task(drain())
+    from .tts import record_synthesis
+    for metric in metrics:
+        metric['synthesis'] = synthesis
+        await asyncio.to_thread(record_synthesis, store.ROOT, dict(session=events.sid,
+            voice=vid, reference_index=reference_index, created_at=store.now(),
+            cancelled=cancelled.is_set(), **metric))
+    return b''.join(packets), len(metrics), synthesis
+
+
+async def _stream_breeze_lanes(events, sentences, initial, vid, cancelled, reference_index):
+    """Feed the rest of the sentence stream to Breeze lanes from a worker thread."""
+    import queue
+    from .breeze_pair import WAIT
+    from .qwen_pair import PairUnavailable
+    handoff, texts = queue.Queue(), []
+    for text in initial:
+        handoff.put(text)
+    async def pump():
+        while True:
+            item = await sentences.get()
+            handoff.put(item)
+            if item is None or isinstance(item, Exception):
+                return
+    pumping = asyncio.create_task(pump())
+    def take(block):
+        while True:
+            try:
+                item = handoff.get(timeout=.02) if block else handoff.get_nowait()
+            except queue.Empty:
+                if not block:
+                    return WAIT
+                if cancelled.is_set():
+                    return None
+                continue
+            if isinstance(item, Exception):
+                raise item
+            if item is not None:
+                texts.append(item)
+            return item
+    try:
+        pcm, count, _ = await synthesize_lane_stream(events, take, texts, vid, 0, cancelled, reference_index)
+        return pcm, count
+    except PairUnavailable:
+        # Raised before any PCM: read every sentence with the original single path.
+        chunks, index = [], 0
+        pending = list(texts)
+        while not cancelled.is_set():
+            text = pending.pop(0) if pending else await asyncio.to_thread(take, True)
+            if text is None:
+                break
+            pcm, _ = await synthesize_segment(events, text, vid, index, cancelled, 1.0, reference_index)
+            chunks.append(pcm)
+            index += 1
+        return b''.join(chunks), index
+    finally:
+        pumping.cancel()
+        await asyncio.gather(pumping, return_exceptions=True)
+
+
 @app.websocket("/v1/tts/stream")
 async def tts(ws: WebSocket):
     if not await authorize(ws):
@@ -1383,6 +1543,17 @@ async def tts_session(ws, events, start=None):
                         group.append(following)
                 except asyncio.QueueEmpty:
                     pass
+            if (breeze_pair and index == 0 and not ended and float(start.get('speed', 1)) == 1
+                    and os.environ.get('VOICEDOCK_BREEZE_LANES', '1') == '1'):
+                from .breeze_options import instruction, validate as breeze_validate
+                if not instruction(events.tts_options) and breeze_validate(events.tts_options)['mode'] != 'design':
+                    await events.send('playback_plan', startup_buffer_ms=3000,
+                                      policy='breeze-original-continuous-lanes-v1')
+                    pcm, count = await _stream_breeze_lanes(events, sentences, group, vid, cancelled,
+                        start.get('reference_index', 0))
+                    output_file.write(np.frombuffer(pcm, dtype='<i2'))
+                    index += count
+                    break
             if breeze_pair and index == 0 and not ended:
                 from .breeze_options import instruction
                 if not instruction(events.tts_options):

@@ -882,3 +882,67 @@ def test_memory_storage_failure_does_not_stop_speech_engine_health(monkeypatch):
     monkeypatch.setattr(server,'MemoryHistory',unavailable)
     assert client.get('/v1/system/memory').status_code==503
     assert client.get('/v1/health').status_code==200
+
+
+@pytest.mark.parametrize('unsupported', [False, True])
+def test_breeze_lane_stream_keeps_sentence_order_events_and_fallback(monkeypatch, unsupported):
+    from voicedock import server
+    from voicedock.breeze_pair import WAIT
+    from voicedock.qwen_pair import PairUnavailable
+    voice = dict(id='lane_api_voice', references=[dict(audio='ref.wav', text='参考')])
+    store.save_voice(voice)
+    calls = []
+    def scalar(text, reference, ref_text, output, cancelled, speed, options=None):
+        calls.append(('scalar', text))
+        output(np.full(1200, .1, np.float32), 24000)
+        return {}
+    def stream(source, reference, ref_text, output, cancelled, options=None):
+        if unsupported:
+            source(True)
+            raise PairUnavailable('not prepared')
+        texts = []
+        while True:
+            text = source(not texts)
+            if text is WAIT:
+                continue
+            if text is None:
+                break
+            texts.append(text)
+        calls.append(('lanes', texts))
+        # Later sentences may finish first; output order is still by sentence.
+        for seq in range(len(texts)):
+            output(seq, np.full(1200, .2, np.float32), 24000)
+        return dict(sentences=[{} for _ in texts], rtf=.5)
+    async def release(): return []
+    monkeypatch.setattr(server.models, 'active_tts', 'tts-breeze')
+    monkeypatch.setattr(server.models, 'synthesize', scalar)
+    monkeypatch.setattr(server.models, 'synthesize_stream', stream)
+    monkeypatch.setattr(server, '_release_competing_models_for_tts', release)
+    monkeypatch.setattr(server, '_resident_tts_call', lambda f,a,loop,**kw: f(*a,**kw))
+    with client.websocket_connect('/v1/tts/stream') as ws:
+        ws.send_json(dict(type='start', voice_id=voice['id']))
+        ws.send_json(dict(type='text', delta='第一句。第二句。第三句。'))
+        ws.send_json(dict(type='end'))
+        segments, kinds, current, counts = [], [], None, {}
+        while True:
+            message = ws.receive()
+            if 'bytes' in message:
+                assert current is not None
+                counts[current] = counts.get(current, 0) + len(message['bytes'])//2
+                continue
+            event = json.loads(message['text']); validate(event, schema)
+            assert event['type'] != 'error', event
+            kinds.append(event['type'])
+            if event['type'] == 'segment':
+                current = event['index']; segments.append(event['text'])
+            if event['type'] == 'done':
+                assert event['segments'] == 3
+                break
+    assert segments == ['第一句。', '第二句。', '第三句。']
+    assert kinds.index('playback_plan') < kinds.index('segment')
+    assert kinds.count('segment_done') == 3
+    assert sorted(counts) == [0, 1, 2]
+    if unsupported:
+        assert [c for c in calls if c[0] == 'scalar'] == [('scalar', t) for t in segments]
+    else:
+        assert calls == [('lanes', segments)]
