@@ -110,7 +110,7 @@ async def run(args):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source',default=str(ROOT))
-    parser.add_argument('--models',default=str(Path.home()/'Library/Application Support/VoiceDock/models'))
+    parser.add_argument('--models',default=str((Path(__file__).resolve().parents[1]/'DevData')/'models'))
     parser.add_argument('--label',required=True)
     parser.add_argument('--output',required=True)
     asyncio.run(run(parser.parse_args()))

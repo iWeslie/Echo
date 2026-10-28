@@ -9,8 +9,8 @@ sys.path.insert(0,str(ROOT/'Engine'))
 from voicedock import store, analysis
 import soundfile as sf
 target=store.ROOT/'models'/'auxiliary'
-if not target.exists(): target.symlink_to(Path.home()/'Library/Application Support/VoiceDock/models/auxiliary')
-source=Path.home()/'Library/Application Support/VoiceDock/projects/project_40b3e8c6ea104c68/media/media_5dc222079e1f435a/analysis.flac'
+if not target.exists(): target.symlink_to((Path(__file__).resolve().parents[1]/'DevData')/'models/auxiliary')
+source=(Path(__file__).resolve().parents[1]/'DevData')/'projects/project_40b3e8c6ea104c68/media/media_5dc222079e1f435a/analysis.flac'
 began=time.perf_counter()
 stamps=analysis.voice_activity(source)
 report=dict(vad_s=time.perf_counter()-began,segments=len(stamps),duration_s=sf.info(source).duration)

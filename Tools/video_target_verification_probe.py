@@ -2,7 +2,7 @@
 import json,os,sys,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'Artifacts/qa/video-match-v2/current-video'
-DATA=Path.home()/'Library/Application Support/VoiceDock'
+DATA=(Path(__file__).resolve().parents[1]/'DevData')
 os.environ.update(VOICEDOCK_DATA=str(OUT/'data'),HF_HOME=str(DATA/'models/huggingface'),HF_HUB_OFFLINE='1',
     TRANSFORMERS_OFFLINE='1',VOICEDOCK_FFMPEG=str(ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'),
     VOICEDOCK_FFPROBE=str(ROOT/'Build/ffmpeg-runtime/bin/ffprobe'),VOICEDOCK_OCR=str(ROOT/'Build/SubtitleOCR'))

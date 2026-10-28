@@ -507,6 +507,10 @@ struct SettingsView: View {
       }
       Section("本地数据") {
         Text("语音、转写、对话和参考音色在本机处理。常规诊断仅含运行指标；开启调试模式并记录听写文字后，另在本机保存本次识别和写入的文字，不保存录音、输入框原有文字或密钥。")
+        LabeledContent("数据位置") {
+          Text(engine.health?.data_root ?? AppPaths.dataDirectory.path)
+            .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+        }
         Button("打开数据文件夹…") { openData() }
       }
     }.formStyle(.grouped)

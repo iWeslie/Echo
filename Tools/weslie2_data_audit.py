@@ -8,7 +8,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'Artifacts/qa/weslie2-data-audit-v30'
 OUT.mkdir(exist_ok=True)
-REAL = Path.home() / 'Library/Application Support/VoiceDock'
+REAL = (Path(__file__).resolve().parents[1]/'DevData')
 os.environ.update(VOICEDOCK_DATA=str(OUT / 'data'), HF_HOME=str(REAL / 'models/huggingface'),
                   HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
 sys.path.insert(0, str(ROOT / 'Engine'))

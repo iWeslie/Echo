@@ -5,7 +5,9 @@ xcuserdata/
 *.xcscmblueprint
 DerivedData/
 
-# Local-only data, evidence and build products (see README.md)
+# Local-only data, evidence and build products (see README.md).
+# Data/ is the installed app's real data: never run `git clean -x` here.
+/Data/
 /DevData/
 /Artifacts/
 /Build/

@@ -54,7 +54,8 @@ import Security
       env["PATH"] = resources.appendingPathComponent("Bin").path + ":" + (env["PATH"] ?? "")
       env["VOICEDOCK_OPUS"] = resources.appendingPathComponent("Libraries/libopus.0.dylib").path
     }
-    if env["VOICEDOCK_DATA"] == nil, bundled == nil {
+    // The app and the engine must agree on one data root, packaged or not.
+    if env["VOICEDOCK_DATA"] == nil {
       env["VOICEDOCK_DATA"] = AppPaths.dataDirectory.path
     }
     if let resources = Bundle.main.resourceURL,

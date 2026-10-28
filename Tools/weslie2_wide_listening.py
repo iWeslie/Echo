@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / 'Artifacts/qa/weslie2-long-v2'
 TRAINING = ROOT / 'Artifacts/qa/weslie2-wide-v30/training-retry1'
 OUT = ROOT / 'Artifacts/qa/weslie2-wide-v30/listening'
-REAL = Path.home() / 'Library/Application Support/VoiceDock'
+REAL = (Path(__file__).resolve().parents[1]/'DevData')
 VOICE = 'voice_8aac2ca47ee940c0'
 OUT.mkdir(exist_ok=False)
 os.environ.update(VOICEDOCK_DATA=str(OUT / 'data'), HF_HOME=str(REAL / 'models/huggingface'),

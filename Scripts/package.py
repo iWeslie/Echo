@@ -65,9 +65,15 @@ def bundle_ffmpeg(resources):
             continue
         processed.add(binary)
         for source in dependencies(binary):
-            if not source.startswith(("/opt/homebrew/", "/usr/local/", str(ROOT/"Build/ffmpeg-runtime"))):
+            # The prebuilt runtime may still name libraries by the absolute path it
+            # was built at; always take them from this checkout's Build/ffmpeg-runtime.
+            local = ROOT / "Build/ffmpeg-runtime/lib" / Path(source).name
+            if "/ffmpeg-runtime/lib/" in source and local.exists():
+                original = local.resolve(strict=True)
+            elif source.startswith(("/opt/homebrew/", "/usr/local/")):
+                original = Path(source).resolve(strict=True)
+            else:
                 continue
-            original = Path(source).resolve(strict=True)
             target = libraries / original.name
             if not target.exists():
                 shutil.copy2(original, target)
@@ -96,6 +102,11 @@ def main():
     parser.add_argument("--dmg", action="store_true")
     parser.add_argument("--reuse-runtime", action="store_true")
     parser.add_argument("--build-version", help="Explicit monotonically increasing CFBundleVersion")
+    parser.add_argument(
+        "--data-root",
+        default=str(ROOT / "Data"),
+        help="Data folder the installed app uses; pass an empty string for ~/Library/Application Support/VoiceDock",
+    )
     args = parser.parse_args()
     run(["xcodegen", "generate"], cwd=ROOT, stdout=subprocess.DEVNULL)
     with (OUT / "release-build.log").open("w") as log:
@@ -144,7 +155,10 @@ def main():
         ignore=shutil.ignore_patterns("__pycache__"),
     )
     if not reuse:
-        runtime = next((ROOT / ".python").glob("cpython-3.12*-macos-aarch64-none"))
+        # Embed the same CPython build the engine's virtual environment was created from.
+        venv = (ROOT / "Engine/.venv/pyvenv.cfg").read_text().splitlines()
+        home = next(line.split("=", 1)[1].strip() for line in venv if line.startswith("home"))
+        runtime = Path(home).resolve().parent
         shutil.copytree(
             runtime,
             resources / "Runtime",
@@ -170,8 +184,12 @@ def main():
     info = app / "Contents/Info.plist"
     with info.open("rb") as f:
         metadata = plistlib.load(f)
-    # Packaged apps always use the standard local Application Support directory.
+    # Packaged apps never run from the repository; their data lives in --data-root.
     metadata.pop("VoiceDockDevelopmentRoot", None)
+    if args.data_root:
+        metadata["VoiceDockDataRoot"] = str(Path(args.data_root).expanduser().resolve())
+    else:
+        metadata.pop("VoiceDockDataRoot", None)
     if args.build_version:
         if any(not component.isdigit() for component in args.build_version.split('.')):
             raise ValueError('Build version must contain only dot-separated digits')

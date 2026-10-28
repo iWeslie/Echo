@@ -6,7 +6,7 @@ import time
 import numpy as np
 import mlx.core as mx
 
-snapshot=Path('/Users/iweslie/Library/Application Support/VoiceDock/models/huggingface/hub/models--mlx-community--Breeze-TTS-2-mlx-8bit/snapshots/c6e4a2ff6ab9afba68b7853de802273ffe23fb49')
+snapshot=Path(str((Path(__file__).resolve().parents[1]/'DevData'))+'/models/huggingface/hub/models--mlx-community--Breeze-TTS-2-mlx-8bit/snapshots/c6e4a2ff6ab9afba68b7853de802273ffe23fb49')
 header={}
 for path in snapshot.glob('*.safetensors'):
     with path.open('rb') as stream:

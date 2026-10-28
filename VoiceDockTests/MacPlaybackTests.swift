@@ -13,7 +13,7 @@ final class MacPlaybackTests: XCTestCase {
     let data = temporary.appendingPathComponent("data")
     try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
     try FileManager.default.createSymbolicLink(at: data.appendingPathComponent("models"),
-      withDestinationURL: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/VoiceDock/models"))
+      withDestinationURL: root.appendingPathComponent("DevData/models"))
     let diagnostics = temporary.appendingPathComponent("diagnostics")
     let store = AppState(dictationDiagnostics: DictationDiagnostics(directory: diagnostics))
     store.engine.dataDirectory = data

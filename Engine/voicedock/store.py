@@ -7,11 +7,16 @@ import uuid
 from pathlib import Path
 from datetime import datetime, timezone
 
-ROOT = Path(
-    os.getenv(
-        "VOICEDOCK_DATA", str(Path.home() / "Library/Application Support/VoiceDock")
-    )
-)
+def default_root():
+    # The app always passes VOICEDOCK_DATA. A source checkout run without it
+    # uses the repository's isolated DevData/, never the installed app's data.
+    checkout = Path(__file__).resolve().parents[2]
+    if (checkout / "Engine").is_dir() and (checkout / "VoiceDock").is_dir():
+        return checkout / "DevData"
+    return Path.home() / "Library/Application Support/VoiceDock"
+
+
+ROOT = Path(os.getenv("VOICEDOCK_DATA", str(default_root())))
 ROOT.mkdir(parents=True, exist_ok=True)
 def ensure_layout(root):
     for folder in ["projects", "voices", "models", "logs", "exports"]:
