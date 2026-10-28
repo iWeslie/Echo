@@ -1,0 +1,233 @@
+ M README.md
+ M app/Sources/VoiceDock/AppState.swift
+ M app/Sources/VoiceDock/AudioDevices.swift
+ M app/Sources/VoiceDock/DictationDiagnostics.swift
+ M app/Sources/VoiceDock/DictationView.swift
+ M app/Sources/VoiceDock/Engine.swift
+ M app/Sources/VoiceDock/HeldDictationRecorder.swift
+ M app/Sources/VoiceDock/LiveDictation.swift
+ M app/Sources/VoiceDock/Models.swift
+ M app/Sources/VoiceDock/PlaybackRelay.swift
+ M app/Sources/VoiceDock/SettingsView.swift
+ M app/Sources/VoiceDock/SiriGlass/WaveBlurSurface.swift
+ M app/Sources/VoiceDock/SpeechViews.swift
+ M app/Sources/VoiceDock/StudioVideoWorkspace.swift
+ M app/Sources/VoiceDock/StudioView.swift
+ M app/Sources/VoiceDock/SystemServices.swift
+ M app/Sources/VoiceDock/TimelineEditor.swift
+ M app/Sources/VoiceDock/VoiceLibraryView.swift
+ M app/Tests/VoiceDockTests/HeldDictationRecorderTests.swift
+ M app/Tests/VoiceDockTests/HotkeyTests.swift
+ M app/Tests/VoiceDockTests/LiveDictationTests.swift
+ M app/Tests/VoiceDockTests/MacPlaybackTests.swift
+ M app/Tests/VoiceDockTests/SiriGlassTests.swift
+ M app/Tests/VoiceDockTests/SpeechPlaybackTests.swift
+ M app/Tests/VoiceDockTests/VideoStudioTests.swift
+ M app/VoiceDock.xcodeproj/project.pbxproj
+ M app/project.yml
+ M contracts/README.md
+ M contracts/asyncapi.yaml
+ M contracts/openapi.json
+ M docs/ACCEPTANCE.md
+ M docs/STATUS.md
+ M docs/THIRD_PARTY.md
+ M docs/VERIFICATION.md
+ M docs/tts-semantic-prosody.md
+ M engine/tests/test_api.py
+ M engine/tests/test_asr_streaming.py
+ M engine/tests/test_downloads.py
+ M engine/tests/test_playback.py
+ M engine/tests/test_process_pause.py
+ M engine/tests/test_prosody.py
+ M engine/tests/test_qwen_stream.py
+ M engine/tests/test_reference_window.py
+ M engine/tests/test_scheduling.py
+ M engine/tests/test_sdk.py
+ M engine/tests/test_speech_packets.py
+ M engine/tests/test_video_studio.py
+ M engine/voicedock/asr.py
+ M engine/voicedock/media_files.py
+ M engine/voicedock/memory_usage.py
+ M engine/voicedock/model-files.json
+ M engine/voicedock/models.py
+ M engine/voicedock/playback.py
+ M engine/voicedock/prosody.py
+ M engine/voicedock/qwen_stream.py
+ M engine/voicedock/reference_window.py
+ M engine/voicedock/scheduling.py
+ M engine/voicedock/separation_worker.py
+ M engine/voicedock/server.py
+ M engine/voicedock/speech_packets.py
+ M engine/voicedock/store.py
+ M engine/voicedock/studio.py
+ M engine/voicedock/tts.py
+ M engine/voicedock/video_studio.py
+ M sdk/python/voicedock_client/__init__.py
+ M tools/dictation_pressure_probe.py
+ M tools/native_mac_client.py
+ M tools/package.py
+ M tools/video_studio_acceptance.py
+?? app/Sources/VoiceDock/PCMPlaybackSink.swift
+?? app/Sources/VoiceDock/SpeechSettings.swift
+?? app/Sources/VoiceDock/VDAudioSafety.h
+?? app/Sources/VoiceDock/VDAudioSafety.m
+?? app/Sources/VoiceDock/VoiceDock-Bridging-Header.h
+?? app/Tests/VoiceDockTests/AudioGraphSafetyTests.swift
+?? app/Tests/VoiceDockTests/BreezeSettingsTests.swift
+?? app/Tests/VoiceDockTests/FocusLookupTests.swift
+?? app/Tests/VoiceDockTests/VDAudioSafetyTestDriver.h
+?? app/Tests/VoiceDockTests/VDAudioSafetyTestDriver.m
+?? app/Tests/VoiceDockTests/VoiceDockTests-Bridging-Header.h
+?? contracts/breeze-options.schema.json
+?? docs/AGENT_HANDOFF_PROMPT.txt
+?? docs/HANDOFF.md
+?? docs/breeze-performance-2026-10-26.md
+?? docs/claude-focus-recovery.md
+?? docs/dictation-focus-2026-10-25.md
+?? docs/dictation-recurrence-2026-10-25.md
+?? docs/history/
+?? docs/licenses/BreezeBlue-Research-and-Non-Commercial.txt
+?? docs/studio-review-follow.md
+?? docs/tts-model-options-2026-10-25.md
+?? docs/video-import-performance.md
+?? engine/tests/test_asr_residency.py
+?? engine/tests/test_breeze.py
+?? engine/tests/test_breeze_backbone.py
+?? engine/tests/test_breeze_residency.py
+?? engine/tests/test_codec_pipeline.py
+?? engine/tests/test_fast_video_matching.py
+?? engine/tests/test_paired_pcm.py
+?? engine/tests/test_pcm_bridge.py
+?? engine/tests/test_qwen_pair.py
+?? engine/tests/test_reviewed_audio.py
+?? engine/tests/test_sentence_pcm.py
+?? engine/tests/test_separation_batch.py
+?? engine/tests/test_speech_onset.py
+?? engine/tests/test_training_priority.py
+?? engine/tests/test_video_matching_incremental.py
+?? engine/tests/test_video_prepare.py
+?? engine/tests/test_voice_adapter.py
+?? engine/tests/test_voice_lora.py
+?? engine/tests/test_voice_training_data.py
+?? engine/voicedock/breeze_backbone.py
+?? engine/voicedock/breeze_cpu_codec.py
+?? engine/voicedock/breeze_depth.py
+?? engine/voicedock/breeze_guidance.py
+?? engine/voicedock/breeze_lora.py
+?? engine/voicedock/breeze_options.py
+?? engine/voicedock/breeze_pair.py
+?? engine/voicedock/breeze_residency.py
+?? engine/voicedock/breeze_stream.py
+?? engine/voicedock/breeze_training.py
+?? engine/voicedock/codec_pipeline.py
+?? engine/voicedock/paired_pcm.py
+?? engine/voicedock/pcm_bridge.py
+?? engine/voicedock/qwen_pair.py
+?? engine/voicedock/sentence_pcm.py
+?? engine/voicedock/speech_onset.py
+?? engine/voicedock/video_matching.py
+?? engine/voicedock/voice_adapter.py
+?? engine/voicedock/voice_lora.py
+?? engine/voicedock/voice_training_data.py
+?? tools/breeze_acceptance.py
+?? tools/breeze_acoustic_pipeline.py
+?? tools/breeze_ane_proposal.py
+?? tools/breeze_bandwidth_probe.py
+?? tools/breeze_burst_probe.py
+?? tools/breeze_causal_attention_probe.py
+?? tools/breeze_cdf_calibration.py
+?? tools/breeze_certified_gemv.py
+?? tools/breeze_codec_overlap_probe.py
+?? tools/breeze_coreml_probe.py
+?? tools/breeze_cpu_wave.py
+?? tools/breeze_depth_jacobi_probe.py
+?? tools/breeze_depth_tune.py
+?? tools/breeze_distribution_probe.py
+?? tools/breeze_draft_calibration.py
+?? tools/breeze_early_calibration.py
+?? tools/breeze_early_frame.py
+?? tools/breeze_encoder_residency_probe.py
+?? tools/breeze_entropy_gemv.py
+?? tools/breeze_exact_gemv_probe.py
+?? tools/breeze_fma_probe.py
+?? tools/breeze_frame_probe.py
+?? tools/breeze_gemv_probe.py
+?? tools/breeze_gpu_profile.py
+?? tools/breeze_guidance_probe.py
+?? tools/breeze_lossless7_probe.py
+?? tools/breeze_mse_quantization.py
+?? tools/breeze_native_batch_probe.py
+?? tools/breeze_native_prefix.py
+?? tools/breeze_norm_fusion.py
+?? tools/breeze_on_policy_proposal_data.py
+?? tools/breeze_padded_gemm.py
+?? tools/breeze_pair_supply.py
+?? tools/breeze_palette_probe.py
+?? tools/breeze_performance.py
+?? tools/breeze_prefix_probe.py
+?? tools/breeze_prefix_verifier_probe.py
+?? tools/breeze_process_probe.swift
+?? tools/breeze_proposal_augment.py
+?? tools/breeze_proposal_distill.py
+?? tools/breeze_proposal_heads.py
+?? tools/breeze_proposal_qat.py
+?? tools/breeze_pruned_proposal.py
+?? tools/breeze_quantized_rejection.py
+?? tools/breeze_rejection_frame.py
+?? tools/breeze_reused_layers.py
+?? tools/breeze_scalar_verifier.py
+?? tools/breeze_scaled_frame.py
+?? tools/breeze_scaled_gemv.py
+?? tools/breeze_sentence_batch.py
+?? tools/breeze_sentence_pair_probe.py
+?? tools/breeze_shared_matrix_probe.py
+?? tools/breeze_socket_performance.py
+?? tools/breeze_teacher_alignment_probe.py
+?? tools/breeze_temporal_overlap.py
+?? tools/breeze_tensor_gemv.py
+?? tools/breeze_transition_frame_probe.py
+?? tools/breeze_transition_proposal.py
+?? tools/breeze_unroll_probe.py
+?? tools/breeze_verified_frame_probe.py
+?? tools/breeze_wave_coreml.py
+?? tools/breeze_wave_pipeline.py
+?? tools/breeze_wave_supply.py
+?? tools/install_weslie2_adapter.py
+?? tools/local_voice_synthesize.py
+?? tools/prepare_weslie2_training.py
+?? tools/separation_batch_probe.py
+?? tools/speech_handoff_probe.py
+?? tools/studio_incremental_acceptance.py
+?? tools/tts_batch_probe.py
+?? tools/tts_candidate_quality.py
+?? tools/tts_codec_device_probe.py
+?? tools/tts_full_prefix_probe.py
+?? tools/tts_language_probe.py
+?? tools/tts_native_pair_probe.swift
+?? tools/tts_packet_probe.py
+?? tools/tts_pair_bridge_probe.py
+?? tools/tts_pair_runtime_probe.py
+?? tools/tts_pair_socket_probe.py
+?? tools/tts_prosody_groups_probe.py
+?? tools/tts_server_probe.py
+?? tools/tts_short_voice_probe.py
+?? tools/tts_socket_quality.py
+?? tools/tts_supply_comparison.py
+?? tools/tts_upstream_identity_probe.py
+?? tools/tts_voice_adapter_probe.py
+?? tools/tts_voice_dataset.py
+?? tools/tts_voice_dataset_train.py
+?? tools/tts_voice_identity_probe.py
+?? tools/video_acoustic_probe.py
+?? tools/video_candidate_ocr_probe.py
+?? tools/video_match_benchmark.py
+?? tools/video_prepare_benchmark.py
+?? tools/video_preview_probe.swift
+?? tools/video_target_verification_probe.py
+?? tools/weslie2_data_audit.py
+?? tools/weslie2_identity_repro.py
+?? tools/weslie2_listening_quality.py
+?? tools/weslie2_long_audition.py
+?? tools/weslie2_stream_acceptance.py
+?? tools/weslie2_wide_listening.py
+?? tools/weslie2_wide_quality.py

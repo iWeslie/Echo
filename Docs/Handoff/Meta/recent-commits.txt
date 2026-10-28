@@ -1,0 +1,12 @@
+9d8888a 2026-10-21 Preserve Chinese spoken word boundaries and seeded prosody
+0f90c78 2026-10-21 Bound TTS residency and fuse verified streaming codec work
+f535ae6 2026-10-21 Record warning-pressure TTS acceptance and remaining native check
+54b5e74 2026-10-21 Reduce local TTS startup and protect streaming under memory pressure
+b64135e 2026-10-21 Record installed streaming performance limits without masking failures
+6b70055 2026-10-21 Restore conditioned streaming speech with stable voice sampling
+2c489fe 2026-10-20 Play completed synthesis continuously and preserve readout drafts
+890af86 2026-10-20 Give each live synthesis phrase scoped user initiated scheduling
+68c498e 2026-10-20 Stabilize cloned speech reference decoding and readout phrasing
+742ab5b 2026-10-20 Reduce long dictation latency while preserving SiriGlass rendering
+3172bc2 2026-10-20 Prewarm Fn feedback and isolate realtime dictation work
+535e3da 2026-10-20 Record short dialogue support and installed acceptance

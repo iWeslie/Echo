@@ -1,0 +1,15 @@
+你接手的是 VoiceDock，一个 Apple Silicon macOS 原生本地语音工作站。先读包根 START-HERE.txt，再读 VoiceDock/docs/HANDOFF.md；它是当前进度总报告，历史文档按日期看，不要把旧“已完成”当最新结论。包内有当前脏工作树源码、Git历史bundle与diff、旧可运行App/嵌入Python、离线模型、自定义音色、干净训练集、工作室状态/原素材、成功和失败的真实QA证据及安全恢复脚本。不要只checkout HEAD。
+
+当前安装/归档App是build20261027.1；新CPU Float32 codec、两句协同与收尾修正在源码中，尚未作为新安装版验收交付。硬件M4 Air/32GB，Python3.12/MLX0.32.4/mlx-audio0.5.7/Torch2.14.1，按uv.lock锁定。
+
+最高优先级：Breeze保持原8bit、16码本、原参考与LoRA、原语速及流式输出，稳定供音跟上播放。两句测试RTF约0.87–0.90，曾有24.65秒真实原生静音播放零空档；但最后同时保留ASR的长段两轮累计空档15.72/24.13秒，目标仍未通过。先复现并排查重复模型驻留、页入/内存预算、CPU codec与GPU资源争用，不拿平均RTF、首包或最终播完冒充持续供音通过。当前3秒起播预算与冷准备7.8–9秒必须如实记录，不能再退回整段生成后播放。
+
+音色weslie2，ID voice_8aac2ca47ee940c0。Breeze适配器SHA 5cc96167305d4031d2386a662c1264a9df2257e5be0ae01c3f85e666771a6b6d，参考SHA 7ed14f17d5d2b4e9a746bde7ce794407a750cd81546a4e3d7747bb2c26ecc972。Breeze/Qwen适配器隔离；43训练+3验证、120.539秒。human_identity_accepted=false；用户认可过的Qwen宽候选不是当前Breeze，不能混同。保留脏数据排除及编号反馈，不覆盖参考或擅自重新分析全部视频。
+
+听写也是高优先级：Fn严格限定采集，松手停止，已收音频排队完成；不漏开头或尾部，边说边出字并可回改。QQ/Claude偶发失败修过但不保证永久根治。不要检索外部输入框结构，不使用/污染剪贴板，不切换输入法，不再索要云凭据。所有推理/训练本地，VoxCPM2 pending，Haiku上游没有接通。
+
+SiriGlass原光效/模糊不能削弱；当前高压实际帧率未达标。异步模糊尝试因真实呈现更差已撤回，不能重新误启用。自动合成测试静音，优先使用WAV/数组与player.volume=0的原生测试。不要发送消息、不要重置授权，不覆盖用户数据库/音色/选区/草稿。
+
+先运行 handoff/verify.py；用 restore_data.py 恢复到新空目录。静音调用新源码示例见HANDOFF和handoff/synthesize.py；它通过私有pipe拿本地引擎握手、流式接收PCM保存WAV，不播放。生产复用只起一个常驻引擎并通过HTTP/WS或sdk/python调用；不要同时启动多个重模型进程争抢内存。Qwen旧 local_voice_synthesize.py --profile app-current 固定走Qwen，不跟随Breeze界面选择。
+
+先把未完成项复现、做改动、跑对应真模型与原生验收，再打包安装。使用固定签名时旧机器私钥仍留在原机器，不在包内；新机须自行处理系统权限。所有汇报区分源码/已安装、首包/实际起播、离线回放/外部框写入、模型分数/用户听感。持续记录真实失败，不把跳过的压力测试算通过，不把候选当发布版。

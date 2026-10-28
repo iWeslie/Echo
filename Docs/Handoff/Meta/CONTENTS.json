@@ -1,0 +1,274 @@
+{
+  "created_at": "2026-10-27T13:34:50.507956+00:00",
+  "installed_build": "20261027.1",
+  "source_status": "unreleased working tree; latest high-load Breeze supply acceptance failed",
+  "files": 36920,
+  "raw_bytes": 31758333761,
+  "source": "/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock",
+  "user_data_originals_unmodified": true,
+  "source_media": [
+    {
+      "project_id": "project_0874371ade834bcd",
+      "media_id": "media_0b6554de13e6461f",
+      "original_path": "/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock/outputs/qa/studio-subtitle-source.mkv",
+      "original_exists": true,
+      "archive_path": "media-originals/media_0b6554de13e6461f/studio-subtitle-source.mkv",
+      "size": 297208,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_0874371ade834bcd",
+      "media_id": "media_3f4d8478017147b4",
+      "original_path": "/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock/outputs/qa/native-batch/系统测试录音一.wav",
+      "original_exists": true,
+      "archive_path": "media-originals/media_3f4d8478017147b4/系统测试录音一.wav",
+      "size": 250638,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_0874371ade834bcd",
+      "media_id": "media_0cc20e84d40547ca",
+      "original_path": "/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock/outputs/qa/native-batch/系统测试录音二.flac",
+      "original_exists": true,
+      "archive_path": "media-originals/media_0cc20e84d40547ca/系统测试录音二.flac",
+      "size": 145768,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_2bee2bf6c1a84f5d",
+      "media_id": "media_f7544603418242db",
+      "original_path": "/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock/outputs/qa/separation-crossfade-source.wav",
+      "original_exists": true,
+      "archive_path": "media-originals/media_f7544603418242db/separation-crossfade-source.wav",
+      "size": 3072044,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_40b3e8c6ea104c68",
+      "media_id": "media_aa41939337494e1c",
+      "original_path": "/Users/iweslie/Downloads/决战次时代丨30分钟合集丨羊村守护者4丨EP1丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清.mp4",
+      "original_exists": false,
+      "archive_path": null,
+      "size": null,
+      "fallback_proxy": "data/projects/project_40b3e8c6ea104c68/media/media_aa41939337494e1c/proxy.mp4"
+    },
+    {
+      "project_id": "project_40b3e8c6ea104c68",
+      "media_id": "media_5dc222079e1f435a",
+      "original_path": "/Users/iweslie/Desktop/决战次时代/决战次时代丨30min丨EP2丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_5dc222079e1f435a/决战次时代丨30min丨EP2丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "size": 568240853,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_40b3e8c6ea104c68",
+      "media_id": "media_13c759a5d8d24fb4",
+      "original_path": "/Users/iweslie/Desktop/决战次时代/决战次时代丨30min丨EP3丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_13c759a5d8d24fb4/决战次时代丨30min丨EP3丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "size": 464927247,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_40b3e8c6ea104c68",
+      "media_id": "media_460bb54e9529422b",
+      "original_path": "/Users/iweslie/Desktop/决战次时代/决战次时代丨30min丨EP4丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_460bb54e9529422b/决战次时代丨30min丨EP4丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "size": 466561860,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_40b3e8c6ea104c68",
+      "media_id": "media_2a0e09d0c0ef4a85",
+      "original_path": "/Users/iweslie/Desktop/决战次时代/决战次时代丨30min丨EP5丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_2a0e09d0c0ef4a85/决战次时代丨30min丨EP5丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "size": 408691618,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_40b3e8c6ea104c68",
+      "media_id": "media_98756ad095ff404e",
+      "original_path": "/Users/iweslie/Desktop/决战次时代/决战次时代丨30min丨EP6丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_98756ad095ff404e/决战次时代丨30min丨EP6丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "size": 422137640,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_40b3e8c6ea104c68",
+      "media_id": "media_2187cfd090bc4b5a",
+      "original_path": "/Users/iweslie/Desktop/决战次时代/决战次时代丨30min丨EP7丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_2187cfd090bc4b5a/决战次时代丨30min丨EP7丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "size": 500620603,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_40b3e8c6ea104c68",
+      "media_id": "media_93fdae51b7f04269",
+      "original_path": "/Users/iweslie/Desktop/决战次时代/决战次时代丨30min丨EP8丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_93fdae51b7f04269/决战次时代丨30min丨EP8丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "size": 419897598,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_40b3e8c6ea104c68",
+      "media_id": "media_ede859e6909a443e",
+      "original_path": "/Users/iweslie/Desktop/决战次时代/决战次时代丨30min丨EP9丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_ede859e6909a443e/决战次时代丨30min丨EP9丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "size": 420932968,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_40b3e8c6ea104c68",
+      "media_id": "media_6173ac0caa7e4671",
+      "original_path": "/Users/iweslie/Desktop/决战次时代/决战次时代丨30min丨EP10丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_6173ac0caa7e4671/决战次时代丨30min丨EP10丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "size": 472540693,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_40b3e8c6ea104c68",
+      "media_id": "media_01e0f11ea74843d4",
+      "original_path": "/Users/iweslie/Desktop/决战次时代/决战次时代丨30min丨EP11丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_01e0f11ea74843d4/决战次时代丨30min丨EP11丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "size": 319257159,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_40b3e8c6ea104c68",
+      "media_id": "media_a6a6b1fde0ce4654",
+      "original_path": "/Users/iweslie/Desktop/决战次时代/决战次时代丨30min丨EP12丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_a6a6b1fde0ce4654/决战次时代丨30min丨EP12丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "size": 424406007,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_40b3e8c6ea104c68",
+      "media_id": "media_a83aae5766c34f6f",
+      "original_path": "/Users/iweslie/Desktop/决战次时代/决战次时代丨30min丨EP13丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_a83aae5766c34f6f/决战次时代丨30min丨EP13丨羊村守护者4丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清合集.mp4",
+      "size": 478327579,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_40b3e8c6ea104c68",
+      "media_id": "media_fc1487bc8bcd4bbd",
+      "original_path": "/Users/iweslie/Desktop/决战次时代/决战次时代丨30分钟合集丨羊村守护者4丨EP1丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_fc1487bc8bcd4bbd/决战次时代丨30分钟合集丨羊村守护者4丨EP1丨动画丨喜羊羊与灰太狼丨冒险战斗成长丨中文正版高清.mp4",
+      "size": 481381865,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_7777d925a7f64335",
+      "media_id": "media_e88b8e4147744ea0",
+      "original_path": "/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock/outputs/qa/video-studio-fixtures/timeline-01.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_e88b8e4147744ea0/timeline-01.mp4",
+      "size": 602205,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_7777d925a7f64335",
+      "media_id": "media_9b667a1a6c214645",
+      "original_path": "/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock/outputs/qa/video-studio-fixtures/timeline-02.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_9b667a1a6c214645/timeline-02.mp4",
+      "size": 392858,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_86b2548c2ecc415f",
+      "media_id": "media_b7d9b3ecce764d62",
+      "original_path": "/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock/outputs/qa/video-studio-fixtures/timeline-01.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_b7d9b3ecce764d62/timeline-01.mp4",
+      "size": 602205,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_86b2548c2ecc415f",
+      "media_id": "media_c609172c55b549ce",
+      "original_path": "/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock/outputs/qa/video-studio-fixtures/timeline-02.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_c609172c55b549ce/timeline-02.mp4",
+      "size": 392858,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_9c1922b6d6af4080",
+      "media_id": "media_adfce49e31a64fdf",
+      "original_path": "/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock/outputs/qa/separation-crossfade-source.wav",
+      "original_exists": true,
+      "archive_path": "media-originals/media_adfce49e31a64fdf/separation-crossfade-source.wav",
+      "size": 3072044,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_ad9815cbce884c91",
+      "media_id": "media_5c50f7b961994c7e",
+      "original_path": "/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock/outputs/qa/three-hour-synthetic.flac",
+      "original_exists": true,
+      "archive_path": "media-originals/media_5c50f7b961994c7e/three-hour-synthetic.flac",
+      "size": 74036905,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_bfd1d36b5e514cf3",
+      "media_id": "media_d75d11e5fcfc4b80",
+      "original_path": "/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock/outputs/qa/video-studio-fixtures/episode-01.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_d75d11e5fcfc4b80/episode-01.mp4",
+      "size": 202293,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_bfd1d36b5e514cf3",
+      "media_id": "media_f8c9adf657c34d94",
+      "original_path": "/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock/outputs/qa/video-studio-fixtures/episode-02.mp4",
+      "original_exists": true,
+      "archive_path": "media-originals/media_f8c9adf657c34d94/episode-02.mp4",
+      "size": 197605,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_d2e9559083ea458c",
+      "media_id": "media_116c78e9eb3d4f2d",
+      "original_path": "/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock/outputs/qa/studio-source.wav",
+      "original_exists": true,
+      "archive_path": "media-originals/media_116c78e9eb3d4f2d/studio-source.wav",
+      "size": 565236,
+      "fallback_proxy": null
+    },
+    {
+      "project_id": "project_e2a5062f97914161",
+      "media_id": "media_a806a09a564646f6",
+      "original_path": "/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock/outputs/qa/studio-source.wav",
+      "original_exists": true,
+      "archive_path": "media-originals/media_a806a09a564646f6/studio-source.wav",
+      "size": 565236,
+      "fallback_proxy": null
+    }
+  ],
+  "excluded": [
+    "signing private keys/passwords",
+    "TCC databases",
+    "HF login tokens",
+    "live handshake auth configs",
+    "private dictation history/metrics",
+    "most rebuildable derived media",
+    "virtualenv/build/profiler caches"
+  ],
+  "redacted_telemetry": [],
+  "verification": "Signed App preserved byte-for-byte; irrelevant build intermediates excluded; read-back CRC/SHA check follows"
+}

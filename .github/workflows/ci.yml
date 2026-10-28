@@ -6,6 +6,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: cd engine && uv sync --frozen && uv run pytest -q
+      - run: cd Engine && uv sync --frozen && uv run pytest -q
       - run: brew install xcodegen
-      - run: cd app && xcodegen generate && xcodebuild -project VoiceDock.xcodeproj -scheme VoiceDock CODE_SIGNING_ALLOWED=NO test
+      - run: xcodegen generate && xcodebuild -project VoiceDock.xcodeproj -scheme VoiceDock CODE_SIGNING_ALLOWED=NO test

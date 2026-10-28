@@ -1,0 +1,29 @@
+VoiceDock 完整项目交接 · 2026-10-27
+
+1. 先读 VoiceDock/docs/HANDOFF.md：完整进度报告，分清已实现、实测、未通过、待开发。
+2. 复制 VoiceDock/docs/AGENT_HANDOFF_PROMPT.txt 给接手 agent。
+3. 用 macOS ditto -x -k 解压ZIP，保留模型和Python运行时的相对符号链接与可执行权限。
+4. 在本目录运行 python3 handoff/verify.py 校验全部文件；--quick 仅检查大小/链接，不能当作完整哈希校验。
+5. 运行 python3 handoff/restore_data.py --destination /绝对路径/空测试目录。
+   默认将包内离线模型链接到副本；--copy-models 会再复制模型，需要额外磁盘空间。
+6. 静音合成新源码：
+   PYTHONDONTWRITEBYTECODE=1 VoiceDock/outputs/VoiceDock.app/Contents/Resources/Runtime/bin/python3.12 handoff/synthesize.py --data-root /绝对路径/空测试目录 --text '现在先生成草稿，再继续修改。请保持原来的声音。' --output /绝对路径/新的测试.wav
+   它逐包接收流式PCM并即时写WAV，不播放、不录音、不改正式数据，不是整段生成后播放。
+7. VoiceDock/outputs/VoiceDock.app 是已安装旧版20261027.1，包含可用嵌入Python/FFmpeg。
+   VoiceDock/engine 和 app 是最新工作源码，Breeze高负载供音仍未达标，没有冒充已安装的新发布版。
+   不要在同一机器同时起多个重模型进程，然后把资源争用的成绩当作单实例基线。
+8. data/ 是一致性备份，保留5个音色、10个项目的状态/审核/时间线及离线模型。
+   私人听写历史和metrics只在备份副本删除，原机器数据没有修改。
+   真实系列14份素材中13份原视频可找到；EP1原片路径已缺失，保留现存代理/派生媒体；缺失记录见 handoff/media-originals.json。
+   其余测试项目的可找到输入素材一并保存；可重建的其他大缓存不重复打包。
+9. meta/VoiceDock-history.bundle、git-status.txt、uncommitted-tracked.patch 保留版本历史与脏工作树说明。
+   全部当前文件已在 VoiceDock/ 中，不能只恢复HEAD而遗漏未跟踪实现。
+10. handoff/CONTENTS.json 是范围与版本清单；SHA256SUMS.json 记录文件hash与符号链接。
+
+关键边界：
+- 全本地，不要再索要Claude API Key/SSH；VoxCPM2 pending，Haiku上游未接通。
+- 不检索外部输入框结构，不借用剪贴板，不切换输入法；保留SiriGlass完整光效与模糊。
+- Breeze保持原8bit/16码本、原音色/LoRA、原语速和流式。自动测试静音。
+- 最新高压长段累计缺音15.72/24.13秒，冷准备7.8–9秒，Siri高压帧率未达标；不得说“全验收通过”。
+- 不带任何签名私钥/密码、TCC数据库或运行中鉴权token。本机签名不是Developer ID公证发布。
+- 不自动安装、不覆盖现有Application Support；解压和恢复后自行检查，优先用隔离数据目录继续开发。

@@ -1,0 +1,10 @@
+{
+  "model": "tts-breeze",
+  "voice_id": "voice_8aac2ca47ee940c0",
+  "audio_s": 5.0,
+  "packets": 63,
+  "first_packet_ms": 640.4155830095988,
+  "total_s": 22.617275416007033,
+  "audio_played": false,
+  "scope": "Streaming PCM received and written immediately; no speaker, microphone or external editor"
+}

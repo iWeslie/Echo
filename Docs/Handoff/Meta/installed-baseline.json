@@ -1,0 +1,7 @@
+{
+  "version": "0.1.0",
+  "build": "20261027.1",
+  "executable_sha256": "071b20e02c9c07b1bcdd2579b8fc83bb3b0005a0cd18aeffdde46c9153131327",
+  "status": "Existing installed baseline, not the new source candidate",
+  "signature_check": "codesign --verify --deep --strict passed before snapshot"
+}

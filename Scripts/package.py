@@ -1,0 +1,268 @@
+"""Build a relocatable native app with embedded Python and the included LGPL FFmpeg."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "Build"
+
+
+def run(args, **kwargs):
+    return subprocess.run([str(x) for x in args], check=True, **kwargs)
+
+
+def local_signing_arguments():
+    # The fixed local signing identity never lives in the repository; point
+    # VOICEDOCK_SIGNING_DIR at the existing .signing folder to keep TCC grants stable.
+    configuration = Path(os.environ.get("VOICEDOCK_SIGNING_DIR", ROOT / ".signing")) / "identity.json"
+    if not configuration.exists():
+        return ["--sign", "-"]
+    identity = json.loads(configuration.read_text())
+    # Keep the private key in an isolated local keychain. Never print its password,
+    # including in CalledProcessError's command representation.
+    password = Path(identity["password_file"]).read_text().strip()
+    result = subprocess.run(
+        ["security", "unlock-keychain", "-p", password, identity["keychain"]],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    if result.returncode:
+        raise RuntimeError("Could not unlock the local VoiceDock signing keychain")
+    return ["--sign", identity["name"], "--keychain", identity["keychain"]]
+
+
+def dependencies(binary):
+    output = subprocess.check_output(["otool", "-L", str(binary)], text=True)
+    return [line.strip().split(" (")[0] for line in output.splitlines()[1:]]
+
+
+def bundle_ffmpeg(resources):
+    binaries = resources / "Bin"
+    libraries = resources / "Libraries"
+    binaries.mkdir(exist_ok=True)
+    libraries.mkdir(exist_ok=True)
+    queue = []
+    processed = set()
+    for name in ["ffmpeg", "ffprobe"]:
+        target = binaries / name
+        source = ROOT/"Build/ffmpeg-runtime/bin"/name
+        if not source.exists(): raise RuntimeError("Run Scripts/build_ffmpeg.py first")
+        shutil.copy2(source, target)
+        queue.append(target)
+    opus = Path("/opt/homebrew/lib/libopus.0.dylib")
+    if opus.exists():
+        target = libraries / opus.name
+        shutil.copy2(opus.resolve(), target)
+        queue.append(target)
+    while queue:
+        binary = queue.pop(0)
+        if binary in processed:
+            continue
+        processed.add(binary)
+        for source in dependencies(binary):
+            if not source.startswith(("/opt/homebrew/", "/usr/local/", str(ROOT/"Build/ffmpeg-runtime"))):
+                continue
+            original = Path(source).resolve(strict=True)
+            target = libraries / original.name
+            if not target.exists():
+                shutil.copy2(original, target)
+                queue.append(target)
+            replacement = (
+                "@loader_path/"
+                if binary.parent == libraries
+                else "@loader_path/../Libraries/"
+            ) + target.name
+            run(
+                ["install_name_tool", "-change", source, replacement, binary],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        if binary.parent == libraries:
+            run(
+                ["install_name_tool", "-id", "@loader_path/" + binary.name, binary],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+    return len(processed)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dmg", action="store_true")
+    parser.add_argument("--reuse-runtime", action="store_true")
+    parser.add_argument("--build-version", help="Explicit monotonically increasing CFBundleVersion")
+    args = parser.parse_args()
+    run(["xcodegen", "generate"], cwd=ROOT, stdout=subprocess.DEVNULL)
+    with (OUT / "release-build.log").open("w") as log:
+        run(
+            [
+                "xcodebuild",
+                "-project",
+                "VoiceDock.xcodeproj",
+                "-scheme",
+                "VoiceDock",
+                "-configuration",
+                "Release",
+                "-derivedDataPath",
+                "Build/release-build",
+                "CODE_SIGNING_ALLOWED=NO",
+                "build",
+            ],
+            cwd=ROOT,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
+    app = OUT / "VoiceDock.app"
+    reuse = args.reuse_runtime and (app / "Contents/Resources/Runtime").exists()
+    built = OUT / "release-build/Build/Products/Release/VoiceDock.app"
+    if reuse:
+        shutil.rmtree(app / "Contents/MacOS")
+        shutil.copytree(built / "Contents/MacOS", app / "Contents/MacOS", symlinks=True)
+        shutil.copy2(built / "Contents/Info.plist", app / "Contents/Info.plist")
+        shutil.rmtree(app / "Contents/Resources/Engine", ignore_errors=True)
+    else:
+        if app.exists():
+            shutil.rmtree(app)
+        shutil.copytree(built, app, symlinks=True)
+    resources = app / "Contents/Resources"
+    resources.mkdir(exist_ok=True)
+    shutil.copytree(
+        ROOT / "Docs/Licenses",
+        resources / "Licenses",
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns("ThirdPartyNotices", "THIRD_PARTY.md"),
+    )
+    shutil.copy2(ROOT / "Docs/Licenses/THIRD_PARTY.md", resources / "THIRD_PARTY.md")
+    shutil.copytree(
+        ROOT / "Engine/voicedock",
+        resources / "Engine/voicedock",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    if not reuse:
+        runtime = next((ROOT / ".python").glob("cpython-3.12*-macos-aarch64-none"))
+        shutil.copytree(
+            runtime,
+            resources / "Runtime",
+            symlinks=True,
+            ignore=shutil.ignore_patterns("__pycache__", "test", "tests"),
+        )
+        shutil.copytree(
+            ROOT / "Engine/.venv/lib/python3.12/site-packages",
+            resources / "PythonPackages",
+            symlinks=True,
+            ignore=shutil.ignore_patterns(
+                "__pycache__", "tests", "test", "pytest", "_pytest", "pip"
+            ),
+        )
+        count = bundle_ffmpeg(resources)
+    else:
+        count = len(list((resources / "Bin").iterdir())) + len(
+            list((resources / "Libraries").iterdir())
+        )
+    (resources / "Bin").mkdir(exist_ok=True)
+    run(["xcrun", "swiftc", "-O", "-target", "arm64-apple-macosx14.0", ROOT / "Helpers/SubtitleOCR/SubtitleOCR.swift", "-o", resources / "Bin/SubtitleOCR"])
+    run(["codesign", "--force", "--sign", "-", resources / "Bin/SubtitleOCR"], stdout=subprocess.DEVNULL)
+    info = app / "Contents/Info.plist"
+    with info.open("rb") as f:
+        metadata = plistlib.load(f)
+    # Packaged apps always use the standard local Application Support directory.
+    metadata.pop("VoiceDockDevelopmentRoot", None)
+    if args.build_version:
+        if any(not component.isdigit() for component in args.build_version.split('.')):
+            raise ValueError('Build version must contain only dot-separated digits')
+        metadata['CFBundleVersion'] = args.build_version
+    legacy_icon = ROOT / "Docs/Design/Legacy/AppIcon.icns"
+    if legacy_icon.exists():
+        shutil.copy2(legacy_icon, resources / "AppIcon.icns")
+        metadata["CFBundleIconFile"] = "AppIcon"
+    with info.open("wb") as f:
+        plistlib.dump(metadata, f)
+    notices = ROOT / "Docs/Licenses/ThirdPartyNotices"
+    if notices.exists():
+        shutil.copytree(notices, resources / "ThirdPartyNotices", dirs_exist_ok=True)
+    for binary in [] if reuse else resources.rglob("*"):
+        if binary.is_symlink() or not binary.is_file():
+            continue
+        if binary.suffix in [".so", ".dylib"] or os.access(binary, os.X_OK):
+            kind = subprocess.check_output(["file", "-b", str(binary)], text=True)
+            if "Mach-O" in kind:
+                run(
+                    ["codesign", "--force", "--sign", "-", binary],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+    run(
+        [
+            "codesign",
+            "--force",
+            *local_signing_arguments(),
+            "--entitlements",
+            ROOT / "VoiceDock/Support/VoiceDock.entitlements",
+            app,
+        ],
+        stdout=subprocess.DEVNULL,
+    )
+    run(["codesign", "--verify", "--deep", "--strict", app])
+    # Validate the embedded interpreter and library closure with the build environment removed.
+    python_env = dict(
+        os.environ,
+        PYTHONPATH=str(resources / "PythonPackages") + ":" + str(resources / "Engine"),
+        VOICEDOCK_DATA=str(OUT / "packaged-runtime-check"),
+        PYTHONDONTWRITEBYTECODE="1",
+    )
+    run(
+        [
+            resources / "Runtime/bin/python3.12",
+            "-c",
+            'import fastapi, soundfile, numpy, onnxruntime, mlx_lm, mlx_qwen3_asr, torch; import audio_separator; from voicedock.separation import local_separator; from voicedock.server import app; print("Embedded runtime imports passed")',
+        ],
+        env=python_env,
+    )
+    run(
+        [
+            resources / "Bin/ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "json",
+            ROOT / "Artifacts/qa/reference.wav",
+        ],
+        stdout=subprocess.DEVNULL,
+    )
+    print(f"Packaged {app}; bundled {count} ffmpeg binaries/libraries", flush=True)
+    if args.dmg:
+        staging = OUT / "dmg-content"
+        if staging.exists():
+            shutil.rmtree(staging)
+        staging.mkdir()
+        shutil.copytree(app, staging / "VoiceDock.app", symlinks=True)
+        os.symlink("/Applications", staging / "Applications")
+        version = plistlib.loads((app / "Contents/Info.plist").read_bytes())["CFBundleShortVersionString"]
+        dmg = OUT / f"VoiceDock-{version}-arm64.dmg"
+        if dmg.exists():
+            dmg.unlink()
+        run(
+            [
+                "hdiutil",
+                "create",
+                "-volname",
+                "VoiceDock",
+                "-srcfolder",
+                staging,
+                "-format",
+                "UDZO",
+                dmg,
+            ]
+        )
+        print(dmg, flush=True)
+
+
+if __name__ == "__main__":
+    main()

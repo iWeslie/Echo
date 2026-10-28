@@ -1,0 +1,32 @@
+asyncapi: 3.0.0
+info:
+  title: VoiceDock local audio streams
+  version: 1.0.0
+servers:
+  local:
+    host: 127.0.0.1:{port}
+    protocol: ws
+    variables:
+      port:
+        default: 'random'
+channels:
+  asr:
+    address: /v1/asr/stream
+    description: Start JSON, 16kHz mono PCM16 binary frames, stop JSON; ready/partial/final events. Start supports remove_fillers (boolean, default true), applied consistently to partial and final text.
+  tts:
+    address: /v1/tts/stream
+    description: Start JSON fixes voice, reference_index, speed and optional breeze controls, text deltas, end/cancel; 24kHz mono PCM16 plus segment events. An optional playback_plan event before the first PCM packet supplies startup_buffer_ms; reserve this lead on the audio host clock without moving audio already scheduled. Ordered Breeze pairs retain independent original contexts and keys; paired=false requests the scalar route. Breeze configuration is snapshotted at start; see breeze-options.schema.json. Voice design permits an omitted voice_id. The current local tts_model selects the backend; Qwen ignores Breeze controls.
+  converse:
+    address: /v1/converse
+    description: Start selects a local voice, reference_index, speed and optional breeze controls; user_text, 16kHz PCM16 audio, barge_in, playback_started/finished, end; local Qwen chat deltas and the selected local TTS model's 24kHz PCM16 output.
+  playbackSink:
+    address: /v1/playback/sink
+    description: Private authenticated native Mac player connection. A bounded relay carries PCM and segment events; playback_started/finished report actual Mac audio callbacks on the shared monotonic clock.
+  robot:
+    address: /robot/v1
+    description: Optional isolated LAN listener. Separate bearer token; mode say/listen/converse; play_on mac (default) waits for actual native playback completion, robot returns audio; PCM16 or 20ms Opus frames negotiated in the start/ready exchange.
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer

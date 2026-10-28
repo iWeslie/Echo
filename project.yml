@@ -1,0 +1,53 @@
+# XcodeGen spec. Regenerate the project with `xcodegen generate` after adding or moving files.
+name: VoiceDock
+options:
+  bundleIdPrefix: com.weslie
+  deploymentTarget:
+    macOS: '14.0'
+  developmentLanguage: zh-Hans
+  createIntermediateGroups: true
+  groupSortPosition: top
+fileGroups:
+  - project.yml
+  - README.md
+settings:
+  base:
+    SWIFT_VERSION: '6.0'
+    MACOSX_DEPLOYMENT_TARGET: '14.0'
+    ARCHS: arm64
+    CODE_SIGN_IDENTITY: '-'
+    CODE_SIGN_STYLE: Manual
+    ENABLE_HARDENED_RUNTIME: YES
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
+targets:
+  VoiceDock:
+    type: application
+    platform: macOS
+    sources: [VoiceDock]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.weslie.voicedock
+        PRODUCT_NAME: VoiceDock
+        INFOPLIST_FILE: VoiceDock/Support/Info.plist
+        CODE_SIGN_ENTITLEMENTS: VoiceDock/Support/VoiceDock.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_OBJC_BRIDGING_HEADER: VoiceDock/Support/VoiceDock-Bridging-Header.h
+      configs:
+        # Debug builds run beside the installed app without sharing its
+        # preferences, keychain items, privacy grants or data folder.
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.weslie.voicedock.dev
+    scheme:
+      testTargets: [VoiceDockTests]
+  VoiceDockTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [VoiceDockTests]
+    dependencies:
+      - target: VoiceDock
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.weslie.voicedock.tests
+        SWIFT_OBJC_BRIDGING_HEADER: VoiceDockTests/VoiceDockTests-Bridging-Header.h
