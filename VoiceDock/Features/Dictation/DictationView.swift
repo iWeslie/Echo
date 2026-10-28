@@ -15,6 +15,12 @@ struct DictationView: View {
     }
   }
   private var selected: HistoryEntry? { entries.first { $0.id == selection } }
+  private var subtitle: String {
+    var parts = ["\(entries.count) 条记录"]
+    if store.pendingDictationCount > 0 { parts.append("\(store.pendingDictationCount) 段等待处理") }
+    parts.append(store.saveHistory ? "历史保存在本机" : "历史已关闭")
+    return parts.joined(separator: " · ")
+  }
 
   var body: some View {
     HSplitView {
@@ -101,12 +107,6 @@ struct DictationView: View {
           Label(notice, systemImage: "exclamationmark.circle").font(.callout)
             .foregroundStyle(.secondary).padding(12)
         }
-        BottomBar {
-          Text("\(entries.count) 条记录")
-          if store.pendingDictationCount > 0 { Text("\(store.pendingDictationCount) 段等待处理") }
-          Spacer()
-          Label(store.saveHistory ? "历史保存在本机" : "历史已关闭", systemImage: "internaldrive")
-        }
       }.frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
     }
     .onChange(of: store.compactNavigationExpanded, initial: true) { _, expanded in
@@ -133,9 +133,13 @@ struct DictationView: View {
         }
       }.formStyle(.grouped).inspectorColumnWidth(min: 230, ideal: 260, max: 320)
     }
+    .navigationSubtitle(subtitle)
     .toolbar {
+      ToolbarItem {
+        Button("测试听写", systemImage: "mic") { testing = true }.help("测试听写…")
+      }
+      ToolbarSpacer(.fixed)
       ToolbarItemGroup {
-        Button("测试听写", systemImage: "mic") { testing = true }.help("测试听写")
         Button("复制文字", systemImage: "doc.on.doc") {
           if !store.unwrittenDictation.isEmpty { store.insertion.copyByUser(store.unwrittenDictation) }
           else if let selected { store.insertion.copyByUser(selected.text) }

@@ -41,7 +41,6 @@ struct DashboardView: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 22) {
-        DetailHeading(title:"运行概览",subtitle:"查看本机对话的响应时间与处理情况。")
         HStack {
           Picker("延迟测量", selection: $measurement) {
             Text("说完到出声").tag("audible")
@@ -131,12 +130,17 @@ struct DashboardView: View {
         }
       }.padding(24).frame(maxWidth: 1100).frame(maxWidth: .infinity)
     }
+    .navigationSubtitle("本机对话的响应时间与处理情况")
     .toolbar {
       ToolbarItemGroup {
+        Button("刷新", systemImage: "arrow.clockwise") { Task { await store.refresh() } }.help("刷新记录")
+        Button("导出原始记录", systemImage: "square.and.arrow.up") { export() }
+          .help("导出原始记录…").disabled(records.isEmpty)
+      }
+      ToolbarSpacer(.fixed)
+      ToolbarItem {
         Button("基准报告…", systemImage: "chart.bar.doc.horizontal") { store.benchmarkRequested = true }
-        Button("刷新", systemImage: "arrow.clockwise") { Task { await store.refresh() } }
-        Button("导出原始记录", systemImage: "square.and.arrow.up") { export() }.disabled(
-          records.isEmpty)
+          .help("导入并查看基准报告…")
       }
     }
   }

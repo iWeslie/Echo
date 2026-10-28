@@ -75,7 +75,6 @@ struct RootView: View {
       .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
       .navigationTitle(store.page.rawValue)
       .background(AppSurface.canvas)
-      .toolbar { ToolbarItem { EngineActivityButton() } }
     }
     .navigationSplitViewStyle(.balanced)
 
@@ -105,14 +104,12 @@ struct AppSidebar: View {
     .navigationTitle("VoiceDock")
     .navigationSplitViewColumnWidth(min: 175, ideal: 195, max: 240)
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      HStack(spacing:9) {
-        Circle().fill(engine.health == nil ? Color.secondary.opacity(0.5) : Color.green)
-          .frame(width:6,height:6).accessibilityHidden(true)
-        Text(engine.health == nil ? engine.state : "本机已就绪").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-        Spacer(minLength:0)
-        SettingsLink { Image(systemName:"gearshape") }
-          .buttonStyle(.borderless).help("设置… (⌘,)")
-      }.padding(.horizontal,16).padding(.vertical,14)
+      HStack(spacing: 6) {
+        EngineStatusButton()
+        Spacer(minLength: 0)
+        SettingsLink { Image(systemName: "gearshape") }
+          .buttonStyle(.borderless).help("设置… (⌘,)").accessibilityLabel("设置")
+      }.padding(.horizontal, 12).padding(.vertical, 10)
     }
   }
   private func navigationRow(_ page: Page) -> some View {
@@ -122,24 +119,31 @@ struct AppSidebar: View {
   }
 }
 
-struct EngineActivityButton: View {
+/// Engine state lives in one place: the sidebar footer. Clicking it shows memory,
+/// loaded models and the running background job instead of a toolbar button on every page.
+struct EngineStatusButton: View {
   @EnvironmentObject private var store: AppState
   @EnvironmentObject private var engine: EngineClient
   @State private var showing = false
+  private var running: Bool { store.activeJob?.state == "running" }
   var body: some View {
-    Button {
-      showing.toggle()
-    } label: {
-      if store.activeJob?.state == "running" {
-        ProgressView().controlSize(.small).frame(width: 18, height: 18)
-      } else {
-        Image(systemName: "waveform.badge.magnifyingglass")
-      }
+    Button { showing.toggle() } label: {
+      HStack(spacing: 7) {
+        if running {
+          ProgressView().controlSize(.mini)
+        } else {
+          Circle().fill(engine.health == nil ? Color.secondary.opacity(0.5) : Color.green)
+            .frame(width: 7, height: 7)
+        }
+        Text(running ? (store.activeJob?.message ?? "后台任务") : engine.health == nil ? engine.state : "本机引擎已就绪")
+          .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+      }.contentShape(Rectangle())
     }
-    .help("本地引擎活动").accessibilityLabel("本地引擎活动")
-    .popover(isPresented: $showing) {
-      VStack(alignment: .leading, spacing: 16) {
-        Label(engine.state, systemImage: "desktopcomputer").font(.headline)
+    .buttonStyle(.plain)
+    .help("本地引擎状态").accessibilityLabel("本地引擎状态")
+    .popover(isPresented: $showing, arrowEdge: .top) {
+      VStack(alignment: .leading, spacing: 14) {
+        Label(engine.state, systemImage: "cpu").font(.headline)
         if let health = engine.health {
           LabeledContent("内存", value: String(format: "%.0f MB", health.memory_mb))
           LabeledContent("已加载模型", value: "\(health.models.filter { $0.state == "loaded" }.count)")
@@ -155,7 +159,7 @@ struct EngineActivityButton: View {
           Spacer()
           Button("刷新") { Task { await store.refresh() } }
         }
-      }.padding(20).frame(width: 300)
+      }.padding(18).frame(width: 300)
     }
   }
 }

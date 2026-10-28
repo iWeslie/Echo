@@ -2,7 +2,7 @@
 
 面向 Apple Silicon 的本地 macOS 语音工作站：按住 Fn 实时听写、视频选片与音色训练、自定义音色、Qwen / Breeze 流式合成、本地对话，以及给机器人等外部设备用的 Python SDK。所有识别、推理与训练都在本机完成。
 
-> **当前状态（2026-10-27 交接）**：功能大量可用，但没有全部验收通过。Breeze 高负载供音、原角色音色稳定、听写偶发不出字、Siri 压力帧率仍是开放项。完整进度与证据口径见 [Docs/Handoff/HANDOFF.md](Docs/Handoff/HANDOFF.md)。
+> **当前状态（2026-10-27 交接）**：功能大量可用，但没有全部验收通过。Breeze 高负载供音、原角色音色稳定、听写偶发不出字、Siri 压力帧率仍是开放项。完整进度与证据口径见 [Docs/Handoff/HANDOFF.md](Docs/Handoff/HANDOFF.md)，本次整理与 UI 重构记录见 [Docs/Handoff/PROJECT-REPORT-2026-10-27.md](Docs/Handoff/PROJECT-REPORT-2026-10-27.md)。
 
 ## 目录结构
 
@@ -17,6 +17,7 @@ VoiceDock/               macOS App 目标
   HUD/                   SiriGlass 听写光效与悬浮面板
   Services/              引擎进程、音频、系统集成（热键、权限、上屏）
   DesignSystem/          通用界面组件、语义颜色与材质
+  Resources/             Assets.xcassets、AppIcon.icon（Icon Composer）
   Support/               Info.plist、entitlements、桥接头
 VoiceDockTests/          原生单元与集成测试
 Engine/                  Python 3.12 本地引擎（FastAPI/WS、MLX 模型、工作室、训练）

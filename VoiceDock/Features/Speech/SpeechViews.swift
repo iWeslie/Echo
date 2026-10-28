@@ -33,23 +33,30 @@ struct PlaygroundView: View {
             Text("合成文本").font(.headline)
             Text("写下想让这个声音说的话。").font(.caption).foregroundStyle(.secondary)
           }
-          Spacer()
-          VStack(alignment: .trailing, spacing: 6) {
-            SpeechModelPicker().labelsHidden()
-            if !store.designingVoice { VoicePicker().labelsHidden() }
-          }.frame(maxWidth: 270)
-        }.padding(.horizontal,24).padding(.top,22).padding(.bottom,16)
+          Spacer(minLength: 16)
+          // One labelled row when there is room; stacked and trailing-aligned when narrow.
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+              SpeechModelPicker().fixedSize()
+              if !store.designingVoice { VoicePicker().fixedSize() }
+            }
+            VStack(alignment: .trailing, spacing: 6) {
+              SpeechModelPicker().fixedSize()
+              if !store.designingVoice { VoicePicker().fixedSize() }
+            }
+          }
+        }.padding(.horizontal,24).padding(.top,22).padding(.bottom,14)
         TextEditor(text:$text).font(.system(size:15)).lineSpacing(6)
-          .scrollContentBackground(.hidden).padding(14)
-          .background(AppSurface.content,in:RoundedRectangle(cornerRadius:10))
-          .overlay { RoundedRectangle(cornerRadius:10).strokeBorder(.separator.opacity(0.3),lineWidth:0.5) }
+          .scrollContentBackground(.hidden).padding(12)
+          .fieldSurface()
           .padding(.horizontal,24).accessibilityLabel("合成文本")
         HStack {
           Text("\(text.count) 字").monospacedDigit()
           Spacer()
-          Button("声音设置",systemImage:"slider.horizontal.3") { inspecting=true }
-            .buttonStyle(.borderless)
-        }.font(.caption).foregroundStyle(.secondary).padding(.horizontal,26).padding(.vertical,12)
+          if store.duration > 0 {
+            Text("上次生成 \(store.duration, specifier: "%.1f") 秒").monospacedDigit()
+          }
+        }.font(.caption).foregroundStyle(.secondary).padding(.horizontal,28).padding(.vertical,10)
       }.frame(minHeight: 180, idealHeight: 310, maxHeight: .infinity)
       VStack(spacing: 0) {
         HStack {
@@ -82,28 +89,25 @@ struct PlaygroundView: View {
         }.listStyle(.inset(alternatesRowBackgrounds: false))
           .overlay {
             if store.segments.isEmpty {
-              HStack(spacing:14) {
-                Image(systemName:"waveform").font(.title2).foregroundStyle(.tertiary)
-                VStack(alignment:.leading,spacing:4) {
-                  Text("尚无合成片段").font(.callout)
-                  Text("生成后，句子与播放进度会显示在这里。").font(.caption).foregroundStyle(.secondary)
-                }
-              }.frame(maxWidth:.infinity,maxHeight:.infinity)
+              ContentUnavailableView("尚无合成片段", systemImage: "waveform",
+                description: Text("生成后，句子与播放进度会显示在这里。"))
+                .controlSize(.small)
             }
           }
       }.frame(minHeight:130,idealHeight:180,maxHeight:.infinity)
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       BottomBar {
-        Image(systemName:store.preparingSpeech ? "waveform" : store.synthesizing ? "speaker.wave.2" : "speaker").foregroundStyle(.secondary)
-        Text(playbackStatus)
-          .foregroundStyle(.secondary).lineLimit(1)
+        if !store.segments.isEmpty {
+          Text("\(store.segments.count) 段").monospacedDigit().foregroundStyle(.secondary)
+        }
         Spacer()
-        if store.duration > 0 { Text("\(store.duration,specifier:"%.1f") 秒").monospacedDigit().foregroundStyle(.secondary) }
         Button(store.synthesizing ? "停止" : "生成并播放",systemImage:store.synthesizing ? "stop.fill" : "play.fill") {
           if store.synthesizing { store.cancelSpeech() }
           else { Task { await store.synthesize(text,speed:speed,volume:volume) } }
-        }.buttonStyle(.borderedProminent)
+        }.buttonStyle(.borderedProminent).controlSize(.large)
+          .keyboardShortcut(.return, modifiers: .command)
+          .help(store.synthesizing ? "停止播放" : "生成并播放（⌘↩）")
           .disabled(text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || store.conversing || store.switchingSpeechModel || store.trainingBreeze)
       }
     }
@@ -144,25 +148,21 @@ struct PlaygroundView: View {
         do { try await Task.sleep(for: .seconds(25)) } catch { return }
       }
     }
+    .navigationSubtitle(playbackStatus)
     .toolbar {
-      ToolbarItemGroup {
-        Button(
-          store.synthesizing ? "停止" : "播放",
-          systemImage: store.synthesizing ? "stop.fill" : "play.fill"
-        ) {
-          if store.synthesizing {
-            store.cancelSpeech()
-          } else {
-            Task { await store.synthesize(text, speed: speed, volume: volume) }
-          }
-        }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.conversing || store.switchingSpeechModel || store.trainingBreeze)
-          .help("合成并播放")
-        Button("导出 WAV", systemImage: "square.and.arrow.up") { store.exportAudio() }.disabled(
-          store.audioPath.isEmpty || store.synthesizing)
-        Button("检查器", systemImage: "sidebar.right") {
-          if !inspecting { store.inspectorSpaceRequested = UUID() }
-          inspecting.toggle()
-        }.help("显示声音设置")
+      ToolbarItem {
+        Button("导出 WAV", systemImage: "square.and.arrow.up") { store.exportAudio() }
+          .help("导出最近一次生成的音频…")
+          .disabled(store.audioPath.isEmpty || store.synthesizing)
+      }
+      ToolbarSpacer(.fixed)
+      ToolbarItem {
+        Toggle(isOn: Binding(get: { inspecting }, set: { value in
+          if value { store.inspectorSpaceRequested = UUID() }
+          inspecting = value
+        })) {
+          Label("声音设置", systemImage: "slider.horizontal.3")
+        }.help("显示或隐藏声音设置")
       }
     }
     .sheet(isPresented: $comparing) { ABComparisonView(text: text) }
@@ -269,41 +269,10 @@ struct ConversationView: View {
           proxy.scrollTo("latest", anchor: .bottom)
         }
       }
-      Divider()
-      VStack(spacing: 10) {
-        HStack(spacing: 10) {
-          TextField(store.conversing ? "输入消息" : "开始对话后输入消息", text: $text, axis: .vertical)
-            .textFieldStyle(.plain).lineLimit(1...5).padding(.vertical,6).onSubmit { send() }.disabled(
-              !store.conversing)
-          Button("发送", systemImage: "arrow.up") { send() }.labelStyle(.iconOnly).keyboardShortcut(
-            .return, modifiers: .command
-          )
-          .buttonStyle(.borderedProminent).buttonBorderShape(.circle)
-          .disabled(
-            !store.conversing || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }.padding(10).background(AppSurface.content,in:RoundedRectangle(cornerRadius:12))
-          .overlay { RoundedRectangle(cornerRadius:12).strokeBorder(.separator.opacity(0.35),lineWidth:0.5) }
-        HStack(spacing: 10) {
-          Button(
-            store.conversationMic ? "关闭麦克风" : "开启麦克风",
-            systemImage: store.conversationMic ? "mic.fill" : "mic.slash"
-          ) {
-            store.setConversationMicrophone(!store.conversationMic)
-          }.disabled(!store.conversing)
-          if store.conversationMic { DictationMeter(level: store.dictationPresentation.level) }
-          Text(store.conversing ? store.conversationStage : "对话在这台 Mac 上处理").font(.caption)
-            .foregroundStyle(.secondary).lineLimit(1)
-          Spacer()
-          Button("打断", systemImage: "stop.circle") { store.interruptConversation() }.disabled(
-            !store.conversing)
-        }.controlSize(.small)
-      }.padding(16).frame(maxWidth: 850).frame(maxWidth: .infinity).background(.bar)
     }
+    .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+    .navigationSubtitle(store.conversing ? store.conversationStage : "对话在这台 Mac 上处理")
     .toolbar {
-      ToolbarItem {
-        SpeechModelPicker().frame(maxWidth: 250)
-      }
-      ToolbarItem { if !store.designingVoice { VoicePicker().frame(maxWidth: 220) } }
       ToolbarItem {
         Button(
           store.conversing ? "结束对话" : "开始对话",
@@ -320,6 +289,39 @@ struct ConversationView: View {
         }
       }
     }
+  }
+  private var composer: some View {
+    VStack(spacing: 10) {
+      HStack(alignment: .bottom, spacing: 10) {
+        TextField(store.conversing ? "输入消息" : "开始对话后输入消息", text: $text, axis: .vertical)
+          .textFieldStyle(.plain).lineLimit(1...5).padding(.vertical, 5).onSubmit { send() }
+          .disabled(!store.conversing)
+        Button("发送", systemImage: "arrow.up") { send() }.labelStyle(.iconOnly)
+          .keyboardShortcut(.return, modifiers: .command)
+          .buttonStyle(.borderedProminent).buttonBorderShape(.circle)
+          .help("发送（⌘↩）")
+          .disabled(!store.conversing || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+      }
+      HStack(spacing: 8) {
+        Button(
+          store.conversationMic ? "关闭麦克风" : "开启麦克风",
+          systemImage: store.conversationMic ? "mic.fill" : "mic.slash"
+        ) {
+          store.setConversationMicrophone(!store.conversationMic)
+        }.labelStyle(.iconOnly).help(store.conversationMic ? "关闭麦克风" : "开启麦克风")
+          .disabled(!store.conversing)
+        if store.conversationMic { DictationMeter(level: store.dictationPresentation.level) }
+        SpeechModelPicker().labelsHidden().fixedSize()
+        if !store.designingVoice { VoicePicker().labelsHidden().fixedSize() }
+        Spacer(minLength: 0)
+        Button("打断", systemImage: "stop.circle") { store.interruptConversation() }
+          .help("打断当前回复").disabled(!store.conversing)
+      }.controlSize(.small).buttonStyle(.borderless)
+    }
+    .padding(.horizontal, 14).padding(.vertical, 12)
+    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20))
+    .frame(maxWidth: 820).padding(.horizontal, 20).padding(.bottom, 16)
+    .frame(maxWidth: .infinity)
   }
   private func startOrStop() {
     if store.conversing {

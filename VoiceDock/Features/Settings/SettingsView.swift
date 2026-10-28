@@ -54,6 +54,7 @@ struct SettingsView: View {
         }
       }.listStyle(.sidebar)
         .navigationSplitViewColumnWidth(min:185,ideal:200,max:240)
+        .toolbar(removing: .sidebarToggle)
         .safeAreaInset(edge:.bottom) {
           HStack(spacing:7) {
             Image(systemName:"desktopcomputer").foregroundStyle(.tertiary)
@@ -174,23 +175,30 @@ struct SettingsView: View {
           Label("蓝牙麦克风可能进入通话模式，降低音质。可改用 Mac 内建麦克风。", systemImage: "info.circle").font(.callout)
             .foregroundStyle(.secondary)
         }
-        HStack {
-          Button("刷新设备") { devices = AudioDevices.all() }
-          Spacer()
-          Button("应用设备") {
-            store.capture.stop()
-            store.playback.stop()
-            store.prepareMicrophone()
-          }
-        }
+        Button("刷新设备列表") { devices = AudioDevices.all() }
       }.disabled(store.recording || store.conversing || store.synthesizing)
+      // Device choices take effect immediately, like System Settings; the section is
+      // disabled while audio is live, so a switch never interrupts capture or speech.
+      .onChange(of: inputDevice) { _, _ in applyAudioDevices() }
+      .onChange(of: outputDevice) { _, _ in applyAudioDevices() }
       Section {
-        LabeledContent(
-          "版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
-        )
+        LabeledContent("版本", value: versionDescription)
         LabeledContent("处理方式", value: "这台 Mac · Apple Silicon")
       }
     }.formStyle(.grouped)
+  }
+
+  private var versionDescription: String {
+    let info = Bundle.main.infoDictionary
+    let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+    let build = info?["CFBundleVersion"] as? String ?? ""
+    return build.isEmpty ? version : "\(version)（\(build)）"
+  }
+  private func applyAudioDevices() {
+    guard ready, !store.recording, !store.conversing, !store.synthesizing else { return }
+    store.capture.stop()
+    store.playback.stop()
+    store.prepareMicrophone()
   }
 
   private var dictation: some View {
@@ -591,9 +599,6 @@ struct SettingsView: View {
             }
           }.disabled(robotEnabled && (robotToken.count < 24 || !(1024...65535).contains(robotPort)))
         }
-      }
-      Section("调试") {
-        Button("打开调试模式…") { tab = "debug" }
       }
       Section("诊断") {
         LabeledContent("引擎状态", value: engine.state)

@@ -176,10 +176,8 @@ def main():
         if any(not component.isdigit() for component in args.build_version.split('.')):
             raise ValueError('Build version must contain only dot-separated digits')
         metadata['CFBundleVersion'] = args.build_version
-    legacy_icon = ROOT / "Docs/Design/Legacy/AppIcon.icns"
-    if legacy_icon.exists():
-        shutil.copy2(legacy_icon, resources / "AppIcon.icns")
-        metadata["CFBundleIconFile"] = "AppIcon"
+    # The app icon is compiled by Xcode from VoiceDock/Resources/AppIcon.icon
+    # (Icon Composer) into Assets.car; CFBundleIconName comes from the build.
     with info.open("wb") as f:
         plistlib.dump(metadata, f)
     notices = ROOT / "Docs/Licenses/ThirdPartyNotices"

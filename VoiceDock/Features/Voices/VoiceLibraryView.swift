@@ -5,7 +5,8 @@ struct VoiceLibraryView: View {
   @EnvironmentObject private var store: AppState
   @State private var selection: String?
   @State private var query = ""
-  @State private var inspecting = false
+  // Details are the point of this page, so the inspector starts open.
+  @State private var inspecting = true
   @State private var addingReference: Voice?
   @State private var exporting: Voice?
   @State private var confirmExport = false
@@ -59,13 +60,7 @@ struct VoiceLibraryView: View {
         }
       }
     }
-    .safeAreaInset(edge: .bottom, spacing: 0) {
-      BottomBar {
-        Text("\(voices.count) 个音色")
-        Spacer()
-        Text("保存在这台 Mac").foregroundStyle(.secondary)
-      }
-    }
+    .navigationSubtitle("\(voices.count) 个音色 · 保存在这台 Mac")
     .onChange(of: store.compactNavigationExpanded, initial: true) { _, expanded in
       if expanded { inspecting = false }
     }
@@ -81,9 +76,12 @@ struct VoiceLibraryView: View {
     }
     .toolbar {
       ToolbarItemGroup {
-        Button("导入音色包", systemImage: "square.and.arrow.down") { importVoice() }.help("导入音色包…")
         Button("创建音色", systemImage: "plus") { store.newVoiceRequested = true }.help("创建音色… (⇧⌘N)")
-        Button("试听音色", systemImage: "play") { audition() }.disabled(
+        Button("导入音色包", systemImage: "square.and.arrow.down") { importVoice() }.help("导入音色包…")
+      }
+      ToolbarSpacer(.fixed)
+      ToolbarItemGroup {
+        Button("试听音色", systemImage: "play") { audition() }.help("在试听中打开所选音色").disabled(
           selected == nil || store.synthesizing || store.conversing)
         Menu {
           Button("设为默认音色") { if let selected { store.selectedVoice = selected.id } }
@@ -94,10 +92,13 @@ struct VoiceLibraryView: View {
         } label: {
           Label("更多操作", systemImage: "ellipsis.circle")
         }.disabled(selected == nil)
+      }
+      ToolbarSpacer(.fixed)
+      ToolbarItem {
         Button("检查器", systemImage: "sidebar.right") {
           if !inspecting { store.inspectorSpaceRequested = UUID() }
           inspecting.toggle()
-        }.help("显示音色信息")
+        }.help(inspecting ? "隐藏音色信息" : "显示音色信息")
       }
     }
     .sheet(isPresented: $store.newVoiceRequested) { CreateVoiceSheet() }

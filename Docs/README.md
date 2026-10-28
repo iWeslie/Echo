@@ -1,6 +1,6 @@
 # VoiceDock 文档
 
-先读 **[Handoff/HANDOFF.md](Handoff/HANDOFF.md)**（截至 2026-10-27 的进度总报告）。历史文档按日期阅读，不要把旧的"已完成"当作最新结论。
+先读 **[Handoff/HANDOFF.md](Handoff/HANDOFF.md)**（截至 2026-10-27 的进度总报告），再读 **[Handoff/PROJECT-REPORT-2026-10-27.md](Handoff/PROJECT-REPORT-2026-10-27.md)**（本次目录整理、图标与 UI 重构，以及仍未解决的问题）。历史文档按日期阅读，不要把旧的"已完成"当作最新结论。
 
 | 目录 | 内容 |
 |---|---|
@@ -13,7 +13,7 @@
 | `Engineering/Platform/` | 崩溃稳定性、依赖清单、模型修订 |
 | `Research/` | 早期 ASR/TTS 研究代码与微调笔记 |
 | `Licenses/` | 第三方许可证、FFmpeg 源码包（LGPL 合规所需）、ThirdPartyNotices（打包时复制进 App） |
-| `Design/Legacy/` | 旧版青绿色图标及其生成脚本 |
+| `Design/` | 图标源文件；`Legacy/` 为旧版青绿色图标 |
 | `History/` | 旧版 README、旧交接文档 |
 
 ## 证据路径

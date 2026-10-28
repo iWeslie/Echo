@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>VoiceDock waveform</title>
+  <g fill="#FFFFFF">
+    <rect x="280" y="300" width="64" height="200" rx="32"/>
+    <rect x="380" y="230" width="64" height="340" rx="32"/>
+    <rect x="480" y="165" width="64" height="470" rx="32"/>
+    <rect x="580" y="230" width="64" height="340" rx="32"/>
+    <rect x="680" y="300" width="64" height="200" rx="32"/>
+  </g>
+</svg>

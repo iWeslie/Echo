@@ -484,7 +484,7 @@ struct StudioSourceTimeline: View {
           Label("范围",systemImage:"selection.pin.in.out").tag("range")
           Label("切分",systemImage:"scissors").tag("blade")
         }.pickerStyle(.segmented).labelsHidden().frame(width:210).disabled(busy || review)
-        Button { precision.toggle() } label: { Image(systemName:"clock") }
+        Button("精确入点与出点",systemImage:"clock") { precision.toggle() }.labelStyle(.iconOnly)
           .disabled(busy || review).help("输入精确入点和出点").popover(isPresented:$precision) {
             VStack(alignment:.leading,spacing:14) {
               Text("新建参考选区").font(.headline)
@@ -504,6 +504,7 @@ struct StudioSourceTimeline: View {
         Button("标记出点",systemImage:"o.square") { markOutput() }.labelStyle(.iconOnly).disabled(busy || review).help("O：标记当前帧为出点并建立选区")
         Spacer(minLength:4)
         Text(timecode(cursor)).font(.system(.caption,design:.monospaced)).monospacedDigit()
+          .lineLimit(1).fixedSize().help("当前帧时间码（时:分:秒:帧）")
         Image(systemName:"minus.magnifyingglass").foregroundStyle(.secondary)
         Slider(value:Binding(get:{ log2(zoom) },set:{ setZoom(pow(2,$0),anchor:0.5) }),in:0...log2(viewport.maximumZoom)).frame(width:100)
           .accessibilityLabel("时间线缩放")
@@ -720,12 +721,13 @@ struct StudioSourceTimeline: View {
       func box(_ a:Double,_ b:Double,_ y:Double,_ h:Double) -> CGRect {
         CGRect(x:max(0,x(a)),y:y,width:max(1,min(size.width,x(b))-max(0,x(a))),height:h)
       }
-      let interval=max(0.1,pow(10,floor(log10(max(1,span/8)))))
-      let step=span/interval>18 ? interval*5 : interval
+      // Pick the smallest "nice" interval whose labels cannot collide at this zoom.
+      let pointsPerSecond=size.width/max(0.001,finish-start)
+      let step=StudioRuler.step(pointsPerSecond:pointsPerSecond,frameSeconds:frameClock.seconds)
       for t in stride(from:ceil(start/step)*step,through:finish,by:step) {
         let px=x(t);var p=Path();p.move(to:CGPoint(x:px,y:19));p.addLine(to:CGPoint(x:px,y:size.height))
         context.stroke(p,with:.color(.secondary.opacity(0.12)),lineWidth:1)
-        context.draw(Text(timecode(t)).font(.system(size:9,design:.monospaced)).foregroundStyle(.secondary),at:CGPoint(x:px+3,y:10),anchor:.leading)
+        context.draw(Text(StudioRuler.label(t,step:step,duration:duration,frameClock:frameClock)).font(.system(size:9,design:.monospaced)).foregroundStyle(.secondary),at:CGPoint(x:px+3,y:10),anchor:.leading)
       }
       if let wave, abs(wave.start-start)<0.01,abs(wave.end-finish)<0.05 {
         var p=Path()
@@ -994,4 +996,25 @@ enum StudioTimelineSelection {
     return flags.contains(.command) || flags.contains(.shift)
   }
   func focus() { view?.keyboardActive=true;if let view { view.window?.makeFirstResponder(view) } }
+}
+
+/// Ruler ticks for the studio timeline: spacing adapts to zoom so labels never overlap,
+/// and labels only show frames once a tick is shorter than a second.
+enum StudioRuler {
+  static let minimumLabelSpacing = 76.0
+  static func step(pointsPerSecond: Double, frameSeconds: Double) -> Double {
+    let frame = max(1.0 / 120, frameSeconds)
+    let candidates = [frame, frame * 2, frame * 5, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]
+    return candidates.first { $0 * pointsPerSecond >= minimumLabelSpacing } ?? 7200
+  }
+  static func label(_ t: Double, step: Double, duration: Double, frameClock: StudioFrameClock) -> String {
+    let whole = Int((t + 0.0005).rounded(.down))
+    let hours = whole / 3600, minutes = (whole / 60) % 60, seconds = whole % 60
+    let base = hours > 0 || duration >= 3600
+      ? String(format: "%d:%02d:%02d", hours, minutes, seconds)
+      : String(format: "%d:%02d", minutes, seconds)
+    guard step < 1 else { return base }
+    // Sub-second ticks append the frame number from the source's real frame clock.
+    return base + ":" + (frameClock.timecode(t).split(separator: ":").last.map(String.init) ?? "00")
+  }
 }

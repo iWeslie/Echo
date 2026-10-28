@@ -65,7 +65,6 @@ struct StudioView: View {
                 }.frame(width:320,height:340)
               }
           }
-          ToolbarItem { EngineActivityButton() }
         }
     }
     .navigationSplitViewStyle(.balanced)
@@ -519,7 +518,7 @@ struct StudioProjectView: View {
           Text("语音转写").font(.subheadline.weight(.semibold))
           TextEditor(text:$reviewDraft).font(.body).scrollContentBackground(.hidden)
             .frame(minHeight:75,idealHeight:95).padding(6)
-            .background(.quaternary.opacity(0.35),in:RoundedRectangle(cornerRadius:6))
+            .fieldSurface(cornerRadius:8)
             .accessibilityLabel("核对片段文字")
           Divider()
           Text("画面内嵌字幕").font(.subheadline.weight(.semibold))
@@ -534,13 +533,16 @@ struct StudioProjectView: View {
             .font(.system(.caption,design:.monospaced)).foregroundStyle(.secondary)
         }.padding(16)
       }
-      HStack {
-        Button("拒绝",systemImage:"xmark") { Task { await patch(clip,["status":"rejected"]) } }
-        Spacer(minLength:4)
-        Button("保存并接受",systemImage:"checkmark") { accept(clip) }
-          .buttonStyle(.borderedProminent)
-          .disabled(clip.awaitingVerification || !(clip.quality_issues ?? []).isEmpty || reviewDraft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
-      }.controlSize(.small).padding(12)
+      // The action bar gets the system scroll-edge treatment instead of hard-clipping text.
+      .safeAreaBar(edge:.bottom) {
+        HStack {
+          Button("拒绝",systemImage:"xmark") { Task { await patch(clip,["status":"rejected"]) } }
+          Spacer(minLength:4)
+          Button("保存并接受",systemImage:"checkmark") { accept(clip) }
+            .buttonStyle(.borderedProminent)
+            .disabled(clip.awaitingVerification || !(clip.quality_issues ?? []).isEmpty || reviewDraft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+        }.controlSize(.small).padding(12)
+      }
     }.background(AppSurface.content)
   }
 

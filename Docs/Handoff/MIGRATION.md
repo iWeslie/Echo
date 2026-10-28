@@ -20,7 +20,7 @@
 | `vendor/` | `Vendor/` |
 | `tools/package.py`、`build_ffmpeg.py`、`verify_package.py` | `Scripts/` |
 | `tools/SubtitleOCR.swift` | `Helpers/SubtitleOCR/SubtitleOCR.swift` |
-| `tools/make-icon.swift`、`assets/AppIcon*` | `Docs/Design/Legacy/` |
+| `tools/make-icon.swift`、`assets/AppIcon*` | `Docs/Design/Legacy/`（被新图标取代） |
 | `tools/*` 其余 | `Tools/`（平铺，保持脚本间导入不变） |
 | `assets/ThirdPartyNotices/` | `Docs/Licenses/ThirdPartyNotices/` |
 | `docs/*` | `Docs/{Handoff,Product,Decisions,Engineering/*,Research,Licenses,History}/` |

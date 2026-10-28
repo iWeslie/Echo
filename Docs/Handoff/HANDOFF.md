@@ -1,6 +1,6 @@
 # VoiceDock 项目进度总报告与交接
 
-> **路径说明（2026-10-27 目录整理后）**：本文写于原仓库布局。`app/`→`VoiceDock/` 与 `VoiceDockTests/`，`engine/`→`Engine/`，`tools/`→`Tools/`（打包脚本在 `Scripts/`），`docs/`→`Docs/`，`runtime/`→`DevData/`，`outputs/qa/`→`Artifacts/qa/`。完整对照见 [MIGRATION.md](MIGRATION.md)。
+> **路径说明（2026-10-27 目录整理后）**：本文写于原仓库布局。`app/`→`VoiceDock/` 与 `VoiceDockTests/`，`engine/`→`Engine/`，`tools/`→`Tools/`（打包脚本在 `Scripts/`），`docs/`→`Docs/`，`runtime/`→`DevData/`，`outputs/qa/`→`Artifacts/qa/`。完整对照见 [MIGRATION.md](MIGRATION.md)；本次整理、图标与 UI 重构见 [PROJECT-REPORT-2026-10-27.md](PROJECT-REPORT-2026-10-27.md)。
 
 更新：2026-10-27。本文为本次交接的当前状态入口；旧文档中的日期、测试数量和“当前版本”属于当时记录，不能覆盖本文。
 

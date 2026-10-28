@@ -3,7 +3,7 @@ name: VoiceDock
 options:
   bundleIdPrefix: com.weslie
   deploymentTarget:
-    macOS: '14.0'
+    macOS: '26.0'
   developmentLanguage: zh-Hans
   createIntermediateGroups: true
   groupSortPosition: top
@@ -13,7 +13,7 @@ fileGroups:
 settings:
   base:
     SWIFT_VERSION: '6.0'
-    MACOSX_DEPLOYMENT_TARGET: '14.0'
+    MACOSX_DEPLOYMENT_TARGET: '26.0'
     ARCHS: arm64
     CODE_SIGN_IDENTITY: '-'
     CODE_SIGN_STYLE: Manual
@@ -33,6 +33,8 @@ targets:
         CODE_SIGN_ENTITLEMENTS: VoiceDock/Support/VoiceDock.entitlements
         GENERATE_INFOPLIST_FILE: NO
         SWIFT_OBJC_BRIDGING_HEADER: VoiceDock/Support/VoiceDock-Bridging-Header.h
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
       configs:
         # Debug builds run beside the installed app without sharing its
         # preferences, keychain items, privacy grants or data folder.

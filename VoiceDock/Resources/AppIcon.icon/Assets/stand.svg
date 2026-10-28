@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>VoiceDock cradle and stand</title>
+  <!-- One continuous outline (cradle ∪ stem ∪ base) so Liquid Glass draws a single edge. -->
+  <path fill="#FFFFFF" d="M186 430 A326 326 0 0 0 486 754.96 L486 814 L418 814 A26 26 0 0 0 418 866 L606 866 A26 26 0 0 0 606 814 L538 814 L538 754.96 A326 326 0 0 0 838 430 A26 26 0 0 0 786 430 A274 274 0 0 1 238 430 A26 26 0 0 0 186 430 Z"/>
+</svg>

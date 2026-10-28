@@ -7,6 +7,17 @@ enum AppSurface {
   static let canvas = Color(nsColor: .windowBackgroundColor)
   static let content = Color(nsColor: .controlBackgroundColor)
   static let separator = Color(nsColor: .separatorColor)
+  static let field = Color(nsColor: .textBackgroundColor)
+}
+
+extension View {
+  /// Bordered surface for multi-line text input, matching AppKit text views.
+  func fieldSurface(cornerRadius: CGFloat = 12) -> some View {
+    background(AppSurface.field, in: RoundedRectangle(cornerRadius: cornerRadius))
+      .overlay {
+        RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(AppSurface.separator, lineWidth: 1)
+      }
+  }
 }
 
 struct SettingsCategory: Identifiable {
