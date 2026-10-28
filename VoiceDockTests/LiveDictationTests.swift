@@ -306,7 +306,7 @@ final class LiveDictationTests: XCTestCase {
   func testLegacyDemoHotwordsAreRemovedOnceAndCustomVocabularySurvives() throws {
     let suite = "com.weslie.voicedock.hotword-test." + UUID().uuidString
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(defaults, suite: suite) }
     defaults.set("Qwen, MLX, SwiftUI, VoiceDock", forKey: "hotwords")
     DictationHotwords.removeLegacyDemo(from: defaults)
     XCTAssertNil(defaults.string(forKey: "hotwords"))

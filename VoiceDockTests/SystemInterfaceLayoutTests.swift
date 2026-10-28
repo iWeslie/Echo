@@ -13,7 +13,7 @@ final class SystemInterfaceLayoutTests: XCTestCase {
     try FileManager.default.createDirectory(at: evidence, withIntermediateDirectories: true)
     let suite = "VoiceDock.debug-layout." + UUID().uuidString
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(defaults, suite: suite) }
     defaults.set("debug", forKey: "settingsTab")
     DebugModePreferences.configure(defaults)
     let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -57,6 +57,7 @@ final class SystemInterfaceLayoutTests: XCTestCase {
     try prepare.run();prepare.waitUntilExit();XCTAssertEqual(prepare.terminationStatus,0)
     let suite="com.weslie.voicedock.layout."+UUID().uuidString
     let defaults=try XCTUnwrap(UserDefaults(suiteName:suite))
+    defer{TestDefaults.remove(defaults,suite:suite)}
     defaults.set(true,forKey:"welcomed");defaults.set(pid,forKey:"lastStudioProject")
     let store=AppState(dictationDiagnostics:DictationDiagnostics(directory:temporary.appendingPathComponent("diagnostics")),
       debug:DebugModeController(defaults:defaults,directory:temporary.appendingPathComponent("debug")))

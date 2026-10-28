@@ -406,7 +406,7 @@ extension HotkeyTests {
     let suite = "VoiceDock.coalescing-test.\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+    defer { TestDefaults.remove(defaults, suite: suite); try? FileManager.default.removeItem(at: directory) }
     DebugModePreferences.configure(defaults)
     let diagnostics = DictationDiagnostics(directory: directory, controls: defaults)
     let path = directory.appendingPathComponent("dictation-status.json")
@@ -424,7 +424,7 @@ extension HotkeyTests {
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let traceDirectory = directory.appendingPathComponent("trace")
-    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+    defer { TestDefaults.remove(defaults, suite: suite); try? FileManager.default.removeItem(at: directory) }
     let trace = DictationTextTrace(directory: traceDirectory, defaults: defaults, enableIfUnconfigured: true)
     let diagnostics = DictationDiagnostics(directory: directory, textTrace: trace)
     diagnostics.begin(focus: "editable")
@@ -454,7 +454,7 @@ extension HotkeyTests {
     let suite = "VoiceDock.trace-test.\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+    defer { TestDefaults.remove(defaults, suite: suite); try? FileManager.default.removeItem(at: directory) }
     let trace = DictationTextTrace(directory: directory, defaults: defaults, enableIfUnconfigured: true)
     XCTAssertTrue(defaults.bool(forKey: DictationTextTrace.preferenceKey))
     defaults.set(false, forKey: DictationTextTrace.preferenceKey)
@@ -473,7 +473,7 @@ extension HotkeyTests {
     let suite = "VoiceDock.trace-test.\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+    defer { TestDefaults.remove(defaults, suite: suite); try? FileManager.default.removeItem(at: directory) }
     let trace = DictationTextTrace(directory: directory, defaults: defaults, enableIfUnconfigured: true)
     let diagnostics = DictationDiagnostics(directory: directory, textTrace: trace)
     diagnostics.begin(focus: "editable", application: "com.tencent.qq")
@@ -520,7 +520,7 @@ extension HotkeyTests {
     let suite = "VoiceDock.trace-test.\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+    defer { TestDefaults.remove(defaults, suite: suite); try? FileManager.default.removeItem(at: directory) }
     let trace = DictationTextTrace(directory: directory, defaults: defaults, enableIfUnconfigured: true)
     trace.begin(application: "test")
     trace.record("recognized_partial", text: "before switch")
@@ -537,7 +537,7 @@ extension HotkeyTests {
     let suite = "VoiceDock.trace-test.\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+    defer { TestDefaults.remove(defaults, suite: suite); try? FileManager.default.removeItem(at: directory) }
     let trace = DictationTextTrace(directory: directory, defaults: defaults, enableIfUnconfigured: true, fileLimit: 1024)
     trace.begin(application: "test")
     for index in 0..<20 {
@@ -559,7 +559,7 @@ extension HotkeyTests {
     let suite = "VoiceDock.trace-test.\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+    defer { TestDefaults.remove(defaults, suite: suite); try? FileManager.default.removeItem(at: directory) }
     let trace = DictationTextTrace(directory: directory, defaults: defaults, enableIfUnconfigured: true)
     trace.begin(application: "test")
     trace.record("recognized_final", text: "line\n\"quoted\"" + String(repeating: "👨‍👩‍👧‍👦", count: 30_000))
@@ -577,7 +577,7 @@ extension HotkeyTests {
     let suite = "VoiceDock.trace-test.\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: path) }
+    defer { TestDefaults.remove(defaults, suite: suite); try? FileManager.default.removeItem(at: path) }
     try Data("existing file".utf8).write(to: path)
     let trace = DictationTextTrace(directory: path, defaults: defaults, enableIfUnconfigured: true)
     trace.begin(application: "test")
@@ -593,7 +593,7 @@ extension HotkeyTests {
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let folder = root.appendingPathComponent("DictationDebug")
-    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+    defer { TestDefaults.remove(defaults, suite: suite); try? FileManager.default.removeItem(at: root) }
     DebugModePreferences.configure(defaults)
     let trace = DictationTextTrace(directory: folder, defaults: defaults)
     let diagnostic = DictationDiagnostics(directory: root, textTrace: trace, controls: defaults)
@@ -627,7 +627,7 @@ extension HotkeyTests {
     let suite = "VoiceDock.debug-test.\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: folder) }
+    defer { TestDefaults.remove(defaults, suite: suite); try? FileManager.default.removeItem(at: folder) }
     DebugModePreferences.configure(defaults)
     let debug = DebugModeController(defaults: defaults, directory: folder)
     debug.sample(delayMS: 125)
@@ -647,7 +647,7 @@ extension HotkeyTests {
     let suite = "VoiceDock.debug-test.\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: folder) }
+    defer { TestDefaults.remove(defaults, suite: suite); try? FileManager.default.removeItem(at: folder) }
     DebugModePreferences.configure(defaults)
     defaults.set(false, forKey: DebugModePreferences.performance)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -719,7 +719,7 @@ extension HotkeyTests {
     let suite = "VoiceDock.physical-trace.\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: folder) }
+    defer { TestDefaults.remove(defaults, suite: suite); try? FileManager.default.removeItem(at: folder) }
     DebugModePreferences.configure(defaults)
     let debug = DebugModeController(defaults: defaults, directory: folder)
     let hotkey = HotkeyService()
