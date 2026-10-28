@@ -212,6 +212,26 @@ final class LiveDictationTests: XCTestCase {
     guard case .value(let value) = snapshot else { return XCTFail("Expected readback") }
     XCTAssertEqual(value, "当前输入")
   }
+  @MainActor func testReturnAfterFullyWrittenTextIsNotReportedAsAFailedFinal() async throws {
+    let editor = CaretEditorFixture()
+    let generation = editor.interactions.generation
+    let revision = try XCTUnwrap(TrackedTextRevision(value: editor.value, range: NSRange(location: editor.caret, length: 0)))
+    let writer = CaretOwnedDictationWriter(revision: revision,
+      allowed: { editor.interactions.generation == generation },
+      read: { .value(editor.value) },
+      type: { editor.type($0) }, delete: { editor.delete($0) }, event: { editor.events.append($0) })
+    let written = await writer.update("已经写完")
+    XCTAssertTrue(written)
+    // The user presses Return right after release; the final equals what is confirmed.
+    editor.interactions.invalidate()
+    let finished = await writer.update("已经写完", finalizing: true)
+    XCTAssertTrue(finished)
+    XCTAssertEqual(writer.status, "verified_unchanged")
+    // A final that still needs words is blocked rather than typed after Return.
+    let blocked = await writer.update("已经写完了", finalizing: true)
+    XCTAssertFalse(blocked)
+    XCTAssertEqual(writer.status, "caret_or_focus_changed")
+  }
   @MainActor func testPhysicalInteractionDuringAsyncReadCannotIssueAStaleWrite() async throws {
     let editor = CaretEditorFixture()
     let generation = editor.interactions.generation

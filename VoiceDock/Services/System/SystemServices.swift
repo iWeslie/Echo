@@ -367,6 +367,89 @@ enum VoiceDockInputEvent {
   static let tag: Int64 = 0x564F494345444F43
 }
 
+/// "Speak, release Fn, press Return" must not send a message before the final
+/// words land. After a release, a Return (and every key after it, to keep order)
+/// waits until the final text is written, or at most `limit` seconds, and is
+/// then replayed unchanged. Other keys and clicks pass through untouched.
+final class DictationCommitWindow: @unchecked Sendable {
+  static let shared = DictationCommitWindow()
+  static let limit: TimeInterval = 1.0
+  private let lock = NSLock()
+  private var generation: UInt64 = 0
+  private var open = false
+  private var held: [CGEvent] = []
+  var tap: CFMachPort?
+  /// Replays events; tests substitute a recorder.
+  var replay: ([CGEvent]) -> Void = { events in
+    for event in events {
+      event.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
+      event.post(tap: .cgSessionEventTap)
+    }
+  }
+
+  static func isReturn(_ code: Int64) -> Bool { code == 36 || code == 76 }
+
+  func begin() {
+    lock.lock()
+    generation &+= 1
+    let current = generation
+    open = true
+    lock.unlock()
+    if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+    DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + Self.limit) { [weak self] in
+      self?.end(ifGeneration: current)
+    }
+  }
+
+  func end() { end(ifGeneration: nil) }
+
+  private func end(ifGeneration expected: UInt64?) {
+    lock.lock()
+    guard open, expected == nil || expected == generation else { lock.unlock(); return }
+    open = false
+    let events = held
+    held.removeAll()
+    lock.unlock()
+    if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+    if !events.isEmpty { replay(events) }
+  }
+
+  /// True when the physical monitor should treat this key as already handled:
+  /// a held Return is not the user moving the caret away from the dictation.
+  func defers(type: CGEventType, code: Int64) -> Bool {
+    lock.lock(); defer { lock.unlock() }
+    guard open, type == .keyDown || type == .keyUp else { return false }
+    return !held.isEmpty || Self.isReturn(code)
+  }
+
+  /// Called from the active tap; returns true when the event is held back.
+  func hold(_ event: CGEvent, type: CGEventType) -> Bool {
+    guard type == .keyDown || type == .keyUp,
+      event.getIntegerValueField(.eventSourceUserData) != VoiceDockInputEvent.tag
+    else { return false }
+    let code = event.getIntegerValueField(.keyboardEventKeycode)
+    lock.lock(); defer { lock.unlock() }
+    guard open, !held.isEmpty || (type == .keyDown && Self.isReturn(code)),
+      let copy = event.copy()
+    else { return false }
+    held.append(copy)
+    return true
+  }
+}
+
+nonisolated func voiceDockCommitEventCallback(
+  _ proxy: CGEventTapProxy, _ type: CGEventType, _ event: CGEvent,
+  _ ref: UnsafeMutableRawPointer?
+) -> Unmanaged<CGEvent>? {
+  let window = DictationCommitWindow.shared
+  if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+    // Never leave keys stranded: give back anything held, then stop holding.
+    window.end()
+    return Unmanaged.passUnretained(event)
+  }
+  return window.hold(event, type: type) ? nil : Unmanaged.passUnretained(event)
+}
+
 enum DictationUnicodeInput {
   /// Direct text events preserve the user's input source. Selecting ASCII
   /// around every partial causes the system's input-source indicators to flash.
@@ -1203,11 +1286,15 @@ nonisolated func voiceDockPhysicalEventCallback(
   var heldSession: HeldDictationSession?
   if sourceTag != VoiceDockInputEvent.tag {
     let timestamp = InputAudioClock.seconds(eventTimestamp: event.timestamp)
-    if type == .keyDown || type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown {
+    // A Return held for the final words is replayed later; it is not the user
+    // taking the caret away from the dictation that is still finishing.
+    let deferred = DictationCommitWindow.shared.defers(type: type, code: code)
+    if !deferred && (type == .keyDown || type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown) {
       DictationCaretInteractions.shared.invalidate()
     }
     if type == .flagsChanged && code == 63 {
       if CGEventFlags(rawValue: flags).contains(.maskSecondaryFn) {
+        DictationCommitWindow.shared.end()
         service.fnAudioWindow.press(at: timestamp)
         heldSession = service.secureInput() ? nil : service.fnRecorder.press(at: timestamp)
         if let heldSession { service.visualSignal.begin(heldSession) }
@@ -1216,10 +1303,11 @@ nonisolated func voiceDockPhysicalEventCallback(
       } else {
         service.fnAudioWindow.release(at: timestamp)
         heldSession = service.fnRecorder.release(at: timestamp)
+        if heldSession != nil { DictationCommitWindow.shared.begin() }
         service.physicalTrace.record("physical_fn_up", session: heldSession,
           timestamp: timestamp, pending: service.fnRecorder.pendingCount)
       }
-    } else if type == .keyDown {
+    } else if type == .keyDown && !deferred {
       service.fnAudioWindow.release(at: timestamp)
       heldSession = service.fnRecorder.release(at: timestamp, cancel: true)
     } else if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
@@ -1300,10 +1388,25 @@ nonisolated func voiceDockPhysicalEventCallback(
       source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
       if let source { InputEventRunLoop.install(source) }
       CGEvent.tapEnable(tap: tap, enable: true)
+      installCommitTap()
       status = "监听已启动"
     } else {
       status = "监听创建失败，请核对当前安装版权限"
     }
+  }
+  /// Active keyboard tap, enabled only while a released dictation finishes.
+  private func installCommitTap() {
+    guard DictationCommitWindow.shared.tap == nil,
+      let commit = CGEvent.tapCreate(
+        tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+        eventsOfInterest: CGEventMask((1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)),
+        callback: voiceDockCommitEventCallback, userInfo: nil)
+    else { return }
+    CGEvent.tapEnable(tap: commit, enable: false)
+    if let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, commit, 0) {
+      InputEventRunLoop.install(source)
+    }
+    DictationCommitWindow.shared.tap = commit
   }
   func handle(type: CGEventType, code: Int64, flags: UInt64, sourceTag: Int64 = 0) {
     guard sourceTag != VoiceDockInputEvent.tag else { return }

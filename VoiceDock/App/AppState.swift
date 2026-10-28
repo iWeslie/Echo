@@ -720,6 +720,8 @@ import SwiftUI
                 } else {
                   finishDictationHUD("识别完成")
                 }
+                // The final words are in; a Return held since release may go now.
+                DictationCommitWindow.shared.end()
                 if forConversation && !final.isEmpty { await sendConversation(final) }
                 dictationDiagnostics.editorObservation(insertion.writeObservation,
                   preparationRefreshes: insertion.preparationRefreshes,
@@ -744,6 +746,7 @@ import SwiftUI
           audioContinuation?.finish()
           audioSender?.cancel()
           finishDictationHUD(error.localizedDescription, error: true)
+          DictationCommitWindow.shared.end()
           if buffered != nil { dictationQueueNotice = "一段听写未完成，后续段落会继续处理。" }
           else { self.error = error.localizedDescription }
           dictationDiagnostics.note("recognition_error")

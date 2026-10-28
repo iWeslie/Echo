@@ -775,6 +775,14 @@ final class DictationCaretInteractions: @unchecked Sendable {
     return false
   }
   func update(_ text: String, finalizing: Bool = false, cancelling: Bool = false) async -> Bool {
+    // The final result usually equals the text already confirmed in the editor.
+    // A Return or click right after release must not turn that into a failure.
+    if finalizing, pending == nil, hasConfirmed,
+      let span = Range(revision.range, in: revision.expectedValue),
+      revision.expectedValue[span].utf16.elementsEqual(text.utf16)
+    {
+      status = "verified_unchanged"; return true
+    }
     guard !failed else { return false }
     guard !Task.isCancelled, isAllowed() else { return block("caret_or_focus_changed") }
     let settlingWrite = pending != nil

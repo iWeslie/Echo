@@ -779,3 +779,52 @@ extension HotkeyTests {
     XCTAssertEqual(result.5, result.2 + 1); XCTAssertFalse(result.6)
   }
 }
+
+final class DictationCommitWindowTests: XCTestCase {
+  private func key(_ code: CGKeyCode, down: Bool) -> CGEvent {
+    CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
+  }
+
+  func testReturnAfterReleaseWaitsForFinalTextAndKeepsLaterKeysInOrder() {
+    let window = DictationCommitWindow()
+    var replayed: [(Int64, CGEventType)] = []
+    window.replay = { events in replayed += events.map { ($0.getIntegerValueField(.keyboardEventKeycode), $0.type) } }
+    // Before a release nothing is held.
+    XCTAssertFalse(window.hold(key(36, down: true), type: .keyDown))
+    window.begin()
+    // An ordinary key before any Return passes through and still counts as typing.
+    XCTAssertFalse(window.hold(key(0, down: true), type: .keyDown))
+    XCTAssertFalse(window.defers(type: .keyDown, code: 0))
+    XCTAssertTrue(window.defers(type: .keyDown, code: 36))
+    XCTAssertTrue(window.hold(key(36, down: true), type: .keyDown))
+    XCTAssertTrue(window.hold(key(36, down: false), type: .keyUp))
+    // Once a Return is held, later keys queue behind it instead of overtaking it.
+    XCTAssertTrue(window.hold(key(1, down: true), type: .keyDown))
+    XCTAssertTrue(window.defers(type: .keyDown, code: 1))
+    XCTAssertTrue(replayed.isEmpty)
+    window.end()
+    XCTAssertEqual(replayed.map(\.0), [36, 36, 1])
+    XCTAssertEqual(replayed.map(\.1), [.keyDown, .keyUp, .keyDown])
+    // Closed again: nothing more is held.
+    XCTAssertFalse(window.hold(key(36, down: true), type: .keyDown))
+  }
+
+  func testHeldKeysAreReplayedWithinTheLimitWithoutAFinal() {
+    let window = DictationCommitWindow()
+    let replayed = expectation(description: "replayed by the time limit")
+    window.replay = { events in XCTAssertEqual(events.count, 1); replayed.fulfill() }
+    window.begin()
+    XCTAssertTrue(window.hold(key(76, down: true), type: .keyDown))
+    wait(for: [replayed], timeout: DictationCommitWindow.limit + 1)
+  }
+
+  func testOwnReplayedEventsAreNeverHeldAgain() {
+    let window = DictationCommitWindow()
+    window.replay = { _ in }
+    window.begin()
+    let own = key(36, down: true)
+    own.setIntegerValueField(.eventSourceUserData, value: VoiceDockInputEvent.tag)
+    XCTAssertFalse(window.hold(own, type: .keyDown))
+    window.end()
+  }
+}
