@@ -58,7 +58,7 @@ import SwiftUI
       CommandMenu("前往") {
         ForEach(
           Array(
-            [Page.dictation, .playground, .converse, .studio, .voices, .dashboard].enumerated()),
+            [Page.dictation, .playground, .converse, .studio, .voices, .review, .dashboard].enumerated()),
           id: \.element.id
         ) {
           index, page in

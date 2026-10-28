@@ -25,6 +25,7 @@ import SwiftUI
   let permissions = PermissionsCenter()
   let capture = AudioCapture()
   lazy var playback = AudioPlayback(engine: capture.engine)
+  let voiceReview = VoiceReviewStore()
   var insertion = TextInsertion()
   let hotkey:HotkeyService
   let hud:HUDController

@@ -94,7 +94,7 @@ final class SystemInterfaceLayoutTests: XCTestCase {
           size:CGSize(width:1180,height:760),dark:dark,path:evidence.appendingPathComponent(name+".png"),expected:mode == "review" ? "Hello" : nil)
         images.append(name)
       }
-      for page in [Page.dictation,.playground,.converse,.voices,.dashboard] {
+      for page in [Page.dictation,.playground,.converse,.voices,.review,.dashboard] {
         store.page=page
         let name="main-\(page.id)-\(theme)"
         try await render(RootView(),store:store,defaults:defaults,

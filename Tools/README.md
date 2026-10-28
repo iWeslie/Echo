@@ -15,6 +15,7 @@
 |---|---|
 | `breeze_pair_supply.py` | Breeze 两句协同与原逐句声学码/波形对照，默认静音 |
 | `breeze_socket_performance.py` | 真实 socket + 原生播放，分别记录准备、首包、首声与缺口 |
+| `voice_review_generate.py` | 为 App“听感复核”页预生成整段复核音频（默认写入 `DevAssets/voice-reviews`，静音）；预设与 App 共用 `VoiceDock/Resources/VoiceReviewScripts.json` |
 | `speech_handoff_probe.py` | 合成 → ASR 交接，真实标注回放 |
 | `dictation_pressure_probe.py` | 有上限的额外内存压力下的听写流式探针，结束后释放 |
 | `asr_bench.py`、`asr_regression.py`、`asr_continuous_acceptance.py`、`asr_prompt_acceptance.py` | 识别准确率、长句连续出字与提示词验收 |
