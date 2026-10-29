@@ -38,6 +38,9 @@ struct VoiceReviewRun: Codable, Identifiable, Sendable {
   let audio: String
   let source: String
   let sentences: [Sentence]
+
+  /// Episode clips put up for the listener to accept or drop before training.
+  var isMaterial: Bool { source == "material" }
 }
 
 /// The listener's verdict on one sentence. Only the listener writes these.

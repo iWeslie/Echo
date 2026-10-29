@@ -55,21 +55,13 @@ struct VoiceReviewView: View {
         selection: Binding(
           get: { review.selected?.id }, set: { review.select($0) })
       ) {
-        ForEach(review.runs) { run in
-          let problems = review.problemCount(run)
-          VStack(alignment: .leading, spacing: 3) {
-            HStack {
-              Text(run.title).fontWeight(.medium)
-              Spacer()
-              if problems > 0 {
-                Label("\(problems)", systemImage: "flag.fill").labelStyle(.titleAndIcon)
-                  .font(.caption).foregroundStyle(.red)
-              }
-            }
-            Text("\(run.voice_name) · \(run.sentences.count) 句 · \(localTimestamp(run.created_at))")
-              .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-          }.padding(.vertical, 3).tag(run.id)
+        // Clips mined from episodes for training (source "material", written by Him's
+        // tools/station-tts) get their own section; a flag there means "drop this clip".
+        let material = review.runs.filter(\.isMaterial)
+        if !material.isEmpty {
+          Section("原声素材审核") { ForEach(material) { runRow($0) } }
         }
+        Section("听感复核") { ForEach(review.runs.filter { !$0.isMaterial }) { runRow($0) } }
       }
       .listStyle(.sidebar)
       .overlay {
@@ -78,6 +70,22 @@ struct VoiceReviewView: View {
         }
       }
     }
+  }
+
+  private func runRow(_ run: VoiceReviewRun) -> some View {
+    let problems = review.problemCount(run)
+    return VStack(alignment: .leading, spacing: 3) {
+      HStack {
+        Text(run.title).fontWeight(.medium)
+        Spacer()
+        if problems > 0 {
+          Label("\(problems)", systemImage: "flag.fill").labelStyle(.titleAndIcon)
+            .font(.caption).foregroundStyle(.red)
+        }
+      }
+      Text("\(run.voice_name) · \(run.sentences.count) \(run.isMaterial ? "段" : "句") · \(localTimestamp(run.created_at))")
+        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+    }.padding(.vertical, 3).tag(run.id)
   }
 }
 
@@ -116,10 +124,12 @@ private struct VoiceReviewDetail: View {
       VStack(alignment: .leading, spacing: 4) {
         Text(run.title).font(.title3.weight(.semibold))
         Text(
-          "\(run.voice_name) · \(run.model == "tts-breeze" ? "Breeze" : run.model)"
-            + (run.seed.map { " · 种子 \($0)" } ?? "")
-            + " · \(localTimestamp(run.created_at))"
-            + (run.source == "tool" ? " · 预生成" : "")
+          run.isMaterial
+            ? "\(run.voice_name) · 原声素材 · \(localTimestamp(run.created_at)) · 标记 = 不要这一段"
+            : "\(run.voice_name) · \(run.model == "tts-breeze" ? "Breeze" : run.model)"
+              + (run.seed.map { " · 种子 \($0)" } ?? "")
+              + " · \(localTimestamp(run.created_at))"
+              + (run.source == "tool" ? " · 预生成" : "")
         ).font(.caption).foregroundStyle(.secondary)
       }
       Spacer()
