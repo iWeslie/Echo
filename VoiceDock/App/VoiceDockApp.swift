@@ -22,7 +22,12 @@ import SwiftUI
         store.permissions
       )
       .preferredColorScheme(colorScheme).frame(minWidth: 980, minHeight: 640)
-      .task { if !Self.isRunningUnitTests { await store.boot() } }
+      .task {
+        guard !Self.isRunningUnitTests else { return }
+        // open -a VoiceDock --args -openSiriGlassTuner YES：启动后直接打开光效调试窗口
+        if UserDefaults.standard.bool(forKey: "openSiriGlassTuner") { SiriGlassTunerWindowController.shared.show() }
+        await store.boot()
+      }
       .onReceive(
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
       ) { _ in
@@ -54,6 +59,8 @@ import SwiftUI
       }
       CommandMenu("工具") {
         Button("基准报告…") { store.benchmarkRequested = true }
+        Button("SiriGlass 光效调试…") { SiriGlassTunerWindowController.shared.show() }
+          .keyboardShortcut("g", modifiers: [.command, .option])
       }
       CommandMenu("前往") {
         ForEach(
@@ -95,6 +102,7 @@ import SwiftUI
         openWindow(id: "main")
         NSApp.activate(ignoringOtherApps: true)
       }
+      Button("SiriGlass 光效调试…") { SiriGlassTunerWindowController.shared.show() }
       SettingsLink { Text("设置…") }.keyboardShortcut(",")
       Divider()
       Button("退出 VoiceDock") {

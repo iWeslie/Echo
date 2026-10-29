@@ -61,6 +61,10 @@ Debug 构建的 Bundle ID 是 `com.weslie.voicedock.dev`，与已安装的 `/App
 
 打包：`python3 Scripts/package.py --reuse-runtime --build-version <版本号>`（需要先运行 `Scripts/build_ffmpeg.py`）。固定本机签名身份不在仓库内，需要时用 `VOICEDOCK_SIGNING_DIR` 指向原机器的 `.signing/` 目录。当前只有本机签名，不是 Developer ID 公证发布。
 
+## SiriGlass 光效调试
+
+菜单「工具 → SiriGlass 光效调试…」（⌥⌘G）、菜单栏图标或「设置 → 听写」打开；`open -a VoiceDock --args -openSiriGlassTuner YES` 启动后直接打开。左侧透明舞台用真实渲染器把光效叠在窗口后面的内容上，可拖框改尺寸、⌘+/⌘− 缩放；右侧编辑模糊衰减曲线（单调三次插值，默认 7 点复现原版公式，误差 < 2.5/255）、过渡带、最大模糊半径、辉光半径与强度。「刷新预览」（⌘R）应用到左侧，「提交」（⌘↩）写入共享偏好域 `com.weslie.voicedock.siriglass` 并发分布式通知，开发版与安装版的听写 HUD 立即生效。删除该偏好域即回到原版：`defaults delete com.weslie.voicedock.siriglass`。单元测试始终使用原版参数。
+
 ## 关键边界
 
 - 全部本地运行：不需要云端 API Key、SSH 或远程训练；VoxCPM2 pending，Haiku 上游未接通。

@@ -37,7 +37,37 @@ final class WaveContainerView: NSView {
     private var presentationActive = false
     private var destroyed = false
     private var occlusionObserver: NSObjectProtocol?
-    isolated deinit { if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) } }
+    private var tuningObserver: NSObjectProtocol?
+    private(set) var tuning = SiriGlassTuning.factory
+    isolated deinit {
+        if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
+        if let tuningObserver { NotificationCenter.default.removeObserver(tuningObserver) }
+    }
+    /// HUD 跟随「SiriGlass 光效调试」里提交的全局参数；调试窗口关掉它，自己喂草稿。
+    var followsCommittedTuning = true {
+        didSet { if followsCommittedTuning != oldValue { observeCommittedTuning() } }
+    }
+    /// 换上一套参数：模糊蒙版下一帧重建，辉光下一帧生效
+    func applyTuning(_ value: SiriGlassTuning, zoom: Double = 1) {
+        tuning = value
+        (waveView as? WaveMTKView)?.zoom = CGFloat(zoom)
+        blurSurface.apply(value, zoom: zoom)
+        renderer?.applyGlow(radius: value.glowRadius, strength: value.glowStrength)
+    }
+    private func observeCommittedTuning() {
+        if let tuningObserver { NotificationCenter.default.removeObserver(tuningObserver) }
+        tuningObserver = nil
+        guard followsCommittedTuning else { return }
+        applyTuning(SiriGlassTuningStore.shared.committed)
+        tuningObserver = NotificationCenter.default.addObserver(
+            forName: SiriGlassTuningStore.didChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.followsCommittedTuning else { return }
+                self.applyTuning(SiriGlassTuningStore.shared.committed)
+            }
+        }
+    }
     var renderer: WaveRenderer? {
         didSet {
             let blur = blurSurface
@@ -45,6 +75,7 @@ final class WaveContainerView: NSView {
             renderer?.onInactive = { blur.clear() }
             renderer?.onVisibility = { opacity in blur.setOpacity(opacity) }
             renderer?.isPaused = !presentationActive || window == nil
+            renderer?.applyGlow(radius: tuning.glowRadius, strength: tuning.glowStrength)
         }
     }
     init(waveView: NSView) {
@@ -56,6 +87,7 @@ final class WaveContainerView: NSView {
         if let backdrop = blurSurface.layer { layer?.addSublayer(backdrop) }
         waveView.isHidden = true
         addSubview(waveView)
+        observeCommittedTuning()
     }
     required init?(coder: NSCoder) { fatalError() }
     override var mouseDownCanMoveWindow: Bool { true }
@@ -72,6 +104,8 @@ final class WaveContainerView: NSView {
         renderer?.shutdown();renderer=nil
         if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
         occlusionObserver=nil
+        if let tuningObserver { NotificationCenter.default.removeObserver(tuningObserver) }
+        tuningObserver=nil
     }
     func setPresented(_ visible: Bool) {
         guard !destroyed else { return }

@@ -15,6 +15,11 @@ final class WaveBlurSurface: @unchecked Sendable {
     private var held = [Float](repeating: 0, count: 96)
     private var spread = [Float](repeating: 0, count: 96)
     private var updates = 0, backgroundUpdates = 0
+    // 可调参数（SiriGlassTuning）。zoom 只用于调试窗口的放大预览：几何尺寸整体乘以它
+    private var band: Float = 36
+    private var maxRadius: Float = 3
+    private var zoom: Float = 1
+    private var falloff: [Float] = WaveBlurSurface.defaultFalloff
     init() {
         layer = ProcessInfo.processInfo.environment["SIRIGLASS_BLUR"] == "0"
             ? nil : Self.makeVariableBlurLayer(radius: 3)
@@ -88,19 +93,28 @@ final class WaveBlurSurface: @unchecked Sendable {
         return layer
     }
 
-    // 蒙版的距离衰减曲线：两层（紧贴轮廓的重模糊核 + 很轻但很长的 ease-out 尾巴），
-    // 预先按 1/32pt 采样成表，逐像素只做一次查表，不再每次算 exp / pow
-    private static let band: Float = 36                 // 长尾过渡带长度（pt）
-    private static let lutStep: Float = 32              // 每 pt 的采样数
-    private static let falloff: [Float] = {
-        let coreWidth: Float = 2.5                       // 重模糊只留在轮廓外这么一小圈（pt）
-        let tailWeight: Float = 0.35                     // 长尾的强度
-        return (0...Int(band * lutStep)).map { i in
-            let dist = Float(i) / lutStep
-            let t = min(dist / band, 1)
-            return (1 - tailWeight) * exp(-dist / coreWidth) + tailWeight * pow(1 - t, 1.6)
-        }
-    }()
+    // 蒙版的距离衰减曲线（离轮廓 0 → band 的模糊强度）。默认是原版两层衰减：
+    // 紧贴轮廓的重模糊核 + 很轻但很长的 ease-out 尾巴。按归一化距离预先采样成表，
+    // 逐像素只做一次查表；曲线本身可以在「SiriGlass 光效调试」里编辑。
+    private static let lutSamples = 1152                // 原版 36pt × 32 采样/pt 的精度
+    private static let defaultFalloff: [Float] = (0...lutSamples).map { i in
+        Float(SiriGlassTuning.originalFalloff(Double(i) / Double(lutSamples) * 36))
+    }
+
+    /// 换上一套参数（HUD 用已提交的全局参数；调试窗口用草稿）。下一帧立即按新参数重建蒙版。
+    func apply(_ tuning: SiriGlassTuning, zoom: Double = 1) {
+        let lut = tuning == .factory ? Self.defaultFalloff : tuning.lookupTable(samples: Self.lutSamples)
+        lock.lock(); defer { lock.unlock() }
+        falloff = lut
+        band = Float(tuning.band)
+        maxRadius = Float(tuning.maxRadius)
+        self.zoom = Float(max(zoom, 0.1))
+        builtFrom = [Float](repeating: -1, count: cols)
+        lastMaskTime = 0
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        layer?.setValue(CGFloat(maxRadius * self.zoom), forKeyPath: "filters.variableBlur.inputRadius")
+        CATransaction.commit()
+    }
     private var builtFrom = [Float](repeating: -1, count: 96) // original mask history
     private var lastMaskTime: CFTimeInterval = 0
     func updateBlur(envelope: [Float]) {
@@ -129,7 +143,9 @@ final class WaveBlurSurface: @unchecked Sendable {
         //    这样看起来是光浮在内容上方、带景深，而不是一块边缘生硬的模糊补丁。
         let width = self.width, height = self.height
         guard width > 0, height > 0 else { return }
-        let band = Self.band, lutStep = Self.lutStep
+        let band = self.band * zoom
+        let lutScale = Float(Self.lutSamples) / band          // 距离（pt）→ 查表下标
+        let spreadOn = 8 * zoom                                // 波形高过这么多 pt 才开始模糊
         let mid = height / 2
         let colW = width / Float(n)
         let reachCols = Int((band / colW).rounded(.up))
@@ -141,11 +157,11 @@ final class WaveBlurSurface: @unchecked Sendable {
         var maxHeld: Float = 0
         for c in 0..<n {
             let u = (Float(c) + 0.5) / Float(n)
-            spread[c] = ease(0, 8, held[c]) * ease(0, 0.15, u) * ease(1, 0.85, u)
+            spread[c] = ease(0, spreadOn, held[c]) * ease(0, 0.15, u) * ease(1, 0.85, u)
             if spread[c] > 0 { maxHeld = max(maxHeld, held[c]) }
         }
         let rowBytes = n * 4
-        Self.falloff.withUnsafeBufferPointer { lut in
+        falloff.withUnsafeBufferPointer { lut in
         pixels.withUnsafeMutableBufferPointer { px in
             // 蒙版上下对称：只算上半部分，镜像到下半部分
             for row in 0..<(rows / 2) {
@@ -164,7 +180,7 @@ final class WaveBlurSurface: @unchecked Sendable {
                         let dyOut = max(dy - held[k], 0)
                         let dist = (dx * dx + dyOut * dyOut).squareRoot()
                         if dist >= band { continue }
-                        a = max(a, s * lut[Int(dist * lutStep + 0.5)])
+                        a = max(a, s * lut[min(Int(dist * lutScale + 0.5), Self.lutSamples)])
                     }
                     let v = UInt8(min(max(a, 0), 1) * 255)
                     let i = row * rowBytes + c * 4, j = mirror * rowBytes + c * 4

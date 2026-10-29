@@ -10,6 +10,7 @@
 		0264A6B3FCFD6A92B6711FE1 /* StudioSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBD84DD254F4B481EA491B0C /* StudioSheets.swift */; };
 		062919D2679E627BFA116F3A /* SpeechViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCCB561AD10E17C8F2226654 /* SpeechViews.swift */; };
 		065F51E68288CA84DCA2E466 /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37CD706251347582D23DCB5 /* ShortcutRecorder.swift */; };
+		1056B8D04D245575C441312A /* SiriGlassTuningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8950DE3A5B02D480F990CC1 /* SiriGlassTuningTests.swift */; };
 		130F92C17FC79CBCEA745C0A /* TestPaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD569129BD6A031DC5AD0AF8 /* TestPaths.swift */; };
 		15C488B7726D124F33B20538 /* LiveDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15E1D5CC78BD1048149D0C4A /* LiveDictation.swift */; };
 		1667BEE32DAA11A4515A8E4E /* FileExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3CB8C1132D59B6500D02B31 /* FileExport.swift */; };
@@ -32,10 +33,12 @@
 		4C02410BE8FECB94634C6D7B /* DictationDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7F3619CA8D36C984314162F /* DictationDiagnostics.swift */; };
 		4C6A26456ED6611FED8D3F3F /* SpeechPlaybackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6E74719499749F9B75277AB /* SpeechPlaybackTests.swift */; };
 		511DF3FAE8849683131155F5 /* AudioGraphSafetyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D92CDF19BB21629F94FC1C3C /* AudioGraphSafetyTests.swift */; };
+		53670746E9FAF88440C83EA2 /* BlurCurveEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE6AAA2E960F0C0ACB3D353 /* BlurCurveEditor.swift */; };
 		558A9652CE02E0F2DB85CB50 /* PCMPlaybackSink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09393E514B1A1E2D891BCAF0 /* PCMPlaybackSink.swift */; };
 		55D831EF9B8E713AADABE3CE /* HeldAudioWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C052973FD5AAC5E77F889A69 /* HeldAudioWindow.swift */; };
 		564FEC6EA431BA6F1035C3A9 /* VoiceReviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A51E3026940CC252C42E1EC5 /* VoiceReviewTests.swift */; };
 		5C7D67C50C78A97AABFB0EF4 /* ClipEditHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2D5FE3CCB7F9387E1FD69C2 /* ClipEditHistoryTests.swift */; };
+		5CF7383A2020186B9CD5335C /* SiriGlassTuning.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6229CE8435183DC287DBBBE /* SiriGlassTuning.swift */; };
 		615FA2AB45A686B5F52576AA /* MemoryHistorySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE57F8EB9FD783B6B61223E9 /* MemoryHistorySheet.swift */; };
 		6361BCE5EE2C8729E80757B2 /* RecorderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C25AE821182F0B308B57040 /* RecorderView.swift */; };
 		657D37329E731499FBFBEB3F /* HeldDictationRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCA28D97722269F61C1B7BF9 /* HeldDictationRecorder.swift */; };
@@ -43,6 +46,7 @@
 		6FC0E2EE87ABADB7CDF894D5 /* AppRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE1C1F4426415D39226A0BB /* AppRules.swift */; };
 		70F257B94A1FEE06759323CA /* SystemInterfaceLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D824E6C2E8A3721846AEE6E4 /* SystemInterfaceLayoutTests.swift */; };
 		722BA9D26FD30BF85E489D2E /* AudioCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBFBF0288BE1AD2F1619DD5F /* AudioCaptureTests.swift */; };
+		724ECFE94FE39982A4FE1F45 /* SiriGlassTuner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A25A5F4808AF6B1D7350AEA /* SiriGlassTuner.swift */; };
 		73489118E80F725AF25F25CE /* TimelineEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAFFA621D067F54CCCC969A /* TimelineEditor.swift */; };
 		7AE5042AA413055304D8ACEB /* VoiceReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = F69F47E78418E2E97F84C94B /* VoiceReview.swift */; };
 		85C8A86687D669E0E43CCBC3 /* StudioVideoWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01176CD3D566C7875FDB6F5E /* StudioVideoWorkspace.swift */; };
@@ -110,6 +114,7 @@
 		2B4AB7ECBDD3D95C8D85C4B9 /* WaveBlurSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaveBlurSurface.swift; sourceTree = "<group>"; };
 		31DD567CDE8CD220274B8DEC /* PlaybackRelay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackRelay.swift; sourceTree = "<group>"; };
 		351733155CC8CABDEB52BC40 /* SiriWaveIOS9.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriWaveIOS9.swift; sourceTree = "<group>"; };
+		3A25A5F4808AF6B1D7350AEA /* SiriGlassTuner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriGlassTuner.swift; sourceTree = "<group>"; };
 		3AD21299D54E02564E0C8B5D /* PanelContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelContent.swift; sourceTree = "<group>"; };
 		3DC52AC951B35A75A15E1D68 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		3DEAB3E48D151BE46BC15133 /* ReferenceSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReferenceSheet.swift; sourceTree = "<group>"; };
@@ -147,6 +152,7 @@
 		AA76B20C5BA93938FB13776D /* DictationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationView.swift; sourceTree = "<group>"; };
 		AD7261DB1C3B7878D20B0153 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		B37CD706251347582D23DCB5 /* ShortcutRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutRecorder.swift; sourceTree = "<group>"; };
+		B6229CE8435183DC287DBBBE /* SiriGlassTuning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriGlassTuning.swift; sourceTree = "<group>"; };
 		B7761FA1E9960CE3FD391363 /* Engine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
 		BCA28D97722269F61C1B7BF9 /* HeldDictationRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeldDictationRecorder.swift; sourceTree = "<group>"; };
 		BCAFFA621D067F54CCCC969A /* TimelineEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineEditor.swift; sourceTree = "<group>"; };
@@ -171,8 +177,10 @@
 		F3CB8C1132D59B6500D02B31 /* FileExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileExport.swift; sourceTree = "<group>"; };
 		F69F47E78418E2E97F84C94B /* VoiceReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceReview.swift; sourceTree = "<group>"; };
 		F6C3C40E85788B8251427834 /* VDAudioSafetyTestDriver.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VDAudioSafetyTestDriver.h; sourceTree = "<group>"; };
+		F8950DE3A5B02D480F990CC1 /* SiriGlassTuningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriGlassTuningTests.swift; sourceTree = "<group>"; };
 		F970C1E23A88253D222E3632 /* SpeechSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechSettings.swift; sourceTree = "<group>"; };
 		FCCB561AD10E17C8F2226654 /* SpeechViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechViews.swift; sourceTree = "<group>"; };
+		FCE6AAA2E960F0C0ACB3D353 /* BlurCurveEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlurCurveEditor.swift; sourceTree = "<group>"; };
 		FD569129BD6A031DC5AD0AF8 /* TestPaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestPaths.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -206,6 +214,7 @@
 				071240F7D73CF0BB1B8D1251 /* Onboarding */,
 				AC89937B41619FADE929A2DE /* Review */,
 				D735175027CE262A05AEBAD0 /* Settings */,
+				8FC980B6F1829D10CA6D3F93 /* SiriGlassTuner */,
 				B016A846A275F6A1BC66927C /* Speech */,
 				0C5BB152EFA795D4F3427DB0 /* Studio */,
 				5C3CDEE615E7D8388772E01B /* Voices */,
@@ -300,6 +309,15 @@
 			path = Support;
 			sourceTree = "<group>";
 		};
+		8FC980B6F1829D10CA6D3F93 /* SiriGlassTuner */ = {
+			isa = PBXGroup;
+			children = (
+				FCE6AAA2E960F0C0ACB3D353 /* BlurCurveEditor.swift */,
+				3A25A5F4808AF6B1D7350AEA /* SiriGlassTuner.swift */,
+			);
+			path = SiriGlassTuner;
+			sourceTree = "<group>";
+		};
 		97AB4F9EC54F2011EA9CA77D /* Dictation */ = {
 			isa = PBXGroup;
 			children = (
@@ -327,6 +345,7 @@
 				BF401C904EF380DFA6EE0A1A /* LiveDictationTests.swift */,
 				0D4EC5651B1E30A5680873E2 /* MacPlaybackTests.swift */,
 				755668870AD268E172C34068 /* SiriGlassTests.swift */,
+				F8950DE3A5B02D480F990CC1 /* SiriGlassTuningTests.swift */,
 				C6E74719499749F9B75277AB /* SpeechPlaybackTests.swift */,
 				D824E6C2E8A3721846AEE6E4 /* SystemInterfaceLayoutTests.swift */,
 				FD569129BD6A031DC5AD0AF8 /* TestPaths.swift */,
@@ -412,6 +431,7 @@
 			children = (
 				3AD21299D54E02564E0C8B5D /* PanelContent.swift */,
 				4AA3F972CDA9A92B7A188F4B /* PerfStats.swift */,
+				B6229CE8435183DC287DBBBE /* SiriGlassTuning.swift */,
 				2B4AB7ECBDD3D95C8D85C4B9 /* WaveBlurSurface.swift */,
 				63E34EBD271BE84A398F60EC /* WaveModel.swift */,
 				7899164C8B29BDDDAD15EE6A /* WaveRenderer.swift */,
@@ -555,6 +575,7 @@
 				C8F331FB4C5D1088CD46B27C /* LiveDictationTests.swift in Sources */,
 				F03555EAA1954D36B79344D6 /* MacPlaybackTests.swift in Sources */,
 				FADF08F46B32D5C3D10EA1B2 /* SiriGlassTests.swift in Sources */,
+				1056B8D04D245575C441312A /* SiriGlassTuningTests.swift in Sources */,
 				4C6A26456ED6611FED8D3F3F /* SpeechPlaybackTests.swift in Sources */,
 				70F257B94A1FEE06759323CA /* SystemInterfaceLayoutTests.swift in Sources */,
 				130F92C17FC79CBCEA745C0A /* TestPaths.swift in Sources */,
@@ -574,6 +595,7 @@
 				6FC0E2EE87ABADB7CDF894D5 /* AppRules.swift in Sources */,
 				DFCB49EA2F437754F65F36C6 /* AppState.swift in Sources */,
 				AB1E4CE8B710726AA8172224 /* AudioDevices.swift in Sources */,
+				53670746E9FAF88440C83EA2 /* BlurCurveEditor.swift in Sources */,
 				3DEE09592868C15352F0B97B /* ClipEditHistory.swift in Sources */,
 				D2A7F5C36225074A62530484 /* DashboardView.swift in Sources */,
 				4C02410BE8FECB94634C6D7B /* DictationDiagnostics.swift in Sources */,
@@ -597,6 +619,8 @@
 				3A21546785C8ABA47B2253CC /* RootView.swift in Sources */,
 				C89F5AD43C91C35A09D95810 /* SettingsView.swift in Sources */,
 				065F51E68288CA84DCA2E466 /* ShortcutRecorder.swift in Sources */,
+				724ECFE94FE39982A4FE1F45 /* SiriGlassTuner.swift in Sources */,
+				5CF7383A2020186B9CD5335C /* SiriGlassTuning.swift in Sources */,
 				C68AA6C19438A66838FBC448 /* SiriWaveIOS9.swift in Sources */,
 				F758DEAFF8C3FCFEF858095F /* SpeechSettings.swift in Sources */,
 				062919D2679E627BFA116F3A /* SpeechViews.swift in Sources */,

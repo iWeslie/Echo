@@ -275,6 +275,9 @@ struct SettingsView: View {
           Text("屏幕底部").tag("bottom")
           Text("跟随光标").tag("caret")
         }
+        LabeledContent("听写光效") {
+          Button("调试 SiriGlass 光效…") { SiriGlassTunerWindowController.shared.show() }
+        }
       }
       Section("识别与上屏") {
         LabeledContent("识别语言", value: "中文、英文（可混说）")

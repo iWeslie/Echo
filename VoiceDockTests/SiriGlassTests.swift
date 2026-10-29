@@ -578,7 +578,8 @@ final class SiriGlassTests: XCTestCase {
       }
       XCTAssertTrue(model.packed.allSatisfy { p in (0..<4).allSatisfy { p[$0].isFinite } })
     }
-    XCTAssertEqual(MemoryLayout<WaveUniforms>.stride, 48, "MSL and CPU uniform layout must agree")
+    // 48 bytes of the original layout + glowRadius / glowStrength, padded to float4 alignment
+    XCTAssertEqual(MemoryLayout<WaveUniforms>.stride, 64, "MSL and CPU uniform layout must agree")
   }
   @MainActor func testProvidedMetalPipelinesCompileOnThisMac() throws {
     try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil, "Metal device unavailable")
@@ -645,8 +646,24 @@ final class SiriGlassTests: XCTestCase {
     let source = try String(contentsOf: root.appendingPathComponent("VoiceDock/HUD/SiriGlass/WaveRenderer.swift"), encoding: .utf8)
     let original = try String(contentsOf: root.appendingPathComponent("Vendor/SiriGlass/original/Sources/WaveRenderer.swift"), encoding: .utf8)
     let marker = "// MARK: - Metal Shading Language"
-    XCTAssertEqual(source.components(separatedBy: marker).last, original.components(separatedBy: marker).last,
+    // The only permitted differences are the SiriGlass tuning hooks for glow radius and strength.
+    // Undoing them must give back the original shader byte for byte; at the factory values
+    // (radius 4pt, strength 1x) they compute exactly what the original constants did.
+    let tuningHooks: [(tuned: String, original: String)] = [
+      ("    float4 counts;\n    float  glowRadius;     // pt\n    float  glowStrength;\n};", "    float4 counts;\n};"),
+      ("    // 辉光在 6 个衰减半径（默认 24pt）外已低于 1/255：这片区域什么都不画（大多数像素都在这里）\n    float glowReach = u.glowRadius * (6.0 + log(max(u.glowStrength, 1.0)));\n    float3 reach = hs + (glowReach * u.scale)",
+       "    // 辉光在 24pt 外已低于 1/255：这片区域什么都不画（大多数像素都在这里）\n    float3 reach = hs + (24.0 * u.scale)"),
+      ("exp(-outside / (u.glowRadius * u.scale)) * exist * (0.24 + 0.20 * u.level) * u.glowStrength;",
+       "exp(-outside / (4.0 * u.scale)) * exist * (0.24 + 0.20 * u.level);")]
+    var shader = try XCTUnwrap(source.components(separatedBy: marker).last)
+    for hook in tuningHooks {
+      XCTAssertTrue(shader.contains(hook.tuned), "Tuning hook missing: \(hook.tuned.prefix(40))")
+      shader = shader.replacingOccurrences(of: hook.tuned, with: hook.original)
+    }
+    XCTAssertEqual(shader, original.components(separatedBy: marker).last,
       "User explicitly requested the original shader, including glow and color composition")
+    XCTAssertEqual(SiriGlassTuning.factory.glowRadius, 4)
+    XCTAssertEqual(SiriGlassTuning.factory.glowStrength, 1)
     let view = try XCTUnwrap(WaveRenderer.makeView())
     let renderer = try XCTUnwrap(WaveRenderer(view: view, levelProvider: { 0.6 }))
     var results: [[String: Any]] = []

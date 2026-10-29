@@ -117,6 +117,8 @@ struct WaveUniforms {
     var level: Float               // 平滑后的音量 0...1
     var time: Float
     var counts: SIMD4<Float>       // 每条曲线的子波数量
+    var glowRadius: Float = 4      // 辉光衰减半径（pt），SiriGlassTuning 可调
+    var glowStrength: Float = 1    // 辉光强度倍数
 }
 
 
@@ -127,6 +129,8 @@ struct WaveDisplayConfiguration: Sendable {
     var maxFPS = 60
     var headroom: Float = 1
     var reduceMotion = false
+    /// 调试窗口的放大预览：波形、辉光、模糊的几何尺寸整体乘以它（HUD 恒为 1）
+    var zoom: Float = 1
 }
 
 /// Some ordinary Apple panels report EDR headroom by reserving part of their
@@ -188,6 +192,8 @@ final class WaveMTKView: NSView {
     override var mouseDownCanMoveWindow: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     var displayConfigurationChanged: ((WaveDisplayConfiguration) -> Void)?
+    /// 只给调试窗口用：按倍数放大整个光效（视图本身也要相应放大）
+    var zoom: CGFloat = 1 { didSet { if zoom != oldValue { publishConfiguration() } } }
     private var screenObservers: [NSObjectProtocol] = []
     isolated deinit { for observer in screenObservers { NotificationCenter.default.removeObserver(observer) } }
     override func viewDidChangeEffectiveAppearance() {
@@ -228,7 +234,8 @@ final class WaveMTKView: NSView {
             isDark: effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
             maxFPS: max(screen?.maximumFramesPerSecond ?? 60, 30),
             headroom: dynamicRange.headroom,
-            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
+            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+            zoom: Float(max(zoom, 0.1))))
     }
 }
 
@@ -292,6 +299,10 @@ final class WaveMTKView: NSView {
             core.setPaused(newValue)
         }
     }
+    /// 辉光参数（来自 SiriGlassTuning）
+    func applyGlow(radius: Double, strength: Double) {
+        core.setGlow(radius: Float(radius), strength: Float(strength))
+    }
     func arm(with signal:WaveAudioSignal) {
         core.enableAutomaticIdle()
         signal.setWakeHandler { [weak core] in core?.setPaused(false) }
@@ -332,6 +343,8 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
     private var stopped = false
     private var generation = 0
     private var automaticIdle=false
+    private var glowRadius: Float = 4
+    private var glowStrength: Float = 1
     private var callback: (@Sendable ([Float]) -> Void)?
     private var inactive: (@Sendable () -> Void)?
     private var visibility: (@Sendable (Float) -> Void)?
@@ -372,6 +385,9 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
         loop = WaveDisplayLoop(layer: layer, delegate: self)
     }
     func enableAutomaticIdle() { stateLock.lock();automaticIdle=true;stateLock.unlock() }
+    func setGlow(radius: Float, strength: Float) {
+        stateLock.lock(); glowRadius = radius; glowStrength = strength; stateLock.unlock()
+    }
     func configure(_ value: WaveDisplayConfiguration) {
         stateLock.lock(); configuration = value; stateLock.unlock()
     }
@@ -416,6 +432,7 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
         let config = configuration, heldGeneration = generation, stopped = paused
         let onEnvelope = callback, onInactive = inactive,onVisibility=visibility
         let reset=resetPresence
+        let glow = (glowRadius, glowStrength)
         stateLock.unlock()
         guard !stopped, inFlight.wait(timeout: .now()) == .success else { return }
         drawLock.lock(); defer { drawLock.unlock() }
@@ -428,7 +445,7 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
         }
         autoreleasepool {
             render(link: link, drawable: update.drawable, at: update.targetPresentationTimestamp,
-                   config: config, generation: heldGeneration, onEnvelope: onEnvelope, onInactive: onInactive,onVisibility:onVisibility)
+                   config: config, glow: glow, generation: heldGeneration, onEnvelope: onEnvelope, onInactive: onInactive,onVisibility:onVisibility)
         }
     }
     private func columns(width: Int) -> MTLBuffer? {
@@ -438,7 +455,8 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
         return columnBuffer
     }
     private func render(link: CAMetalDisplayLink, drawable: CAMetalDrawable, at now: CFTimeInterval,
-                        config: WaveDisplayConfiguration, generation heldGeneration: Int,
+                        config: WaveDisplayConfiguration, glow: (radius: Float, strength: Float),
+                        generation heldGeneration: Int,
                         onEnvelope: (@Sendable ([Float]) -> Void)?, onInactive: (@Sendable () -> Void)?,onVisibility:(@Sendable (Float)->Void)?) {
         var submitted = false
         defer { if !submitted { inFlight.signal() } }
@@ -472,13 +490,15 @@ private final class WaveDrawingCore: NSObject, CAMetalDisplayLinkDelegate, @unch
         onVisibility?(motion.opacity)
         if motion.isVisible {
             wasActive = true
-            let halfH = min(config.height / 2 - 3, Self.maxHalfPt)
+            let halfH = min(config.height / 2 - 3 * config.zoom, Self.maxHalfPt * config.zoom)
             computeEnvelope(amplitude: Float(amplitude)*motion.amplitude, halfH: halfH)
             onEnvelope?(envelope)
             var uniforms = WaveUniforms(resolution: SIMD2(Float(texture.width), Float(texture.height)),
-              amplitude: Float(amplitude)*motion.amplitude, scale: config.scale, isLight: config.isDark ? 0 : 1,
+              amplitude: Float(amplitude)*motion.amplitude, scale: config.scale * config.zoom,
+              isLight: config.isDark ? 0 : 1,
               headroom: max(config.headroom, 1), level: Float(smoothedLevel),
-              time: Float(now - startTime), counts: model.counts)
+              time: Float(now - startTime), counts: model.counts,
+              glowRadius: glow.radius, glowStrength: glow.strength)
             guard encode(texture: texture, uniforms: &uniforms, commandBuffer: buffer) else { return }
         } else {
             // The physical window has already gated audio. Only the visual
@@ -619,6 +639,8 @@ struct Uniforms {
     float  level;
     float  time;
     float4 counts;
+    float  glowRadius;     // pt
+    float  glowStrength;
 };
 
 struct VSOut {
@@ -706,8 +728,9 @@ fragment float4 wave_fragment(VSOut in [[stage_in]],
     float3 hs    = cols[col].xyz;
     float3 slope = cols[base + 1].xyz - cols[base].xyz;
 
-    // 辉光在 24pt 外已低于 1/255：这片区域什么都不画（大多数像素都在这里）
-    float3 reach = hs + (24.0 * u.scale) * sqrt(1.0 + slope * slope) + 2.0 * u.scale;
+    // 辉光在 6 个衰减半径（默认 24pt）外已低于 1/255：这片区域什么都不画（大多数像素都在这里）
+    float glowReach = u.glowRadius * (6.0 + log(max(u.glowStrength, 1.0)));
+    float3 reach = hs + (glowReach * u.scale) * sqrt(1.0 + slope * slope) + 2.0 * u.scale;
     if (d > max(max3(reach.x, reach.y, reach.z), u.scale)) return float4(0.0);
 
     float3 acc   = float3(0.0);   // gamma 空间加色累积（= canvas 'lighter'）
@@ -729,7 +752,7 @@ fragment float4 wave_fragment(VSOut in [[stage_in]],
         // 只用竖直距离的话，波形陡峭处会被拉成竖向光柱。
         float outside = max(-sd, 0.0) * rsqrt(1.0 + slope[c] * slope[c]);
         // 只保留一层紧贴轮廓的辉光；更宽的光晕会和背景模糊叠成「眼镜没擦干」的雾感
-        float glow  = exp(-outside / (4.0 * u.scale)) * exist * (0.24 + 0.20 * u.level);
+        float glow  = exp(-outside / (u.glowRadius * u.scale)) * exist * (0.24 + 0.20 * u.level) * u.glowStrength;
 
         float3 col = COLORS[c];
         acc   += col * (cov * core + glow * (1.0 - cov));
