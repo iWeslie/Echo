@@ -6,6 +6,7 @@ from . import store
 from .breeze_options import MODEL_ID, REVISION, ACTIVATION_POLICY
 from .voice_lora import restore
 from .voice_training_data import review_digest, require_training_ready
+from . import confirmed_material
 
 RECIPE = dict(rank=4, scale=2, main_layers=8, depth_layers=2,
               targets=['q_proj', 'v_proj'], seed=8849)
@@ -60,7 +61,11 @@ def configuration(reference, transcript, enabled=True):
             or manifest.get('adapter_sha256') != digest or option.get('sha256') != digest
             or not manifest.get('validation_improved') or not manifest.get('frozen_bases_unchanged')
             or manifest.get('error') or not manifest.get('reference_unchanged')
-            or manifest.get('codebooks') != 16 or manifest.get('validation_clips', 0) < 1):
+            or manifest.get('codebooks') != 16 or manifest.get('validation_clips', 0) < 1
+            # Adapters trained on confirmed extra material are bound to that record's
+            # exact version; adapters that predate the record never read it.
+            or (manifest.get('material_sha256') is not None
+                and manifest['material_sha256'] != confirmed_material.digest(confirmed_material.load(folder)))):
         raise ValueError('Breeze 微调与当前音色、模型版本或审核素材不匹配，请重新训练')
     return dict(voice_id=voice['id'], sha256=digest, weights=weights,
                 identity=voice['id']+':breeze:'+digest)

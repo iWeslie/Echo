@@ -24,7 +24,9 @@ DEFAULTS = dict(mode='direction', emotion='reference', instruction='',
                 cfg_scale=2.0, temperature=.9, top_p=1., top_k=50,
                 repetition_penalty=1., seed=42, chunk_ms=160,
                 max_audio_seconds=60, use_adapter=True)
-VOCAL_EVENTS = ('笑', '咳嗽', '清嗓子', '叹气')
+# Native Chinese sound actions documented for Breeze-TTS-2 (docs.breezeblue.ai audio tags);
+# they pass through text() unchanged. Effect of each tag on the open weights is listened for, not assumed.
+VOCAL_EVENTS = ('笑', '轻笑', '叹气', '吸气', '咳嗽', '清嗓子')
 ENGLISH_EVENTS = re.compile(r'\((laugh|laughs|cough|coughs|clears throat|sigh|sighs)\)', re.I)
 
 

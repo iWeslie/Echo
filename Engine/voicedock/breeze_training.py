@@ -20,6 +20,7 @@ import time
 from . import store
 from .breeze_options import MODEL_ID, REVISION, ACTIVATION_POLICY
 from .breeze_lora import RECIPE
+from . import confirmed_material
 from .voice_training_data import (
     source_pcm, normalized_text, split_reviewed, review_digest,
     review_exclusions, review_confirmations, require_training_ready, check_current_review,
@@ -102,11 +103,32 @@ def prepare_dataset(vid, output, progress=lambda *args: None):
                                                 'end_sample', 'text', 'speaker_cluster', 'status')}
         records.append(dict(record, phase=phase, audio=name, sha256=digest, duration_s=len(wave)/24000))
         progress((index+1)/len(selected), f'整理已审核原声 {index+1}/{len(selected)}')
+    # User-confirmed clips from outside the studio project (see confirmed_material).
+    material = confirmed_material.load(folder)
+    material_training, material_validation = [], []
+    if material is not None:
+        confirmed_extra = confirmed_material.validate(material, folder, vid, reference_sha)
+        material_training, material_validation, material_excluded = confirmed_material.split(
+            confirmed_extra, [transcript]+[row['text'] for _, row in selected])
+        reasons.update(material_excluded)
+        extra = [('training', s) for s in material_training]+[('validation', s) for s in material_validation]
+        for index, (phase, source) in enumerate(extra):
+            wave = confirmed_material.pcm(folder, source)
+            name = 'material-'+source['sha256'][:24]+'.wav'
+            sf.write(output/name, wave, 24000, subtype='FLOAT')
+            records.append(dict(id=source['id'], text=source['text'], phase=phase, audio=name,
+                                origin='confirmed_material', source_sha256=source['sha256'],
+                                sha256=hashlib.sha256((output/name).read_bytes()).hexdigest(),
+                                duration_s=len(wave)/24000))
+            progress((index+1)/len(extra), f'整理人工确认的补充原声 {index+1}/{len(extra)}')
     manifest = dict(model=MODEL_ID, revision=REVISION, voice_id=vid, project_id=pid,
                     anchor_clip_id=anchor_id, reference_sha256=reference_sha, reference_text=transcript,
                     reference_correlation=correlation, samples=records, sources=sources, excluded=reasons,
                     source_review=review, source_review_sha256=review_digest(review) if review else None,
-                    training_clips=len(training), validation_clips=len(validation),
+                    material_sha256=confirmed_material.digest(material),
+                    material_clips=len(material_training)+len(material_validation),
+                    training_clips=len(training)+len(material_training),
+                    validation_clips=len(validation)+len(material_validation),
                     reviewed_seconds=sum(row['duration_s'] for row in records))
     validate_dataset(manifest, output)
     write_json(output/'dataset.json', manifest)
@@ -137,11 +159,31 @@ def validate_dataset(manifest, folder):
     samples = manifest['samples']
     if len({row['id'] for row in samples}) != len(samples):
         raise ValueError('训练集包含重复片段')
+    studio = [row for row in samples if row.get('origin') != 'confirmed_material']
+    extra = [row for row in samples if row.get('origin') == 'confirmed_material']
+    material = confirmed_material.load(root)
+    if manifest.get('material_sha256') != confirmed_material.digest(material) or (extra and material is None):
+        raise ValueError('人工确认的补充原声记录已改变，需重新整理训练集')
+    material_split = ([], [])
+    if material is not None:
+        confirmed_extra = confirmed_material.validate(material, root, voice['id'], manifest['reference_sha256'])
+        material_split = confirmed_material.split(
+            confirmed_extra, [manifest['reference_text']]+[row['text'] for row in training+validation])[:2]
+        by_source = {source['id']: source for source in confirmed_extra}
+        for row in extra:
+            source = by_source.get(row['id'])
+            if source is None or source['sha256'] != row.get('source_sha256') or source['text'] != row.get('text'):
+                raise ValueError('补充原声与人工确认记录不一致')
     by_id = {row['id']: row for row in rows}
-    for phase, group in [('training', training), ('validation', validation)]:
-        if {row['id'] for row in group} != {row['id'] for row in samples if row['phase'] == phase}:
+    for phase, group, added in [('training', training, material_split[0]), ('validation', validation, material_split[1])]:
+        if ({row['id'] for row in group} != {row['id'] for row in studio if row['phase'] == phase}
+                or {s['id'] for s in added} != {row['id'] for row in extra if row['phase'] == phase}):
             raise ValueError('训练与验证划分已改变')
-    for row in samples:
+    for row in extra:
+        file = Path(folder)/row['audio']
+        if file.resolve().parent != Path(folder).resolve() or hashlib.sha256(file.read_bytes()).hexdigest() != row['sha256']:
+            raise ValueError('训练音频校验失败')
+    for row in studio:
         current_row = by_id[row['id']]
         if any(current_row.get(key) != row.get(key) for key in ('media_id', 'start_ms', 'end_ms', 'start_sample',
                                                                'end_sample', 'text', 'status', 'speaker_cluster')):
@@ -194,7 +236,7 @@ def acoustic_loss(model, tensors):
     return main+.3*residual
 
 
-def train(dataset, output, epochs=3):
+def train(dataset, output, epochs=3, resume=False):
     import numpy as np
     import mlx.core as mx
     import mlx.nn as nn
@@ -209,15 +251,25 @@ def train(dataset, output, epochs=3):
     dataset, output = Path(dataset), Path(output)
     manifest = json.loads((dataset/'dataset.json').read_text())
     validate_dataset(manifest, dataset)
-    output.mkdir(parents=True, exist_ok=False)
+    # resume: continue a run that was paused (memory pressure / live dictation) from its last
+    # completed epoch. Same dataset, recipe, epoch count, shuffle order and optimizer state, so
+    # the result equals an uninterrupted run; anything that does not match starts nothing.
+    saved = json.loads((output/'resume.json').read_text()) if resume and (output/'resume.json').exists() else None
+    if resume and saved is None and output.exists():
+        raise ValueError('没有可继续的训练进度')
+    output.mkdir(parents=True, exist_ok=saved is not None)
     progress_path = output.parent/'progress.json'
     began = time.monotonic()
     report = dict(model=MODEL_ID, revision=REVISION, activation_policy=ACTIVATION_POLICY, voice_id=manifest['voice_id'], lora=RECIPE,
                   reference_sha256=manifest['reference_sha256'], reference_text=manifest['reference_text'],
                   source_review_sha256=manifest['source_review_sha256'], training_clips=manifest['training_clips'],
+                  material_sha256=manifest.get('material_sha256'), material_clips=manifest.get('material_clips', 0),
                   validation_clips=manifest['validation_clips'], reviewed_seconds=manifest['reviewed_seconds'],
                   codebooks=16, residual_heads_supervised=15, human_identity_accepted=False,
                   dataset_sha256=hashlib.sha256((dataset/'dataset.json').read_bytes()).hexdigest())
+    if saved is not None and (saved.get('dataset_sha256') != report['dataset_sha256'] or saved.get('lora') != RECIPE
+                              or saved.get('epochs') != epochs or saved.get('revision') != REVISION):
+        raise ValueError('训练进度与当前训练集或配方不一致，请重新开始')
     os.nice(10)
     priority = SpeechPriority(live_quality=0x11)
     def notify(value, message):
@@ -314,11 +366,26 @@ def train(dataset, output, epochs=3):
                     return float(value)
                 values.append((call(measure), sample['frames']))
             return sum(value*frames for value, frames in values)/sum(frames for _, frames in values)
-        baseline = evaluation()
-        report['baseline_validation_loss'] = baseline
-        best, best_epoch = baseline, 0
-        best_weights = {key: mx.array(value) for key, value in parameters.items()}
         optimizer = optim.Adam(learning_rate=2e-5)
+        from mlx.utils import tree_unflatten
+        if saved is None:
+            baseline = evaluation()
+            best, best_epoch, steps, history, completed = baseline, 0, 0, [], 0
+            best_weights = {key: mx.array(value) for key, value in parameters.items()}
+            mx.save_safetensors(str(output/'initial.safetensors'), best_weights)
+        else:
+            baseline, best, best_epoch = saved['baseline'], saved['best'], saved['best_epoch']
+            steps, history, completed = saved['steps'], saved['history'], saved['completed_epochs']
+            current = mx.load(str(output/'resume.safetensors'))
+            if set(current) != set(parameters) or any(current[k].shape != parameters[k].shape for k in parameters):
+                raise ValueError('训练进度张量结构不匹配，请重新开始')
+            model.load_weights(list(current.items()), strict=False)
+            best_weights = mx.load(str(output/('checkpoint.safetensors' if best_epoch else 'initial.safetensors')))
+            optimizer.init(model.trainable_parameters())
+            optimizer.state = tree_unflatten(list(mx.load(str(output/'resume-optimizer.safetensors')).items()))
+            mx.eval(model.trainable_parameters(), optimizer.state)
+            report['resumed_after_epoch'] = saved.get('resumed_after_epoch', []) + [completed]
+        report['baseline_validation_loss'] = baseline
         gradient = nn.value_and_grad(model, lambda tensors: acoustic_loss(model, tensors))
         def step(tensors):
             value, grads = gradient(tensors)
@@ -330,11 +397,12 @@ def train(dataset, output, epochs=3):
             scale = mx.minimum(mx.array(1.), 1/mx.maximum(norm, 1e-8))
             optimizer.update(model, tree_map(lambda value: value*scale, grads))
             mx.eval(model.trainable_parameters(), optimizer.state)
-        steps, history = 0, []
         rng = random.Random(RECIPE['seed'])
         for epoch in range(1, epochs+1):
             ordered = list(training)
             rng.shuffle(ordered)
+            if epoch <= completed:
+                continue  # replayed only to keep the shuffle order of an uninterrupted run
             for sample in ordered:
                 call(step, sample['tensors'])
                 steps += 1
@@ -348,6 +416,12 @@ def train(dataset, output, epochs=3):
                 best_weights = {key: mx.array(value) for key, value in tree_flatten(model.trainable_parameters())}
                 mx.eval(best_weights)
                 mx.save_safetensors(str(output/'checkpoint.safetensors'), best_weights)
+            mx.save_safetensors(str(output/'resume.safetensors'), dict(tree_flatten(model.trainable_parameters())))
+            mx.save_safetensors(str(output/'resume-optimizer.safetensors'), dict(tree_flatten(optimizer.state)))
+            write_json(output/'resume.json', dict(dataset_sha256=report['dataset_sha256'], lora=RECIPE, revision=REVISION,
+                                                  epochs=epochs, completed_epochs=epoch, steps=steps, history=history,
+                                                  baseline=baseline, best=best, best_epoch=best_epoch,
+                                                  resumed_after_epoch=report.get('resumed_after_epoch', [])))
             print(json.dumps(history[-1]), flush=True)
         model.load_weights(list(best_weights.items()), strict=False)
         final = evaluation()
@@ -393,7 +467,9 @@ def install(vid, output):
             or report.get('reference_sha256') != hashlib.sha256((store.ROOT/'voices'/vid/ref['audio']).read_bytes()).hexdigest()
             or report.get('reference_text') != ref['text'] or report.get('codebooks') != 16
             or report.get('source_review_sha256') != (review_digest(review) if review else None)
-            or report.get('adapter_sha256') != digest or not 0 < weights.stat().st_size < 8*1048576):
+            or report.get('adapter_sha256') != digest or not 0 < weights.stat().st_size < 8*1048576
+            or (report.get('material_sha256') is not None and report['material_sha256']
+                != confirmed_material.digest(confirmed_material.load(store.ROOT/'voices'/vid)))):
         raise ValueError('该 Breeze 微调没有通过验证')
     folder = store.ROOT/'voices'/vid/'breeze/adapters'/digest
     folder.mkdir(parents=True, exist_ok=True)
@@ -455,5 +531,6 @@ if __name__ == '__main__':
     parser.add_argument('--dataset', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--epochs', type=int, default=3, choices=(1, 2, 3))
+    parser.add_argument('--resume', action='store_true', help='continue a paused run in --output from its last epoch')
     args = parser.parse_args()
-    train(args.dataset, args.output, args.epochs)
+    train(args.dataset, args.output, args.epochs, args.resume)

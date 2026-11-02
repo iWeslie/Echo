@@ -56,11 +56,11 @@ async def stream(port, headers, voice, options, script):
 
 async def run(args):
     import httpx
-    scripts = json.loads(SCRIPTS.read_text())
+    scripts = json.loads(args.scripts.read_text())
     if args.preset:
         scripts = [s for s in scripts if s['id'] in args.preset]
     data = args.data.resolve()
-    reviews = data / 'voice-reviews'
+    reviews = args.output or data / 'voice-reviews'
     resources = args.app / 'Contents/Resources'
     engine = ROOT / 'Engine'
     env = dict(os.environ, PYTHONUNBUFFERED='1', PYTHONDONTWRITEBYTECODE='1',
@@ -94,7 +94,7 @@ async def run(args):
                         raise RuntimeError(job.get('message'))
                 voice = next(v for v in (await client.get(url + '/v1/voices')).raise_for_status().json()
                              if v['id'] == args.voice_id)
-                options = dict(mode='direction', emotion='reference', seed=args.seed)
+                options = dict(mode='direction', emotion='reference', seed=args.seed, use_adapter=not args.no_adapter)
                 began = time.monotonic()
                 (await client.post(url + '/v1/tts/prepare', json=dict(
                     voice_id=voice['id'], preview_text=scripts[0]['sentences'][0], breeze=options))).raise_for_status()
@@ -137,4 +137,7 @@ if __name__ == '__main__':
     parser.add_argument('--voice-id', default='voice_8aac2ca47ee940c0')
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--preset', action='append', help='only this preset id (repeatable)')
+    parser.add_argument('--scripts', type=Path, default=SCRIPTS, help='preset file in the same format')
+    parser.add_argument('--output', type=Path, help='write runs here instead of <data>/voice-reviews')
+    parser.add_argument('--no-adapter', action='store_true', help='diagnostic: generate without the voice fine-tune')
     asyncio.run(run(parser.parse_args()))
