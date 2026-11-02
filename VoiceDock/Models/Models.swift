@@ -62,6 +62,14 @@ struct Voice: Codable, Identifiable, Sendable {
   let usage_ack: Bool
   let eval: Evaluation?
   var breeze_fine_tune: BreezeFineTune? = nil
+  /// The Qwen voice fine-tune; the engine applies it only on the model it was trained on.
+  struct QwenFineTune: Codable, Sendable {
+    var enabled: Bool? = nil
+    let base_model: String
+  }
+  var fine_tune: QwenFineTune? = nil
+  /// The Qwen model this voice must use, if its fine-tune pins one.
+  var requiredQwenModel: String? { fine_tune?.enabled == false ? nil : fine_tune?.base_model }
 }
 struct Clip: Codable, Identifiable, Sendable {
   let id: String
@@ -177,6 +185,7 @@ enum Page: String, CaseIterable, Identifiable {
   case voices = "音色库"
   case review = "听感复核"
   case playground = "试听"
+  case advancedPlayground = "高级试听"
   case converse = "对话"
   case dashboard = "看板"
   case settings = "设置"
@@ -188,6 +197,7 @@ enum Page: String, CaseIterable, Identifiable {
     case .voices: "person.wave.2"
     case .review: "ear"
     case .playground: "play.circle"
+    case .advancedPlayground: "wand.and.stars"
     case .converse: "bubble.left.and.bubble.right"
     case .dashboard: "chart.bar.xaxis"
     case .settings: "gearshape"
@@ -200,6 +210,7 @@ enum Page: String, CaseIterable, Identifiable {
     case .voices: "每一种声音，都有自己的位置。"
     case .review: "逐句听，标出不像本人的地方。"
     case .playground: "写下一句话，听见它的样子。"
+    case .advancedPlayground: "用 Breeze 细调情绪、语气与声音动作。"
     case .converse: "从聆听到回应，自然发生。"
     case .dashboard: "让每一次等待，都清晰可见。"
     case .settings: "为你的工作方式，调好每一个细节。"

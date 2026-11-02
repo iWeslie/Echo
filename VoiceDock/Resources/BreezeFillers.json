@@ -1,0 +1,115 @@
+{
+  "note": "情绪 × 语气词清单。高级试听的语气词胶囊（chips）与 Tools/breeze_filler_generate.py 批量生成的短句（lines）都读这一份。emotion 是 Breeze 的情绪预设；instruction 是附加的表达要求（情绪预设没有的，如惊讶、犹豫，用它描述）。",
+  "filler_hint": "语气词自然地发出来，可以用气声、拖长音或鼻音，不要一个字一个字地念。",
+  "groups": [
+    {"id": "happy", "name": "开心", "emotion": "happy", "instruction": "",
+     "chips": ["哈哈，", "嘿嘿，", "哇！", "耶！", "[笑]"],
+     "lines": [
+       {"filler": "哈哈", "text": "哈哈，太好了！"},
+       {"filler": "嘿嘿", "text": "嘿嘿，被我猜中了吧。"},
+       {"filler": "哇", "text": "哇，真好看！"},
+       {"filler": "耶", "text": "耶，成功啦！"},
+       {"filler": "[笑]", "text": "[笑]你也太可爱了。"},
+       {"filler": "嗯", "text": "嗯！就这么办！"}
+     ]},
+    {"id": "excited", "name": "兴奋", "emotion": "excited", "instruction": "",
+     "chips": ["哇——", "天哪！", "啊啊啊，", "快看！"],
+     "lines": [
+       {"filler": "哇", "text": "哇——这也太酷了吧！"},
+       {"filler": "天哪", "text": "天哪，我们赢了！"},
+       {"filler": "啊", "text": "啊啊啊，终于来了！"},
+       {"filler": "嘿", "text": "嘿，快看这个！"},
+       {"filler": "哈哈", "text": "哈哈哈，冲呀！"}
+     ]},
+    {"id": "gentle", "name": "温柔", "emotion": "gentle", "instruction": "",
+     "chips": ["嗯，", "好呀，", "乖，", "没事的，"],
+     "lines": [
+       {"filler": "嗯", "text": "嗯，我在呢。"},
+       {"filler": "好呀", "text": "好呀，慢慢来。"},
+       {"filler": "乖", "text": "乖，别担心。"},
+       {"filler": "哦", "text": "哦，原来是这样啊。"},
+       {"filler": "嗯哼", "text": "嗯哼，听你的。"}
+     ]},
+    {"id": "serious", "name": "认真", "emotion": "serious", "instruction": "",
+     "chips": ["嗯。", "听着，", "那个，", "好，"],
+     "lines": [
+       {"filler": "嗯", "text": "嗯，我明白了。"},
+       {"filler": "听着", "text": "听着，这很重要。"},
+       {"filler": "那个", "text": "那个，我们先说正事。"},
+       {"filler": "好", "text": "好，就这么定了。"},
+       {"filler": "呃", "text": "呃，我再确认一下。"}
+     ]},
+    {"id": "sad", "name": "低落", "emotion": "sad", "instruction": "",
+     "chips": ["唉……", "嗯……", "哎，", "[叹气]"],
+     "lines": [
+       {"filler": "唉", "text": "唉……又失败了。"},
+       {"filler": "嗯", "text": "嗯……我知道了。"},
+       {"filler": "哎", "text": "哎，怎么会这样。"},
+       {"filler": "[叹气]", "text": "[叹气]算了吧。"},
+       {"filler": "呜", "text": "呜……好难过。"}
+     ]},
+    {"id": "angry", "name": "生气", "emotion": "angry", "instruction": "",
+     "chips": ["哼！", "啧，", "喂！", "什么？！"],
+     "lines": [
+       {"filler": "哼", "text": "哼！我不理你了。"},
+       {"filler": "啧", "text": "啧，又来了。"},
+       {"filler": "喂", "text": "喂！你干什么！"},
+       {"filler": "什么", "text": "什么？！怎么可能！"},
+       {"filler": "哎呀", "text": "哎呀，烦死了！"}
+     ]},
+    {"id": "surprise", "name": "惊讶", "emotion": "custom", "instruction": "惊讶、意外地说，语调自然上扬。",
+     "chips": ["啊？", "诶？", "哦？", "哇！", "真的假的？"],
+     "lines": [
+       {"filler": "啊", "text": "啊？真的吗？"},
+       {"filler": "诶", "text": "诶？你怎么来了？"},
+       {"filler": "哦", "text": "哦？还有这种事？"},
+       {"filler": "哇", "text": "哇，这么快！"},
+       {"filler": "天哪", "text": "天哪，你说什么？"}
+     ]},
+    {"id": "whisper", "name": "耳语", "emotion": "whisper", "instruction": "",
+     "chips": ["嘘——", "嘿，", "嗯，", "悄悄说，"],
+     "lines": [
+       {"filler": "嘘", "text": "嘘——小声点。"},
+       {"filler": "嘿", "text": "嘿，过来一下。"},
+       {"filler": "嗯", "text": "嗯，我告诉你哦。"},
+       {"filler": "哦", "text": "哦……原来在这儿。"}
+     ]},
+    {"id": "thinking", "name": "思考 · 犹豫", "emotion": "custom", "instruction": "边想边说，有点犹豫，停顿自然。",
+     "chips": ["嗯……", "呃，", "那个……", "这个嘛，", "我想想，"],
+     "lines": [
+       {"filler": "嗯", "text": "嗯……我想想。"},
+       {"filler": "呃", "text": "呃，怎么说呢。"},
+       {"filler": "那个", "text": "那个……你等一下。"},
+       {"filler": "这个嘛", "text": "这个嘛，不好说。"},
+       {"filler": "嗯哼", "text": "嗯哼，有道理。"}
+     ]},
+    {"id": "agree", "name": "回应 · 认同", "emotion": "natural", "instruction": "轻松地附和对方。",
+     "chips": ["嗯嗯，", "对对，", "好呀，", "哦哦，", "嗯哼，"],
+     "lines": [
+       {"filler": "嗯嗯", "text": "嗯嗯，没问题。"},
+       {"filler": "对对", "text": "对对，就是这样。"},
+       {"filler": "好", "text": "好呀，听你的。"},
+       {"filler": "哦哦", "text": "哦哦，懂了懂了。"},
+       {"filler": "嗯哼", "text": "嗯哼，说得对。"}
+     ]},
+    {"id": "sigh", "name": "叹气 · 无奈", "emotion": "custom", "instruction": "无奈地、叹着气说。",
+     "chips": ["唉，", "哎呀，", "算了，", "好吧……", "[叹气]"],
+     "lines": [
+       {"filler": "唉", "text": "唉，又要加班了。"},
+       {"filler": "哎呀", "text": "哎呀，真拿你没办法。"},
+       {"filler": "算了", "text": "算了算了。"},
+       {"filler": "好吧", "text": "好吧……听你的。"},
+       {"filler": "[叹气]", "text": "[叹气]就这样吧。"}
+     ]},
+    {"id": "events", "name": "声音动作", "emotion": "reference", "instruction": "",
+     "chips": ["[笑]", "[轻笑]", "[叹气]", "[吸气]", "[清嗓子]", "[咳嗽]"],
+     "lines": [
+       {"filler": "[笑]", "text": "[笑]好啊。"},
+       {"filler": "[轻笑]", "text": "[轻笑]你说呢？"},
+       {"filler": "[叹气]", "text": "[叹气]好累啊。"},
+       {"filler": "[吸气]", "text": "[吸气]好，开始吧。"},
+       {"filler": "[清嗓子]", "text": "[清嗓子]大家好。"},
+       {"filler": "[咳嗽]", "text": "[咳嗽]不好意思。"}
+     ]}
+  ]
+}

@@ -68,6 +68,7 @@ struct RootView: View {
         case .voices: VoiceLibraryView()
         case .review: VoiceReviewView(review: store.voiceReview)
         case .playground: PlaygroundView()
+        case .advancedPlayground: AdvancedPlaygroundView()
         case .converse: ConversationView()
         case .dashboard: DashboardView()
         case .settings: SettingsView()
@@ -93,6 +94,7 @@ struct AppSidebar: View {
       Section("语音") {
         navigationRow(.dictation)
         navigationRow(.playground)
+        navigationRow(.advancedPlayground)
         navigationRow(.converse)
       }
       Section("音色") {

@@ -322,7 +322,10 @@ import SwiftUI
       voices = try await engine.get("/v1/voices")
       history = try await engine.get("/v1/history")
       metrics = try await engine.get("/v1/metrics")
-      if selectedVoice.isEmpty { selectedVoice = voices.first?.id ?? "" }
+      // Also covers a saved default whose voice was deleted (e.g. the retired weslie).
+      if selectedVoice.isEmpty || (!voices.isEmpty && !voices.contains(where: { $0.id == selectedVoice })) {
+        selectedVoice = voices.first?.id ?? ""
+      }
       if !switchingSpeechModel { selectedTTSModel = engine.health?.active_tts ?? selectedTTSModel }
       if !speechSettingsLoaded { await loadSpeechSettings() }
     } catch { self.error = error.localizedDescription }
@@ -371,12 +374,35 @@ import SwiftUI
       let job: Job = try await engine.call("/v1/models/\(id)/load", method: "POST", body: [:])
       try await engine.awaitJob(job) { activeJob = $0 }
       selectedTTSModel = id
+      if id != Self.breezeTTSModel { UserDefaults.standard.set(id, forKey: "qwenTTSModel") }
       await refresh()
     } catch {
       _ = try? await engine.raw("/v1/config", body: ["tts_model": previous])
       selectedTTSModel = previous
       self.error = error.localizedDescription
     }
+  }
+  static let breezeTTSModel = "tts-breeze"
+  /// The Qwen model the 试听 page defaults to (Tools/qwen_stream_bench.py, 2026-11-02, weslie2 on an
+  /// M4 Air): tts-standard streamed without gaps at about half of tts-quality's compute (RTF 0.43 vs
+  /// 0.62), first packet 99 vs 221 ms, and scored the highest speaker similarity; tts-light dropped
+  /// the mixed-language preset (runaway generation). A voice whose Qwen fine-tune pins another model
+  /// still uses that model (see qwenModel(for:)).
+  static let recommendedQwenTTSModel = "tts-standard"
+  /// 试听 speaks with Qwen and 高级试听 with Breeze; entering either page loads its family
+  /// (the engine keeps one speech model resident), restoring the last Qwen model the user picked.
+  func ensureSpeechFamily(breeze: Bool) async {
+    let target = breeze ? Self.breezeTTSModel : qwenModel(for: selectedVoice)
+    guard (selectedTTSModel == Self.breezeTTSModel) != breeze || (!breeze && selectedTTSModel != target)
+    else { return }
+    await selectTTSModel(target)
+  }
+  /// A voice whose Qwen fine-tune pins a model (weslie2: tts-quality) can only speak there;
+  /// the engine refuses the others. Otherwise use the user's last Qwen pick or the default.
+  func qwenModel(for voiceID: String) -> String {
+    if let pinned = voices.first(where: { $0.id == voiceID })?.requiredQwenModel { return pinned }
+    let current = selectedTTSModel == Self.breezeTTSModel ? nil : selectedTTSModel
+    return current ?? UserDefaults.standard.string(forKey: "qwenTTSModel") ?? Self.recommendedQwenTTSModel
   }
   func trainBreezeVoice(_ id: String) async {
     guard !trainingBreeze, !recording, !synthesizing, !conversing else { return }

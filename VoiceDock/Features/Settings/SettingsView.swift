@@ -407,10 +407,9 @@ struct SettingsView: View {
       }.disabled(store.recording || store.synthesizing || store.conversing)
       Section("默认语音合成") {
         SpeechModelPicker()
-        Text("在千问和 Breeze 之间切换，音色原声与各自微调独立保留。首次选择会下载并加载对应模型。")
+        Text("对话使用这里选择的模型。试听固定使用千问；Breeze 的全部设置在“高级试听”。")
           .font(.caption).foregroundStyle(.secondary)
       }
-      if store.selectedTTSModel == "tts-breeze" { BreezeControls() }
       Section("内存") {
         HStack {
           Text("模型与引擎：\(engine.health?.memory_mb ?? 0, specifier: "%.0f") MB").foregroundStyle(.secondary)

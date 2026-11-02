@@ -94,13 +94,23 @@ final class SystemInterfaceLayoutTests: XCTestCase {
           size:CGSize(width:1180,height:760),dark:dark,path:evidence.appendingPathComponent(name+".png"),expected:mode == "review" ? "Hello" : nil)
         images.append(name)
       }
-      for page in [Page.dictation,.playground,.converse,.voices,.review,.dashboard] {
+      for page in [Page.dictation,.playground,.advancedPlayground,.converse,.voices,.review,.dashboard] {
         store.page=page
+        // Each speech page loads its own model family on entry; start it in that state so the
+        // isolated engine (which has no models) is never asked to switch.
+        if page == .advancedPlayground { store.selectedTTSModel=AppState.breezeTTSModel }
+        else if page == .playground { store.selectedTTSModel=AppState.recommendedQwenTTSModel }
         let name="main-\(page.id)-\(theme)"
         try await render(RootView(),store:store,defaults:defaults,
           size:CGSize(width:1180,height:760),dark:dark,path:evidence.appendingPathComponent(name+".png"),expected:nil)
         images.append(name)
       }
+      // The Breeze panel is taller than the window; render it whole so every section is checked.
+      store.selectedTTSModel=AppState.breezeTTSModel
+      let panelName="advanced-panel-\(theme)"
+      try await render(BreezeStudioPanel(text:.constant("嗯……"),volume:.constant(0.8)),store:store,defaults:defaults,
+        size:CGSize(width:380,height:1900),dark:dark,path:evidence.appendingPathComponent(panelName+".png"),expected:"变化程度")
+      images.append(panelName)
       store.page = .dictation
       store.unwrittenDictation = "第一段完整结果。\n\n第二段完整结果，包含 VoiceDock 和中文。"
       let recoveryName = "dictation-unwritten-\(theme)"
@@ -121,6 +131,60 @@ final class SystemInterfaceLayoutTests: XCTestCase {
       "settings_size":[880,680],"main_size":[1180,760],"compact_size":[980,640]]
     try JSONSerialization.data(withJSONObject:results,options:[.prettyPrinted,.sortedKeys])
       .write(to:evidence.appendingPathComponent("layout-report.json"))
+  }
+
+  /// The grid listening page (网格试听) with a silent grid run in a temporary review root.
+  @MainActor func testRenderReviewGridInBothAppearances() async throws {
+    let evidence = TestPaths.repositoryRoot.appendingPathComponent("Artifacts/qa/system-ui")
+    try FileManager.default.createDirectory(at: evidence, withIntermediateDirectories: true)
+    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("voicedock-grid-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: temporary) }
+    let reviews = temporary.appendingPathComponent("voice-reviews")
+    let folder = reviews.appendingPathComponent("grid_layout")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let groups: [(String, String, [String])] = [
+      ("happy", "开心", ["嗯！", "哈哈", "好呀", "太好了", "耶", "嘿嘿", "真的吗", "好耶"]),
+      ("gentle", "温柔", ["嗯……", "好的呀", "没事的", "乖", "慢慢来", "我在呢"]),
+      ("thinking", "思考犹豫", ["呃……", "这个嘛", "让我想想", "嗯……怎么说呢", "也许吧"]),
+      ("sigh", "叹气无奈", ["唉", "好吧", "算了", "行吧"]),
+      ("mystery", "", ["喔？", "嗯哼"]),
+    ]
+    var sentences: [VoiceReviewRun.Sentence] = []
+    for (group, _, labels) in groups {
+      for label in labels {
+        let start = Double(sentences.count)
+        sentences.append(.init(index: sentences.count, text: label + "，这是完整文本。", start: start, end: start + 1,
+          group: group, label: label))
+      }
+    }
+    let run = VoiceReviewRun(
+      id: "grid_layout", title: "语气词 · 多情绪", preset: "fillers", voice_id: "voice_x", voice_name: "测试音色",
+      model: "tts-breeze", seed: nil, created_at: "2026-11-01T09:00:00Z", sample_rate: 24000, audio: "audio.wav",
+      source: "grid", sentences: sentences,
+      groups: groups.dropLast().map { .init(id: $0.0, name: $0.1) })
+    try JSONEncoder().encode(run).write(to: folder.appendingPathComponent("run.json"))
+    try VoiceReviewStore.wav(Data(count: 2400 * 2 * sentences.count), rate: 2400)
+      .write(to: folder.appendingPathComponent("audio.wav"))
+    let marks: [String: VoiceReviewMark] = [
+      "1": .init(problem: false, note: "", updated_at: "2026-11-01T09:10:00Z", verdict: "like"),
+      "9": .init(problem: false, note: "", updated_at: "2026-11-01T09:10:00Z", verdict: "like"),
+      "4": .init(problem: false, note: "", updated_at: "2026-11-01T09:10:00Z", verdict: "reject"),
+    ]
+    try JSONEncoder().encode(marks).write(to: folder.appendingPathComponent("marks.json"))
+    let suite = "VoiceDock.grid-layout." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(defaults, suite: suite) }
+    let store = AppState(dictationDiagnostics: DictationDiagnostics(directory: temporary.appendingPathComponent("diagnostics")),
+      debug: DebugModeController(defaults: defaults, directory: temporary.appendingPathComponent("debug")))
+    let review = VoiceReviewStore(root: reviews)
+    for dark in [false, true] {
+      // RootView normally paints the canvas behind the page.
+      try await render(VoiceReviewView(review: review).background(AppSurface.canvas), store: store, defaults: defaults,
+        size: CGSize(width: 1000, height: 680), dark: dark,
+        path: evidence.appendingPathComponent(dark ? "review-grid-dark.png" : "review-grid-light.png"), expected: "连续播放")
+    }
+    XCTAssertFalse(review.playing, "Rendering the grid must not start playback")
+    XCTAssertEqual(review.selected?.id, "grid_layout")
   }
 
   @MainActor private func render<V:View>(_ content:V,store:AppState,defaults:UserDefaults,size:CGSize,

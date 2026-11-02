@@ -37,12 +37,12 @@ struct PlaygroundView: View {
           // One labelled row when there is room; stacked and trailing-aligned when narrow.
           ViewThatFits(in: .horizontal) {
             HStack(spacing: 14) {
-              SpeechModelPicker().fixedSize()
-              if !store.designingVoice { VoicePicker().fixedSize() }
+              SpeechModelPicker(family: .qwen).fixedSize()
+              VoicePicker().fixedSize()
             }
             VStack(alignment: .trailing, spacing: 6) {
-              SpeechModelPicker().fixedSize()
-              if !store.designingVoice { VoicePicker().fixedSize() }
+              SpeechModelPicker(family: .qwen).fixedSize()
+              VoicePicker().fixedSize()
             }
           }
         }.padding(.horizontal,24).padding(.top,22).padding(.bottom,14)
@@ -120,6 +120,11 @@ struct PlaygroundView: View {
     .onChange(of: store.compactNavigationExpanded, initial: true) { _, expanded in
       if expanded { inspecting = false }
     }
+    .task(id: "\(engine.health != nil)|\(store.synthesizing)|\(store.conversing)|\(store.recording)|\(store.selectedVoice)") {
+      // 试听 speaks with Qwen; come back to it once the engine is idle, on the model the
+      // selected voice's fine-tune needs.
+      if engine.health != nil { await store.ensureSpeechFamily(breeze: false) }
+    }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didHideNotification)) { _ in
       applicationHidden = true
     }
@@ -178,10 +183,10 @@ private struct PlaygroundInspector: View {
   @Binding var comparing: Bool
   var body: some View {
     Form {
-      Section("语音模型") { SpeechModelPicker() }
+      Section("千问模型") { SpeechModelPicker(family: .qwen) }
       Section("声音") {
-        if !store.designingVoice { VoicePicker() }
-        if !store.designingVoice, let voice = store.voices.first(where: { $0.id == store.selectedVoice }) {
+        VoicePicker()
+        if let voice = store.voices.first(where: { $0.id == store.selectedVoice }) {
           Picker("参考语气", selection: $store.selectedReference) {
             ForEach(Array(voice.references.enumerated()), id: \.offset) { index, reference in
               Text(
@@ -197,14 +202,11 @@ private struct PlaygroundInspector: View {
         Slider(value: $volume, in: 0...1).accessibilityLabel("音量")
           .onChange(of: volume) { _, value in store.playback.volume = Float(value) }
       }
-      if store.selectedTTSModel == "tts-breeze" {
-        BreezeControls { tag in text += tag }
-      } else { Section("朗读") {
-        Label("同一文本保持稳定演绎", systemImage: "waveform.path")
+      Section("朗读") {
+        Label("边生成边播放", systemImage: "waveform.path")
         Label("按完整句子与标点组织停顿", systemImage: "text.alignleft")
-        Text("情绪与腔调跟随所选参考录音。想换一种表达，可以选用相应语气的参考片段。")
+        Text("情绪与腔调跟随所选参考录音。想细调情绪、语气词与声音动作，请用“高级试听”。")
           .font(.caption).foregroundStyle(.secondary)
-      }
       }
       Section("本次合成") {
         LabeledContent(
