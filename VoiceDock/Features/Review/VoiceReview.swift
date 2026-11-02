@@ -19,12 +19,20 @@ struct VoiceReviewScript: Codable, Identifiable, Sendable {
 /// One generated listening pass: a single continuous WAV plus where each
 /// sentence starts and ends in it, as reported by the engine's segment events.
 struct VoiceReviewRun: Codable, Identifiable, Sendable {
-  struct Sentence: Codable, Identifiable, Sendable {
+  struct Sentence: Codable, Identifiable, Equatable, Sendable {
     let index: Int
     let text: String
     let start: Double
     let end: Double
+    /// Grid runs only: the group (emotion id, e.g. "happy") and a short capsule label.
+    var group: String? = nil
+    var label: String? = nil
     var id: Int { index }
+  }
+  /// Grid runs only: display order and Chinese names of the clip groups.
+  struct Group: Codable, Identifiable, Equatable, Sendable {
+    let id: String
+    let name: String
   }
   let id: String
   let title: String
@@ -38,9 +46,12 @@ struct VoiceReviewRun: Codable, Identifiable, Sendable {
   let audio: String
   let source: String
   let sentences: [Sentence]
+  var groups: [Group]? = nil
 
   /// Episode clips put up for the listener to accept or drop before training.
   var isMaterial: Bool { source == "material" }
+  /// Many short clips in one WAV, listened to as a dense grid of capsules.
+  var isGrid: Bool { source == "grid" }
 }
 
 /// The listener's verdict on one sentence. Only the listener writes these.
@@ -48,6 +59,75 @@ struct VoiceReviewMark: Codable, Equatable, Sendable {
   var problem: Bool
   var note: String
   var updated_at: String
+  /// Grid runs: "like" or "reject"; nil when the clip is unmarked.
+  var verdict: String? = nil
+
+  static let like = "like"
+  static let reject = "reject"
+
+  var isEmpty: Bool { !problem && note.isEmpty && verdict == nil }
+}
+
+/// Pure grid logic (sections, filtering, autoplay order), kept free of audio for tests.
+enum VoiceReviewGrid {
+  struct Section: Identifiable, Equatable {
+    let id: String
+    let name: String
+    /// Clips shown in this section, in run order.
+    let items: [VoiceReviewRun.Sentence]
+    /// Clips in this group that are not rejected.
+    let kept: Int
+    let rejected: Int
+  }
+
+  static let otherID = "__other__"
+  static let otherName = "其他"
+
+  static func isRejected(_ index: Int, _ marks: [String: VoiceReviewMark]) -> Bool {
+    marks[String(index)]?.verdict == VoiceReviewMark.reject
+  }
+
+  /// Sections in `groups` order; clips with a missing or unknown group go under 其他.
+  /// Rejected clips are left out unless `showRejected`. Empty sections are dropped.
+  static func sections(
+    _ run: VoiceReviewRun, marks: [String: VoiceReviewMark], showRejected: Bool
+  ) -> [Section] {
+    var seen = Set<String>()
+    let groups = (run.groups ?? []).filter { seen.insert($0.id).inserted }
+    var buckets: [String: [VoiceReviewRun.Sentence]] = [:]
+    for sentence in run.sentences {
+      let key = sentence.group.flatMap { seen.contains($0) ? $0 : nil } ?? otherID
+      buckets[key, default: []].append(sentence)
+    }
+    let ordered = groups.map { ($0.id, $0.name) } + [(otherID, otherName)]
+    return ordered.compactMap { id, name in
+      let all = buckets[id] ?? []
+      let rejected = all.filter { isRejected($0.index, marks) }.count
+      let items = showRejected ? all : all.filter { !isRejected($0.index, marks) }
+      guard !items.isEmpty else { return nil }
+      return Section(id: id, name: name, items: items, kept: all.count - rejected, rejected: rejected)
+    }
+  }
+
+  /// Clip indices continuous play goes through: every non-rejected clip, in section order.
+  static func queue(_ run: VoiceReviewRun, marks: [String: VoiceReviewMark]) -> [Int] {
+    sections(run, marks: marks, showRejected: false).flatMap { $0.items.map(\.index) }
+  }
+}
+
+/// Totals shown in the run list.
+struct VoiceReviewCounts: Equatable {
+  var problems = 0
+  var likes = 0
+  var rejects = 0
+
+  init(_ marks: [String: VoiceReviewMark]) {
+    for mark in marks.values {
+      if mark.problem { problems += 1 }
+      if mark.verdict == VoiceReviewMark.like { likes += 1 }
+      if mark.verdict == VoiceReviewMark.reject { rejects += 1 }
+    }
+  }
 }
 
 @MainActor final class VoiceReviewStore: ObservableObject {
@@ -61,6 +141,12 @@ struct VoiceReviewMark: Codable, Equatable, Sendable {
   @Published var singleSentence = false
   @Published private(set) var generating: String?
   @Published private(set) var progress: Double = 0
+  /// Grid runs: the clip last started from the grid (highlighted while it plays).
+  @Published private(set) var clipIndex: Int?
+  @Published private(set) var autoplaying = false
+  private var autoplay: Task<Void, Never>?
+  /// Silence between clips during continuous play.
+  static let autoplayGap: Duration = .milliseconds(300)
   private var player: AVAudioPlayer?
   private var stopAt: Double?
   private var ticker: Task<Void, Never>?
@@ -79,11 +165,15 @@ struct VoiceReviewMark: Codable, Equatable, Sendable {
     return selected.sentences.last { $0.start <= position + 0.001 }?.index
   }
 
-  func problemCount(_ run: VoiceReviewRun) -> Int {
+  func problemCount(_ run: VoiceReviewRun) -> Int { counts(run).problems }
+
+  /// Problem/like/reject totals from a run's saved marks.json.
+  func counts(_ run: VoiceReviewRun) -> VoiceReviewCounts {
+    if run.id == selected?.id { return VoiceReviewCounts(marks) }
     guard let data = try? Data(contentsOf: folder(run.id).appendingPathComponent("marks.json")),
       let marks = try? JSONDecoder().decode([String: VoiceReviewMark].self, from: data)
-    else { return 0 }
-    return marks.values.filter(\.problem).count
+    else { return VoiceReviewCounts([:]) }
+    return VoiceReviewCounts(marks)
   }
 
   func reload() {
@@ -100,6 +190,7 @@ struct VoiceReviewMark: Codable, Equatable, Sendable {
 
   func select(_ id: String?) {
     stop()
+    clipIndex = nil
     guard let id, let run = runs.first(where: { $0.id == id }) else {
       selected = nil; marks = [:]; peaks = []; duration = 0; position = 0
       return
@@ -140,7 +231,13 @@ struct VoiceReviewMark: Codable, Equatable, Sendable {
     }
   }
 
+  /// Pauses playback and ends continuous play.
   func pause() {
+    stopAutoplay()
+    halt()
+  }
+
+  private func halt() {
     player?.pause()
     playing = false
     ticker?.cancel()
@@ -164,9 +261,10 @@ struct VoiceReviewMark: Codable, Equatable, Sendable {
     }
   }
 
-  func playSentence(_ index: Int) {
+  /// Plays from a sentence; `single` (default: the 只播当前句 setting) stops at its end.
+  func playSentence(_ index: Int, single: Bool? = nil) {
     guard let sentence = selected?.sentences.first(where: { $0.index == index }) else { return }
-    play(from: sentence.start, until: singleSentence ? sentence.end : nil)
+    play(from: sentence.start, until: (single ?? singleSentence) ? sentence.end : nil)
     position = sentence.start
   }
 
@@ -185,7 +283,7 @@ struct VoiceReviewMark: Codable, Equatable, Sendable {
     guard let player else { return }
     position = player.currentTime
     if let stopAt, position >= stopAt {
-      pause()
+      halt()
       seek(to: stopAt)
     } else if !player.isPlaying {
       playing = false
@@ -193,6 +291,73 @@ struct VoiceReviewMark: Codable, Equatable, Sendable {
       ticker = nil
       if position <= 0.01 { position = duration }
     }
+  }
+
+  // MARK: Grid
+
+  /// Grid sections for the selected run.
+  func gridSections(showRejected: Bool) -> [VoiceReviewGrid.Section] {
+    guard let selected else { return [] }
+    return VoiceReviewGrid.sections(selected, marks: marks, showRejected: showRejected)
+  }
+
+  /// Clip order for continuous play: visible, non-rejected clips.
+  var autoplayQueue: [Int] {
+    guard let selected else { return [] }
+    return VoiceReviewGrid.queue(selected, marks: marks)
+  }
+
+  /// Plays just one clip, ending any continuous play.
+  func playClip(_ index: Int) {
+    stopAutoplay()
+    startClip(index)
+  }
+
+  private func startClip(_ index: Int) {
+    guard let sentence = selected?.sentences.first(where: { $0.index == index }) else { return }
+    clipIndex = index
+    playSentence(index, single: true)
+    position = sentence.start
+  }
+
+  /// Plays every non-rejected clip in grid order with a short gap, starting at `index`.
+  func startAutoplay(from index: Int? = nil) {
+    stopAutoplay()
+    halt()
+    let queue = autoplayQueue
+    guard !queue.isEmpty, player != nil else { return }
+    let begin = index.flatMap { queue.firstIndex(of: $0) } ?? 0
+    autoplaying = true
+    autoplay = Task { [weak self] in
+      for (offset, index) in queue[begin...].enumerated() {
+        guard let self, !Task.isCancelled else { return }
+        // A clip rejected while continuous play runs is skipped.
+        if VoiceReviewGrid.isRejected(index, self.marks) { continue }
+        if offset > 0 {
+          try? await Task.sleep(for: Self.autoplayGap)
+          guard !Task.isCancelled else { return }
+        }
+        self.startClip(index)
+        while self.playing && !Task.isCancelled {
+          try? await Task.sleep(for: .milliseconds(30))
+        }
+      }
+      guard let self, !Task.isCancelled else { return }
+      self.autoplaying = false
+      self.autoplay = nil
+      self.clipIndex = nil
+    }
+  }
+
+  func stopAutoplay() {
+    autoplay?.cancel()
+    autoplay = nil
+    autoplaying = false
+  }
+
+  /// Space on the grid: pause if anything plays, otherwise continue from the last clip.
+  func toggleGrid() {
+    if playing || autoplaying { pause() } else { startAutoplay(from: clipIndex) }
   }
 
   // MARK: Marks
@@ -212,11 +377,21 @@ struct VoiceReviewMark: Codable, Equatable, Sendable {
     save(index, mark)
   }
 
+  /// Sets a grid verdict ("like", "reject" or nil to clear).
+  func setVerdict(_ index: Int, _ verdict: String?) {
+    var mark = marks[String(index)] ?? VoiceReviewMark(problem: false, note: "", updated_at: "")
+    guard mark.verdict != verdict else { return }
+    mark.verdict = verdict
+    save(index, mark)
+  }
+
+  func verdict(_ index: Int) -> String? { marks[String(index)]?.verdict }
+
   private func save(_ index: Int, _ mark: VoiceReviewMark) {
     guard let selected else { return }
     var mark = mark
     mark.updated_at = ISO8601DateFormatter().string(from: .now)
-    if !mark.problem && mark.note.isEmpty { marks[String(index)] = nil } else {
+    if mark.isEmpty { marks[String(index)] = nil } else {
       marks[String(index)] = mark
     }
     let encoder = JSONEncoder()

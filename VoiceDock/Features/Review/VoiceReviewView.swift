@@ -12,7 +12,11 @@ struct VoiceReviewView: View {
       runList.frame(minWidth: 220, idealWidth: 250, maxWidth: 320)
       Group {
         if let run = review.selected {
-          VoiceReviewDetail(review: review, run: run)
+          if run.isGrid {
+            VoiceReviewGridDetail(review: review, run: run).id(run.id)
+          } else {
+            VoiceReviewDetail(review: review, run: run)
+          }
         } else {
           ContentUnavailableView {
             Label("选择一次复核", systemImage: "ear")
@@ -73,17 +77,29 @@ struct VoiceReviewView: View {
   }
 
   private func runRow(_ run: VoiceReviewRun) -> some View {
-    let problems = review.problemCount(run)
+    let counts = review.counts(run)
     return VStack(alignment: .leading, spacing: 3) {
-      HStack {
-        Text(run.title).fontWeight(.medium)
+      HStack(spacing: 6) {
+        if run.isGrid {
+          Image(systemName: "square.grid.3x3.fill").font(.caption).foregroundStyle(.secondary)
+            .help("网格试听").accessibilityLabel("网格试听")
+        }
+        Text(run.title).fontWeight(.medium).lineLimit(1)
         Spacer()
-        if problems > 0 {
-          Label("\(problems)", systemImage: "flag.fill").labelStyle(.titleAndIcon)
+        if counts.problems > 0 {
+          Label("\(counts.problems)", systemImage: "flag.fill").labelStyle(.titleAndIcon)
             .font(.caption).foregroundStyle(.red)
         }
+        if counts.likes > 0 {
+          Label("\(counts.likes)", systemImage: "heart.fill").labelStyle(.titleAndIcon)
+            .font(.caption).foregroundStyle(.pink).help("喜欢 \(counts.likes) 条")
+        }
+        if counts.rejects > 0 {
+          Label("\(counts.rejects)", systemImage: "xmark").labelStyle(.titleAndIcon)
+            .font(.caption).foregroundStyle(.secondary).help("剔除 \(counts.rejects) 条")
+        }
       }
-      Text("\(run.voice_name) · \(run.sentences.count) \(run.isMaterial ? "段" : "句") · \(localTimestamp(run.created_at))")
+      Text("\(run.voice_name) · \(run.sentences.count) \(run.isMaterial ? "段" : run.isGrid ? "条" : "句") · \(localTimestamp(run.created_at))")
         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
     }.padding(.vertical, 3).tag(run.id)
   }
