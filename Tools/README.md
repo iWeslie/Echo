@@ -16,6 +16,13 @@
 | `breeze_pair_supply.py` | Breeze 两句协同与原逐句声学码/波形对照，默认静音 |
 | `breeze_socket_performance.py` | 真实 socket + 原生播放，分别记录准备、首包、首声与缺口 |
 | `voice_review_generate.py` | 为 App“听感复核”页预生成整段复核音频（默认写入 `DevAssets/voice-reviews`，静音）；预设与 App 共用 `VoiceDock/Resources/VoiceReviewScripts.json` |
+| `voice_metrics.py` | 离线评分（无引擎、不占合成）：CAM++ 声纹相似度（对参考与目标中心）、Qwen3-ASR 错字率、Silero 判定的停顿底噪与句尾静音 |
+| `qwen_stream_bench.py` | 千问三档流式基准：真实 socket，首包、模拟播放器供音缺口（0/300/600 ms 起播缓冲）、实时系数、内存；多模型按预设交错运行抵消发热漂移；`model@voice` 可同时测带微调与零样本 |
+| `breeze_adapter_eval.py` | Breeze 适配器前后对比：4 组固定预设 × 多种子，静音生成后用 `voice_metrics.py` 评分；`--variant bf16 --no-adapter` 只在一次性源码引擎里探测候选权重 |
+| `breeze_filler_generate.py` | 按 `VoiceDock/Resources/BreezeFillers.json`（情绪 × 语气词清单，与高级试听面板共用）批量生成 1–3 秒短句，写成“听感复核”网格运行（`source: grid`） |
+| `import_confirmed_material.py` | 把用户已确认的外部原声（如 weslie2-station-167）写成音色的 `confirmed-material.json` 并归档，逐条校验 SHA256、用两遍 ASR 核对字幕 |
+| `install_breeze_adapter.py` | 把 DevAssets 上训练好的 Breeze 适配器一步装进另一个数据根（复制补充原声记录 + 引擎自己的 `install` 校验） |
+| `remove_voice.py` | 删除音色（文件夹与数据库行移到废纸篓），先确认继承的人工排除已复制、删后复验继承者的适配器 |
 | `speech_handoff_probe.py` | 合成 → ASR 交接，真实标注回放 |
 | `dictation_pressure_probe.py` | 有上限的额外内存压力下的听写流式探针，结束后释放 |
 | `asr_bench.py`、`asr_regression.py`、`asr_continuous_acceptance.py`、`asr_prompt_acceptance.py` | 识别准确率、长句连续出字与提示词验收 |
