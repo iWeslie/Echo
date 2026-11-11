@@ -26,7 +26,8 @@
         "barge_in",
         "turn_done",
         "user_partial",
-        "playback_plan"
+        "playback_plan",
+        "segment_plan"
       ]
     },
     "session_id": {

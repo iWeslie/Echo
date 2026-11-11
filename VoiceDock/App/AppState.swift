@@ -104,6 +104,13 @@ import SwiftUI
   @Published var rtf: Double = 0
   @Published var duration: Double = 0
   @Published var audioPath = ""
+  /// 高级试听: the take being generated (progress) and the last finished one (replay).
+  @Published var bufferedTake = BufferedSpeechTake()
+  @Published var lastBufferedTake: BufferedSpeechTake?
+  /// 高级试听: a finished sentence is audible right now.
+  @Published var sentencePlaying = false
+  /// 高级试听: playback caught up with generation and waits for the next sentence.
+  @Published var waitingForSentence = false
   @Published var conversation: [ChatLine] = []
   @Published var conversationMic = false
   @Published var conversing = false
@@ -998,14 +1005,177 @@ import SwiftUI
       preparingSpeech = false
     }
   }
+  /// 高级试听: every sentence plays only once it is completely generated.
+  /// Live playback stutters when the machine is loaded and Breeze falls
+  /// behind real time. Here a finished sentence plays whole while later ones
+  /// keep generating; a slow sentence only adds a pause between sentences.
+  func synthesizeBySentence(_ text: String, volume: Double = 1) async {
+    guard !synthesizing, !switchingSpeechModel, !trainingBreeze else { return }
+    guard !selectedVoice.isEmpty || designingVoice else {
+      error = "先从参考录音创建一个音色，即可开始合成"
+      page = .voices
+      return
+    }
+    cancelRemotePlayback()
+    let generation = UUID()
+    speechGeneration = generation
+    playback.stop()
+    synthesizing = true
+    preparingSpeech = true
+    sentencePlaying = false
+    waitingForSentence = false
+    segments = []
+    playingIndex = 0
+    firstAudio = 0
+    rtf = 0
+    duration = 0
+    audioPath = ""
+    bufferedTake = BufferedSpeechTake()
+    var take = BufferedSpeechTake()
+    var gate = SentencePCMGate()
+    if !capturingDictation && !conversationMic { capture.park() }
+    playback.onStart = nil
+    playback.onSegment = { [weak self] row in
+      guard let self, self.speechGeneration == generation else { return }
+      self.playingIndex = row
+      self.sentencePlaying = true
+      self.waitingForSentence = false
+    }
+    playback.onWaiting = { [weak self] in
+      guard let self, self.speechGeneration == generation else { return }
+      self.sentencePlaying = false
+      self.waitingForSentence = true
+    }
+    playback.onFinish = { [weak self] _ in
+      guard let self, self.speechGeneration == generation else { return }
+      self.finishSentenceSpeech()
+    }
+    playback.volume = Float(volume)
+    do {
+      try playback.beginSentences()
+      let ws = try engine.socket("/v1/tts/stream")
+      ttsSocket = ws
+      defer {
+        ws.cancel(with: .normalClosure, reason: nil)
+        if ttsSocket === ws { ttsSocket = nil }
+      }
+      let began = ProcessInfo.processInfo.systemUptime
+      try await engine.send(
+        ws,
+        [
+          "type": "start", "voice_id": selectedVoice, "reference_index": selectedReference,
+          "sample_rate": 24000,
+          "split": "sentence", "speed": 1.0, "breeze": breezeOptions.dictionary,
+        ])
+      // final=true: the engine splits everything now and announces the count.
+      try await engine.send(ws, ["type": "text", "delta": text, "final": true])
+      try await engine.send(ws, ["type": "end"])
+      var finished = false
+      for try await packet in SpeechSocketPackets.buffered(ws) {
+        guard speechGeneration == generation else { return }
+        switch packet {
+        case .audio(let pcm):
+          if firstAudio == 0 { firstAudio = (ProcessInfo.processInfo.systemUptime - began) * 1000 }
+          take.receive(pcmBytes: pcm.count)
+          gate.receive(pcm)
+        case .event(let text):
+          guard let data = text.data(using: .utf8),
+            let event = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+          else { continue }
+          let kind = take.apply(event)
+          if kind == "error" {
+            throw NSError(
+              domain: "TTS", code: 1,
+              userInfo: [NSLocalizedDescriptionKey: event["message"] as? String ?? "合成失败"])
+          }
+          if kind == "segment" { segments = take.texts }
+          if kind == "segment_done" {
+            rtf = event["rtf"] as? Double ?? 0
+            duration = take.duration
+          }
+          bufferedTake = take
+          for sentence in gate.apply(event) {
+            playback.enqueueSentence(sentence.pcm, row: sentence.row)
+          }
+          if kind == "cancelled" {
+            playback.stop()
+            finishSentenceSpeech()
+            return
+          }
+          if kind == "done" { finished = true }
+        }
+      }
+      guard speechGeneration == generation else { return }
+      guard finished, take.receivedSeconds > 0 else {
+        throw NSError(domain: "TTS", code: 2,
+          userInfo: [NSLocalizedDescriptionKey: "没有生成任何声音"])
+      }
+      audioPath = take.audioPath
+      duration = take.duration
+      if !take.audioPath.isEmpty { lastBufferedTake = take }
+      preparingSpeech = false
+      playback.finishSentences()
+    } catch {
+      guard speechGeneration == generation else { return }
+      self.error = error.localizedDescription
+      playback.stop()
+      finishSentenceSpeech()
+    }
+  }
+  private func finishSentenceSpeech() {
+    synthesizing = false
+    preparingSpeech = false
+    sentencePlaying = false
+    waitingForSentence = false
+  }
+  /// Replays the last finished 高级试听 take from its file.
+  func replayBufferedSpeech(volume: Double = 1) {
+    guard !synthesizing, !conversing, let take = lastBufferedTake else { return }
+    guard FileManager.default.fileExists(atPath: take.audioPath) else {
+      lastBufferedTake = nil
+      error = "最近一次生成的音频已不存在，请重新生成"
+      return
+    }
+    cancelRemotePlayback()
+    let generation = UUID()
+    speechGeneration = generation
+    do { try playBufferedTake(take, volume: volume, generation: generation) } catch {
+      self.error = error.localizedDescription
+      playback.stop()
+      finishSentenceSpeech()
+    }
+  }
+  private func playBufferedTake(_ take: BufferedSpeechTake, volume: Double, generation: UUID) throws {
+    segments = take.texts
+    audioPath = take.audioPath
+    duration = take.duration
+    bufferedTake = take
+    lastBufferedTake = take
+    if !capturingDictation && !conversationMic { capture.park() }
+    let plan = take.playbackPlan
+    playback.onStart = nil
+    playback.onWaiting = nil
+    playback.onFinish = { [weak self] _ in
+      guard let self, self.speechGeneration == generation else { return }
+      self.finishSentenceSpeech()
+    }
+    playback.onSegment = { [weak self] position in
+      guard let self, self.speechGeneration == generation, plan.rows.indices.contains(position) else { return }
+      self.playingIndex = plan.rows[position]
+      self.sentencePlaying = true
+    }
+    playback.volume = Float(volume)
+    synthesizing = true
+    preparingSpeech = false
+    try playback.playFile(URL(fileURLWithPath: take.audioPath), segmentDurations: plan.durations)
+  }
   func cancelSpeech() {
     cancelRemotePlayback()
     speechGeneration = UUID()
     playback.stop()
     if let ws = ttsSocket { Task { try? await engine.send(ws, ["type": "cancel"]) } }
     ttsSocket?.cancel(with: .goingAway, reason: nil)
-    synthesizing = false
-    preparingSpeech = false
+    finishSentenceSpeech()
     ttsSocket = nil
   }
   func startConversation() async {

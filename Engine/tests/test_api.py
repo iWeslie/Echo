@@ -445,6 +445,46 @@ def test_multiple_tts_sentences_do_not_cancel_after_first(monkeypatch):
         assert binary == 10560  # Existing 100ms + 100ms quiet, add only missing 20ms.
 
 
+@pytest.mark.parametrize('final', [True, False])
+def test_final_text_announces_sentence_count_before_audio(monkeypatch, final):
+    """高级试听 buffers the whole take: one final text gives the total up front."""
+    from voicedock import server
+    from voicedock.models import models
+    store.save_voice(dict(id="voice_plan", name="Plan", references=[dict(audio="ref.wav", text="测试参考")]))
+    monkeypatch.setattr(models, "synthesize",
+                        lambda text, reference, ref_text, output, cancelled, speed: output(np.zeros(2400, dtype=np.float32), 24000))
+    async def no_memory_release():
+        return []
+    monkeypatch.setattr(server, "_release_competing_models_for_tts", no_memory_release)
+    monkeypatch.setattr(server, "_resident_tts_call",
+                        lambda function, arguments, loop, **keywords: function(*arguments, **keywords))
+    with client.websocket_connect("/v1/tts/stream") as ws:
+        ws.send_json(dict(type="start", voice_id="voice_plan", paired=False))
+        text = "第一句。第二句。第三句。第四句。第五句。第六句。第七句。"
+        ws.send_json(dict(type="text", delta=text, final=True) if final else dict(type="text", delta=text))
+        ws.send_json(dict(type="end"))
+        order, binary = [], 0
+        while True:
+            message = ws.receive()
+            if "bytes" in message:
+                binary += len(message["bytes"])
+                order.append("pcm")
+                continue
+            event = json.loads(message["text"])
+            validate(event, schema)
+            order.append(event["type"])
+            if event["type"] == "segment_plan":
+                assert event["total"] == 7
+            if event["type"] == "done":
+                break
+        assert order.count("segment") == 7 and binary > 0
+        if final:
+            assert order.count("segment_plan") == 1
+            assert order.index("segment_plan") < order.index("segment") < order.index("pcm")
+        else:
+            assert "segment_plan" not in order
+
+
 
 @pytest.mark.parametrize('paired,speed,unsupported', [(True, 1, False), (False, 1, False), (True, .8, False), (True, 1, True)])
 def test_pair_candidate_preserves_events_order_fallback_and_scalar_first(monkeypatch, paired, speed, unsupported):

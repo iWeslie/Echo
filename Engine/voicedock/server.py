@@ -1503,17 +1503,24 @@ async def tts_session(ws, events, start=None):
     splitter = _speech_splitter()
     sentences = asyncio.Queue(maxsize=4)
     async def split_input():
+        produced = 0
         try:
             while not cancelled.is_set():
                 data = await incoming.get()
                 if isinstance(data, Exception):
                     raise data
-                ended = data.get('type') == 'end'
+                # A text message with final=true carries the whole remaining
+                # input, so the sentence count is known before any synthesis.
+                ended = data.get('type') == 'end' or (data.get('type') == 'text' and data.get('final') is True)
                 delta = data.get('delta', '')
-                for phrase in splitter.feed(delta if isinstance(delta, str) else '', final=ended):
+                phrases = list(splitter.feed(delta if isinstance(delta, str) else '', final=ended))
+                if ended and data.get('final') is True:
+                    await events.send('segment_plan', total=produced + len(phrases))
+                for phrase in phrases:
                     if cancelled.is_set():
                         return
                     await sentences.put(phrase)
+                    produced += 1
                 if ended:
                     await sentences.put(None)
                     return

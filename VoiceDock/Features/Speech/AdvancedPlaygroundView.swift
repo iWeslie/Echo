@@ -9,10 +9,16 @@ struct AdvancedPlaygroundView: View {
   @SceneStorage("advancedPlaygroundVolume") private var volume = 0.8
 
   private var onBreeze: Bool { store.selectedTTSModel == AppState.breezeTTSModel }
+  /// The engine is still generating; finished sentences may already be playing.
+  private var generating: Bool { store.synthesizing && store.preparingSpeech }
   private var status: String {
     if store.switchingSpeechModel { return "正在加载 Breeze…" }
     if !onBreeze { return "等待切换到 Breeze" }
-    if store.preparingSpeech { return "正在生成" }
+    if generating {
+      if store.sentencePlaying { return "正在播放第 \(store.playingIndex + 1) 句 · \(store.bufferedTake.progressText)" }
+      if store.waitingForSentence { return "等待下一句生成 · \(store.bufferedTake.progressText)" }
+      return "正在生成第 1 句"
+    }
     if store.synthesizing { return "正在播放" }
     return "Breeze 已就绪"
   }
@@ -25,17 +31,30 @@ struct AdvancedPlaygroundView: View {
       }
       .safeAreaInset(edge: .bottom, spacing: 0) {
         BottomBar {
-          if !store.segments.isEmpty {
+          if generating {
+            if let progress = store.bufferedTake.progress {
+              ProgressView(value: progress).frame(width: 120)
+            } else {
+              ProgressView().controlSize(.small)
+            }
+            Text(store.bufferedTake.progressText).monospacedDigit().foregroundStyle(.secondary)
+              .accessibilityLabel("生成进度 \(store.bufferedTake.progressText)")
+          } else if !store.segments.isEmpty {
             Text("\(store.segments.count) 段").monospacedDigit().foregroundStyle(.secondary)
           }
           Spacer()
-          Button(store.synthesizing ? "停止" : "生成并播放", systemImage: store.synthesizing ? "stop.fill" : "play.fill") {
+          Button("重播", systemImage: "arrow.counterclockwise") { store.replayBufferedSpeech(volume: volume) }
+            .controlSize(.large)
+            .help("从头播放最近一次生成的结果")
+            .disabled(store.lastBufferedTake == nil || store.synthesizing || store.conversing)
+          Button(store.synthesizing ? "停止" : "生成并播放",
+                 systemImage: store.synthesizing ? "stop.fill" : "play.fill") {
             if store.synthesizing { store.cancelSpeech() }
-            else { Task { await store.synthesize(text, speed: 1.0, volume: volume) } }
+            else { Task { await store.synthesizeBySentence(text, volume: volume) } }
           }
           .buttonStyle(.borderedProminent).controlSize(.large)
           .keyboardShortcut(.return, modifiers: .command)
-          .help(store.synthesizing ? "停止播放" : "生成并播放（⌘↩）")
+          .help(generating ? "停止生成和播放" : store.synthesizing ? "停止播放" : "每句完整生成后依次播放（⌘↩）")
           .disabled(!onBreeze || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || store.conversing || store.switchingSpeechModel || store.trainingBreeze
             || (store.selectedVoice.isEmpty && !store.designingVoice))
@@ -94,19 +113,26 @@ struct AdvancedPlaygroundView: View {
         Text("合成片段").font(.headline)
         Spacer()
         if store.synthesizing {
-          Text(store.preparingSpeech ? "正在生成" : "正在播放").font(.caption).foregroundStyle(.secondary)
+          Text(!store.preparingSpeech ? "正在播放" : store.waitingForSentence ? "等待下一句生成完整"
+            : store.sentencePlaying ? "每句生成完整后播放" : "正在生成第 1 句").font(.caption).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 20).padding(.vertical, 12)
       List {
         ForEach(Array(store.segments.enumerated()), id: \.offset) { index, segment in
-          let playing = index == store.playingIndex && store.synthesizing && !store.preparingSpeech
+          let playing = index == store.playingIndex && store.synthesizing && store.sentencePlaying
+          let pending = generating && index >= store.bufferedTake.completed && !playing
           HStack(alignment: .top, spacing: 12) {
             Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 24)
             Text(segment).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: playing ? "speaker.wave.2.fill" : "checkmark")
-              .foregroundStyle(playing ? Color.accentColor : .secondary)
-              .accessibilityLabel(playing ? "播放中" : "已生成")
+            if pending {
+              ProgressView().controlSize(.mini).accessibilityLabel("生成中")
+            } else {
+              Image(systemName: playing ? "speaker.wave.2.fill" : "checkmark")
+                .foregroundStyle(playing ? Color.accentColor : .secondary)
+                .accessibilityLabel(playing ? "播放中" : "已生成")
+            }
           }.padding(.vertical, 5)
+          .listRowBackground(playing ? Color.accentColor.opacity(0.12) : Color.clear)
         }
       }
       .listStyle(.inset(alternatesRowBackgrounds: false))
@@ -174,7 +200,7 @@ struct BreezeStudioPanel: View {
           if voice.references.count > 1 {
             Picker("参考录音", selection: $store.selectedReference) {
               ForEach(Array(voice.references.enumerated()), id: \.offset) { index, reference in
-                Text("\(emotionName(reference.emotion)) · \(reference.duration_s, specifier: "%.1f") 秒").tag(index)
+                Text("\(referenceName(reference)) · \(reference.duration_s, specifier: "%.1f") 秒\(index == 0 ? "（默认）" : "")").tag(index)
               }
             }
           }
@@ -184,7 +210,7 @@ struct BreezeStudioPanel: View {
               Text(adapterStatus(voice)).font(.caption).foregroundStyle(.secondary)
             }
           }
-          .disabled(store.selectedReference != 0 || voice.breeze_fine_tune == nil)
+          .disabled(store.selectedReference != 0 || voice.activeBreezeFineTune == nil)
         }
       }
       LabeledContent("音量", value: String(format: "%.0f%%", volume * 100))
@@ -194,7 +220,8 @@ struct BreezeStudioPanel: View {
   }
 
   private func adapterStatus(_ voice: Voice) -> String {
-    guard let tune = voice.breeze_fine_tune else { return "这个音色还没有 Breeze 微调" }
+    if voice.breeze_fine_tune?.enabled == false { return "参考录音已更换，微调需要重新训练" }
+    guard let tune = voice.activeBreezeFineTune else { return "这个音色还没有 Breeze 微调" }
     if store.selectedReference != 0 { return "微调绑定第一段参考录音" }
     return "\(tune.training_clips) 段训练 · \(Int(tune.reviewed_seconds / 60)) 分钟已审核原声"
   }

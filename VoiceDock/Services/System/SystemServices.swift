@@ -346,8 +346,78 @@ final class AudioRing: @unchecked Sendable {
     onStart?(ProcessInfo.processInfo.systemUptime * 1000)
     player.play()
   }
+  // Sentence queue (高级试听): each sentence is scheduled only once it is
+  // complete, as one buffer, so it plays through without depending on the
+  // producer keeping up. Sentences play back to back; if the next one is not
+  // ready the player idles (`onWaiting`) and starts it the moment it arrives.
+  private var sentenceInputOpen = false
+  private var sentenceRows: [Int] = []
+  private var sentenceStarted = false
+  private var sentenceFormat: AVAudioFormat?
+  /// Called when every released sentence has played but more are expected.
+  var onWaiting: (() -> Void)?
+  func beginSentences() throws {
+    stop()
+    guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32,
+      sampleRate: 24000, channels: 1, interleaved: false) else { return }
+    if !shared { try AudioDevices.select(engine.outputNode, preference: "outputDevice") }
+    engine.attach(player)
+    engine.connect(player, to: engine.mainMixerNode, format: format)
+    ready = true
+    if !engine.isRunning { try VDAudioSafety.start(engine) }
+    player.play()
+    sentenceFormat = format
+    sentenceInputOpen = true
+  }
+  /// Schedules one complete sentence (24 kHz mono PCM16) after those already queued.
+  func enqueueSentence(_ pcm: Data, row: Int) {
+    let count = pcm.count / 2
+    guard ready, sentenceInputOpen, count > 0, let sentenceFormat,
+      let buffer = AVAudioPCMBuffer(pcmFormat: sentenceFormat,
+        frameCapacity: AVAudioFrameCount(count)),
+      let samples = buffer.floatChannelData?[0] else { return }
+    buffer.frameLength = AVAudioFrameCount(count)
+    pcm.withUnsafeBytes { raw in
+      for index in 0..<count {
+        samples[index] = Float(Int16(littleEndian:
+          raw.loadUnaligned(fromByteOffset: index * 2, as: Int16.self))) / 32768
+      }
+    }
+    let version = generation
+    let idle = queued == 0
+    queued += 1
+    sentenceRows.append(row)
+    player.scheduleBuffer(buffer, at: nil, completionCallbackType: .dataPlayedBack) {
+      @Sendable [weak self] _ in
+      let end = ProcessInfo.processInfo.systemUptime * 1000
+      Task { @MainActor in
+        guard let self, self.generation == version else { return }
+        self.queued = max(0, self.queued - 1)
+        if !self.sentenceRows.isEmpty { self.sentenceRows.removeFirst() }
+        if let next = self.sentenceRows.first { self.onSegment?(next) }
+        else if self.sentenceInputOpen { self.onWaiting?() }
+        else { self.onFinish?(end) }
+      }
+    }
+    if idle {
+      if !sentenceStarted {
+        sentenceStarted = true
+        onStart?(ProcessInfo.processInfo.systemUptime * 1000)
+      }
+      onSegment?(row)
+    }
+  }
+  /// No more sentences: finishes now if everything has already played.
+  func finishSentences() {
+    guard sentenceInputOpen else { return }
+    sentenceInputOpen = false
+    if queued == 0 { onFinish?(ProcessInfo.processInfo.systemUptime * 1000) }
+  }
   func stop() {
     generation += 1
+    sentenceInputOpen = false
+    sentenceRows = []
+    sentenceStarted = false
     pcmSink?.stop()
     pcmSink = nil
     streamError = nil
