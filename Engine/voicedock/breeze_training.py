@@ -20,7 +20,7 @@ import time
 from . import store
 from .breeze_options import MODEL_ID, REVISION, ACTIVATION_POLICY
 from .breeze_lora import RECIPE
-from . import confirmed_material
+from . import confirmed_material, assembled_reference
 from .voice_training_data import (
     source_pcm, normalized_text, split_reviewed, review_digest,
     review_exclusions, review_confirmations, require_training_ready, check_current_review,
@@ -55,29 +55,35 @@ def prepare_dataset(vid, output, progress=lambda *args: None):
     confirmed = review_confirmations(review, vid, pid, reference_sha)
     with store.project_db(pid) as db:
         rows = [dict(row) for row in db.execute('SELECT * FROM candidates')]
-    anchor_id = (voice.get('source') or {}).get('clip_id')
+    # A reference assembled from confirmed clips proves its provenance piece by piece
+    # instead of through one studio anchor clip.
+    assembled = assembled_reference.binding(voice, folder) if assembled_reference.declared(voice) else None
+    anchor_id = None if assembled else (voice.get('source') or {}).get('clip_id')
     legacy = folder/'adapter/manifest.json'
-    if not anchor_id and legacy.exists():
+    if not assembled and not anchor_id and legacy.exists():
         previous = json.loads(legacy.read_text())
         if previous.get('reference_sha256') == reference_sha:
             anchor_id = (previous.get('source_binding') or {}).get('anchor_clip_id')
-    if not anchor_id:
+    if not assembled and not anchor_id:
         matches = [row for row in rows if normalized_text(row.get('text', '')) == normalized_text(transcript)
                    and abs(row['dur_s']-sf.info(reference).duration) < .1]
         if len(matches) == 1:
             anchor_id = matches[0]['id']
     anchor = next((row for row in rows if row['id'] == anchor_id), None)
-    if anchor is None:
+    if anchor is None and not assembled:
         raise ValueError('无法唯一确认原参考的来源，请从工作室片段创建音色后训练')
     training, validation, reasons = split_reviewed(rows, anchor, excluded_sources=excluded, confirmed_sources=confirmed)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
     sources, records = {}, []
-    raw, rate = sf.read(reference, dtype='float32')
-    original = source_pcm(store.ROOT, pid, anchor, sources)
-    correlation = float(np.corrcoef(raw, original)[0, 1]) if rate == 24000 and raw.shape == original.shape else 0.
-    if not np.isfinite(correlation) or correlation < .995:
-        raise ValueError('原参考录音与已审核来源不一致')
+    if assembled:
+        correlation = assembled['reference_correlation']
+    else:
+        raw, rate = sf.read(reference, dtype='float32')
+        original = source_pcm(store.ROOT, pid, anchor, sources)
+        correlation = float(np.corrcoef(raw, original)[0, 1]) if rate == 24000 and raw.shape == original.shape else 0.
+        if not np.isfinite(correlation) or correlation < .995:
+            raise ValueError('原参考录音与已审核来源不一致')
     approved = {row['id']: row['sha256'] for row in confirmed or []}
     selected = [('training', row) for row in training]+[('validation', row) for row in validation]
     for index, (phase, row) in enumerate(selected):
@@ -108,8 +114,10 @@ def prepare_dataset(vid, output, progress=lambda *args: None):
     material_training, material_validation = [], []
     if material is not None:
         confirmed_extra = confirmed_material.validate(material, folder, vid, reference_sha)
+        confirmed_extra, reference_sources = reference_split(confirmed_extra, assembled)
+        reasons.update(reference_sources)
         material_training, material_validation, material_excluded = confirmed_material.split(
-            confirmed_extra, [transcript]+[row['text'] for _, row in selected])
+            confirmed_extra, [transcript]+(assembled['texts'] if assembled else [])+[row['text'] for _, row in selected])
         reasons.update(material_excluded)
         extra = [('training', s) for s in material_training]+[('validation', s) for s in material_validation]
         for index, (phase, source) in enumerate(extra):
@@ -122,8 +130,8 @@ def prepare_dataset(vid, output, progress=lambda *args: None):
                                 duration_s=len(wave)/24000))
             progress((index+1)/len(extra), f'整理人工确认的补充原声 {index+1}/{len(extra)}')
     manifest = dict(model=MODEL_ID, revision=REVISION, voice_id=vid, project_id=pid,
-                    anchor_clip_id=anchor_id, reference_sha256=reference_sha, reference_text=transcript,
-                    reference_correlation=correlation, samples=records, sources=sources, excluded=reasons,
+                    anchor_clip_id=anchor_id, reference_binding=assembled, reference_sha256=reference_sha,
+                    reference_text=transcript, reference_correlation=correlation, samples=records, sources=sources, excluded=reasons,
                     source_review=review, source_review_sha256=review_digest(review) if review else None,
                     material_sha256=confirmed_material.digest(material),
                     material_clips=len(material_training)+len(material_validation),
@@ -133,6 +141,15 @@ def prepare_dataset(vid, output, progress=lambda *args: None):
     validate_dataset(manifest, output)
     write_json(output/'dataset.json', manifest)
     return manifest
+
+
+def reference_split(confirmed_extra, assembled):
+    """Keep the clips an assembled reference is made of out of training (as the anchor was)."""
+    if not assembled:
+        return confirmed_extra, {}
+    used = set(assembled['material_ids'])
+    return ([s for s in confirmed_extra if s['id'] not in used],
+            {s['id']: 'reference_source' for s in confirmed_extra if s['id'] in used})
 
 
 def validate_dataset(manifest, folder):
@@ -152,9 +169,16 @@ def validate_dataset(manifest, folder):
     confirmed = review_confirmations(current, voice['id'], manifest['project_id'], manifest['reference_sha256'])
     with store.project_db(manifest['project_id']) as db:
         rows = [dict(row) for row in db.execute('SELECT * FROM candidates')]
-    anchor = next((row for row in rows if row['id'] == manifest['anchor_clip_id']), None)
-    if anchor is None:
-        raise ValueError('参考来源已移除')
+    assembled = None
+    if manifest.get('anchor_clip_id') is None:
+        assembled = assembled_reference.binding(voice, root)
+        if manifest.get('reference_binding') != assembled:
+            raise ValueError('合成参考录音的来源核对已改变')
+        anchor = None
+    else:
+        anchor = next((row for row in rows if row['id'] == manifest['anchor_clip_id']), None)
+        if anchor is None:
+            raise ValueError('参考来源已移除')
     training, validation, _ = split_reviewed(rows, anchor, excluded_sources=excluded, confirmed_sources=confirmed)
     samples = manifest['samples']
     if len({row['id'] for row in samples}) != len(samples):
@@ -167,8 +191,10 @@ def validate_dataset(manifest, folder):
     material_split = ([], [])
     if material is not None:
         confirmed_extra = confirmed_material.validate(material, root, voice['id'], manifest['reference_sha256'])
+        confirmed_extra, _ = reference_split(confirmed_extra, assembled)
         material_split = confirmed_material.split(
-            confirmed_extra, [manifest['reference_text']]+[row['text'] for row in training+validation])[:2]
+            confirmed_extra, [manifest['reference_text']]+(assembled['texts'] if assembled else [])
+            +[row['text'] for row in training+validation])[:2]
         by_source = {source['id']: source for source in confirmed_extra}
         for row in extra:
             source = by_source.get(row['id'])

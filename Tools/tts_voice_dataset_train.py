@@ -1,6 +1,12 @@
 """Bounded, offline multi-clip adapter training with untouched validation.
 
 This creates QA checkpoints only. It never enables a voice or installs an app.
+
+Datasets prepared by voicedock.breeze_training.prepare_dataset for a reference assembled
+from confirmed clips (anchor_clip_id None, reference_binding set; 2026-11-03) are accepted
+too: they are re-validated with breeze_training.validate_dataset (review, exclusions,
+split, confirmed material, file hashes) and confirmed-material samples are checked
+against their archived clips instead of a studio span.
 """
 import argparse
 import hashlib
@@ -132,7 +138,16 @@ def main(args):
     exclusions=review_exclusions(source_review,voice['id'],manifest['project_id'],reference_digest)
     confirmations=review_confirmations(source_review,voice['id'],manifest['project_id'],reference_digest)
     confirmed_hashes={source['id']:source['sha256'] for source in confirmations or []}
+    assembled=manifest.get('anchor_clip_id') is None and manifest.get('reference_binding')
+    from voicedock import confirmed_material
+    voice_folder=store.ROOT/'voices'/voice['id']
+    material={x['id']:x for x in (confirmed_material.load(voice_folder) or {}).get('sources',[])}
     def revalidate():
+        if assembled:
+            from voicedock.breeze_training import validate_dataset
+            validate_dataset(manifest,args.dataset)
+            if hashlib.sha256(reference.read_bytes()).hexdigest()!=reference_digest:raise ValueError('原参考已改变')
+            return
         review_path=store.ROOT/'voices'/voice['id']/'source-review.json'
         check_current_review(manifest,json.loads(review_path.read_text()) if review_path.exists() else None)
         db=sqlite3.connect((project/'project.sqlite').as_uri()+'?mode=ro',uri=True);db.row_factory=sqlite3.Row
@@ -161,11 +176,16 @@ def main(args):
     correlations=[]
     for s in samples:
         path=args.dataset/s['audio']
-        if confirmations is not None and confirmed_hashes.get(s['id'])!=s['sha256']:
+        from_material=s.get('origin')=='confirmed_material'
+        if from_material:
+            if not assembled and manifest.get('material_sha256') is None:raise ValueError('训练集未声明补充原声')
+            if s['id'] not in material or material[s['id']]['sha256']!=s.get('source_sha256'):
+                raise ValueError('补充原声与人工确认记录不一致')
+        elif confirmations is not None and confirmed_hashes.get(s['id'])!=s['sha256']:
             raise ValueError('训练样本没有匹配的目标角色人工确认音频')
         if hashlib.sha256(path.read_bytes()).hexdigest()!=s['sha256']:raise ValueError('训练音频校验失败')
         wave,rate=sf.read(path,dtype='float32')
-        source=source_pcm(store.ROOT,manifest['project_id'],s)
+        source=confirmed_material.pcm(voice_folder,material[s['id']]) if from_material else source_pcm(store.ROOT,manifest['project_id'],s)
         if rate!=24000 or wave.ndim!=1 or len(wave)!=len(source):raise ValueError('训练波形与源区间不一致')
         corr=float(np.corrcoef(wave,source)[0,1]);correlations.append(corr)
         if not np.isfinite(corr) or corr<.995:raise ValueError('训练波形与已审核来源不一致')
@@ -188,8 +208,12 @@ def main(args):
         dataset_sha256=hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
         training_ids=[s['id'] for s in training],validation_ids=[s['id'] for s in validation],
         source_binding=dict(project_id=manifest['project_id'],anchor_clip_id=manifest['anchor_clip_id'],
-            speaker_cluster=manifest['speaker_cluster'],reference_correlation=manifest['reference_correlation'],
-            target_correlation=min(correlations)),reference_sha256=reference_digest,
+            speaker_cluster=manifest.get('speaker_cluster'),reference_correlation=manifest['reference_correlation'],
+            target_correlation=min(correlations),
+            **(dict(kind='assembled',reference_material_ids=manifest['reference_binding']['material_ids']) if assembled else {})),
+        reference_sha256=reference_digest,material_sha256=manifest.get('material_sha256'),
+        training_clips=len(training),validation_clips=len(validation),
+        reviewed_seconds=sum(s.get('duration_s',0) for s in samples),
         source_review_sha256=manifest.get('source_review_sha256'),
         background_admission=admission,
         lora=dict(rank=4,scale=2,last_layers=4,targets=['q_proj','v_proj'],seed=7301),

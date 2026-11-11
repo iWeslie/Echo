@@ -190,7 +190,7 @@ private struct PlaygroundInspector: View {
           Picker("参考语气", selection: $store.selectedReference) {
             ForEach(Array(voice.references.enumerated()), id: \.offset) { index, reference in
               Text(
-                "\(emotionName(reference.emotion)) · \(reference.duration_s, specifier: "%.1f") 秒"
+                "\(referenceName(reference)) · \(reference.duration_s, specifier: "%.1f") 秒\(index == 0 ? "（默认）" : "")"
               ).tag(index)
             }
           }.disabled(store.synthesizing)

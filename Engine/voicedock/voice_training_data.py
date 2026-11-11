@@ -87,9 +87,15 @@ def check_current_review(manifest, current_review):
 
 
 def split_reviewed(rows, anchor, validation_groups=3, excluded_sources=(), confirmed_sources=None):
+    """anchor=None: the reference is assembled from confirmed clips (assembled_reference.py).
+    Then only the user's positive confirmation list can admit studio clips (no speaker
+    cluster to fall back on), and there is no studio span to keep out as the reference."""
     if not isinstance(validation_groups,int) or validation_groups<1:
         raise ValueError('独立验证组数必须为正数')
-    if anchor.get('status') != 'accepted' or anchor.get('deleted') or not anchor.get('speaker_cluster') or anchor['end_ms']<=anchor['start_ms']:
+    if anchor is None:
+        if confirmed_sources is None:
+            raise ValueError('合成参考录音只能用人工确认的目标角色片段训练')
+    elif anchor.get('status') != 'accepted' or anchor.get('deleted') or not anchor.get('speaker_cluster') or anchor['end_ms']<=anchor['start_ms']:
         raise ValueError('原声音色来源必须是已审核的有效说话人片段')
     excluded_sources = list(excluded_sources)
     by_id = {row['id']: row for row in rows}
@@ -133,9 +139,9 @@ def split_reviewed(rows, anchor, validation_groups=3, excluded_sources=(), confi
     for row in rows:
         reason = None
         if (row.get('status') != 'accepted' and row['id'] not in pending_training_ids) or row.get('deleted'): reason = 'not_accepted'
-        elif (row.get('speaker_cluster') != anchor['speaker_cluster']
+        elif (anchor is not None and row.get('speaker_cluster') != anchor['speaker_cluster']
                 and (confirmed_ids is None or row['id'] not in confirmed_ids)): reason = 'different_speaker_group'
-        elif row['id'] == anchor['id'] or overlaps(row,anchor): reason = 'reference_overlap'
+        elif anchor is not None and (row['id'] == anchor['id'] or overlaps(row,anchor)): reason = 'reference_overlap'
         elif any(overlaps(row, source) for source in excluded_sources): reason = 'human_reviewed_source_exclusion'
         elif confirmed_ids is not None and row['id'] not in confirmed_ids: reason = 'target_role_not_human_confirmed'
         elif row['end_ms'] <= row['start_ms'] or not normalized_text(row.get('text') or ''): reason = 'invalid_audio_or_text'

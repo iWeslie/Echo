@@ -14,6 +14,9 @@ from .voice_training_data import review_digest,require_training_ready
 RECIPE=dict(rank=4,scale=2,last_layers=4,targets=['q_proj','v_proj'],seed=7301)
 
 
+from . import confirmed_material
+
+
 def configuration(reference,transcript,model_id,revision):
     reference=Path(reference).resolve()
     try: relative=reference.relative_to((store.ROOT/'voices').resolve())
@@ -43,7 +46,12 @@ def configuration(reference,transcript,model_id,revision):
         or manifest.get('adapter_sha256')!=digest or option.get('sha256')!=digest
         or manifest.get('lora')!=RECIPE or manifest.get('validation_improved') is not True
         or not manifest.get('frozen_adapted_bases_unchanged') or not manifest.get('reference_unchanged')
-        or not binding.get('anchor_clip_id') or binding.get('project_id')!=(voice.get('source') or {}).get('project_id')
+        # An assembled reference (assembled_reference.py) has no studio anchor clip; its
+        # provenance was proven per clip when the dataset was prepared.
+        or (not binding.get('anchor_clip_id') and binding.get('kind')!='assembled')
+        or binding.get('project_id')!=(voice.get('source') or {}).get('project_id')
+        or (manifest.get('material_sha256') is not None
+            and manifest['material_sha256']!=confirmed_material.digest(confirmed_material.load(folder)))
         or min(binding.get('target_correlation',0),binding.get('reference_correlation',0))<.995
         or review is None or manifest.get('source_review_sha256')!=review_digest(review)):
         raise ValueError('微调权重不匹配当前音色、基座或最新素材审核，已停止合成')

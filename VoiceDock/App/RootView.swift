@@ -223,6 +223,20 @@ func emotionName(_ value: String) -> String {
   ["calm": "平静", "happy": "开心", "angry": "生气", "sad": "悲伤"][value] ?? value
 }
 
+/// One line describing where an assembled reference came from, e.g. "由 2 段确认原声合成：s0003、s0004 · 2026-11-03".
+func referenceProvenance(_ reference: Voice.Reference) -> String? {
+  guard let sources = reference.sources, !sources.clips.isEmpty else { return nil }
+  let files = sources.clips.map { $0.file.replacingOccurrences(of: ".wav", with: "") }.joined(separator: "、")
+  let date = sources.created_at.map { " · " + String($0.prefix(10)) } ?? ""
+  return "由 \(sources.clips.count) 段确认原声合成：\(files)\(date)"
+}
+
+/// A reference's name in pickers and lists: its label if it has one, else its tone.
+func referenceName(_ reference: Voice.Reference) -> String {
+  if let label = reference.label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty { return label }
+  return emotionName(reference.emotion)
+}
+
 struct SettingsButton: View {
   @Environment(\.openSettings) private var openSettings
   let title: String

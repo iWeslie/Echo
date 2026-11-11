@@ -130,7 +130,15 @@ struct VoiceLibraryView: View {
         ForEach(Array(voice.references.enumerated()), id: \.offset) { index, reference in
           VStack(alignment: .leading, spacing: 10) {
             HStack {
-              Text(emotionName(reference.emotion)).font(.headline)
+              Text(referenceName(reference)).font(.headline)
+              if index == 0 {
+                // references[0] is what synthesis and both fine-tunes use by default.
+                Label("当前参考录音", systemImage: "checkmark.seal.fill")
+                  .font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
+                  .padding(.horizontal, 7).padding(.vertical, 2)
+                  .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+                  .help("合成和微调默认使用这条参考录音")
+              }
               Spacer()
               Text("\(reference.duration_s, specifier: "%.1f") 秒").foregroundStyle(.secondary)
               Button {
@@ -140,12 +148,20 @@ struct VoiceLibraryView: View {
               }.buttonStyle(.borderless).help("播放参考录音")
             }
             Text(reference.text).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            if let provenance = referenceProvenance(reference) {
+              Label(provenance, systemImage: "waveform.badge.plus")
+                .font(.caption).foregroundStyle(.secondary)
+            }
           }.padding(.vertical, 3)
         }
         Button("添加参考…", systemImage: "plus") { addingReference = voice }
       }
       Section("Breeze 音色") {
-        if let tuning = voice.breeze_fine_tune {
+        if voice.breeze_fine_tune?.enabled == false {
+          Label("参考录音已更换，旧微调已停用", systemImage: "exclamationmark.triangle")
+          Text("现在 Breeze 直接用新参考录音克隆。重新训练后会在新参考录音上生成新的微调。")
+            .font(.caption).foregroundStyle(.secondary)
+        } else if let tuning = voice.breeze_fine_tune {
           Label("本地微调预览已就绪", systemImage: "checkmark.circle")
           LabeledContent("训练素材", value: String(format: "%d 段 · %.1f 秒", tuning.training_clips, tuning.reviewed_seconds))
           LabeledContent("独立验证", value: "\(tuning.validation_clips) 段")

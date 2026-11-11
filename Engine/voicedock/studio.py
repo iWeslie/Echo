@@ -738,7 +738,14 @@ def add_reference(vid, payload):
     relative = "ref/" + store.uid("reference") + ".wav"
     root = store.ROOT / "voices" / vid
     run([FFMPEG, "-y", "-v", "error", "-i", str(source), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(root/relative)])
-    voice["references"].append(dict(audio=relative, text=text, emotion=emotion, duration_s=duration))
+    entry = dict(audio=relative, text=text, emotion=emotion, duration_s=duration)
+    # Optional display name, e.g. "新版 · 去噪" for a cleaned copy of an earlier reference.
+    label = str(payload.get("label") or "").strip()
+    if len(label) > 40:
+        raise ValueError("参考录音名称最多 40 个字")
+    if label:
+        entry["label"] = label
+    voice["references"].append(entry)
     (root / "voice.json").write_text(json.dumps(voice, ensure_ascii=False, indent=2))
     return store.save_voice(voice)
 

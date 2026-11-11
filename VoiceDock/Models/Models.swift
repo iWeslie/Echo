@@ -36,6 +36,8 @@ struct Voice: Codable, Identifiable, Sendable {
     let training_clips: Int
     let validation_clips: Int
     let reviewed_seconds: Double
+    /// false once the reference it was trained on is replaced (the engine then skips it).
+    var enabled: Bool? = nil
   }
   struct Evaluation: Codable, Sendable {
     let speaker_sim: Double
@@ -48,6 +50,18 @@ struct Voice: Codable, Identifiable, Sendable {
     let text: String
     let emotion: String
     let duration_s: Double
+    /// Optional display name, e.g. "新参考 · 两句（2026-11-03）".
+    var label: String? = nil
+    /// Where a reference assembled from confirmed clips came from (Tools/reference_install.py).
+    var sources: Sources? = nil
+    struct Sources: Codable, Sendable {
+      struct Clip: Codable, Sendable {
+        let file: String
+        let text: String
+      }
+      let clips: [Clip]
+      var created_at: String? = nil
+    }
   }
   struct Source: Codable, Sendable {
     let type: String
@@ -70,6 +84,10 @@ struct Voice: Codable, Identifiable, Sendable {
   var fine_tune: QwenFineTune? = nil
   /// The Qwen model this voice must use, if its fine-tune pins one.
   var requiredQwenModel: String? { fine_tune?.enabled == false ? nil : fine_tune?.base_model }
+  /// The Breeze fine-tune the engine will actually apply (nil when absent or disabled).
+  var activeBreezeFineTune: BreezeFineTune? { breeze_fine_tune?.enabled == false ? nil : breeze_fine_tune }
+  /// A fine-tune exists but was switched off because the reference changed.
+  var fineTunesNeedRetraining: Bool { breeze_fine_tune?.enabled == false || fine_tune?.enabled == false }
 }
 struct Clip: Codable, Identifiable, Sendable {
   let id: String
