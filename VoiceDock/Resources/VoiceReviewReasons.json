@@ -1,0 +1,77 @@
+{
+  "note": "网格试听“剔除”时的原因清单。听感复核页的原因面板与 Tools/voice_review_reasons.py 汇总都读这一份。按位置（开头/中间/结尾）× 问题类型列出；id 一旦用过不要改名，新原因只追加。“其他原因”的手写内容存在 marks.json 的 note。severity 是主观严重程度，5 最重要。",
+  "severity": [
+    {"value": 1, "name": "轻微", "hint": "能用，有点小瑕疵"},
+    {"value": 2, "name": "一般", "hint": "听得出来，勉强能用"},
+    {"value": 3, "name": "明显", "hint": "明显不对，最好别用"},
+    {"value": 4, "name": "严重", "hint": "很难听，不能用"},
+    {"value": 5, "name": "最严重", "hint": "完全不是我 / 必须修"}
+  ],
+  "categories": [
+    {"id": "identity", "name": "音色 · 换人", "reasons": [
+      {"id": "identity.whole", "name": "整条换人，不像我"},
+      {"id": "identity.partial", "name": "中途换人（一半像一半不像）"},
+      {"id": "identity.filler", "name": "只有语气词那下像别人"},
+      {"id": "identity.age", "name": "听着更年轻 / 更老"},
+      {"id": "identity.high", "name": "音调偏高、偏尖"},
+      {"id": "identity.low", "name": "音调偏低、偏闷"},
+      {"id": "identity.accent", "name": "口音、咬字变了"},
+      {"id": "identity.reading", "name": "像念稿，不像我平时说话"}
+    ]},
+    {"id": "start", "name": "开头", "reasons": [
+      {"id": "start.noise", "name": "开头有杂音 / 咔哒声"},
+      {"id": "start.pop", "name": "开头爆音"},
+      {"id": "start.breath", "name": "开头吸气声太重"},
+      {"id": "start.cut", "name": "开头被截掉、吞字"},
+      {"id": "start.silence", "name": "开头空白太长"},
+      {"id": "start.extra", "name": "开头多出一个音 / 字"}
+    ]},
+    {"id": "middle", "name": "中间", "reasons": [
+      {"id": "middle.noise", "name": "中间有杂音"},
+      {"id": "middle.glitch", "name": "中间卡顿、跳音"},
+      {"id": "middle.pause_long", "name": "中间停顿太长"},
+      {"id": "middle.pause_wrong", "name": "停顿位置不对"},
+      {"id": "middle.fast", "name": "太快、赶"},
+      {"id": "middle.slow", "name": "太慢、拖"},
+      {"id": "middle.volume", "name": "音量忽大忽小"}
+    ]},
+    {"id": "end", "name": "结尾", "reasons": [
+      {"id": "end.silence_long", "name": "结尾空白太长"},
+      {"id": "end.drag", "name": "结尾字拖长音 / 哼声"},
+      {"id": "end.noise", "name": "结尾有杂音 / 电流声"},
+      {"id": "end.cut", "name": "结尾被截断"},
+      {"id": "end.extra", "name": "结尾多出奇怪的音 / 字"},
+      {"id": "end.breath", "name": "结尾气声太重"},
+      {"id": "end.tone", "name": "结尾语调不对（该升没升、该降没降）"}
+    ]},
+    {"id": "text", "name": "文字", "reasons": [
+      {"id": "text.wrong", "name": "读错字"},
+      {"id": "text.missing", "name": "漏字"},
+      {"id": "text.repeat", "name": "多字、重复"},
+      {"id": "text.polyphone", "name": "多音字读错"}
+    ]},
+    {"id": "filler", "name": "语气词 · 声音动作", "reasons": [
+      {"id": "filler.literal", "name": "语气词一个字一个字地念"},
+      {"id": "filler.missing", "name": "语气词没发出来"},
+      {"id": "filler.wrong", "name": "语气词发成别的音"},
+      {"id": "filler.long", "name": "语气词太长"},
+      {"id": "filler.weak", "name": "语气词太短、太弱"},
+      {"id": "event.read", "name": "把 [笑] 等动作念成了字"},
+      {"id": "event.missing", "name": "声音动作没出来"},
+      {"id": "event.fake", "name": "笑声 / 叹气听着假"}
+    ]},
+    {"id": "emotion", "name": "情绪 · 表达", "reasons": [
+      {"id": "emotion.wrong", "name": "情绪不对"},
+      {"id": "emotion.weak", "name": "情绪太弱、太平"},
+      {"id": "emotion.over", "name": "情绪太夸张"},
+      {"id": "emotion.mechanical", "name": "机械、没有起伏"}
+    ]},
+    {"id": "quality", "name": "音质", "reasons": [
+      {"id": "quality.hiss", "name": "底噪、嘶嘶声"},
+      {"id": "quality.clip", "name": "爆音、破音"},
+      {"id": "quality.robot", "name": "电音、金属感"},
+      {"id": "quality.muffled", "name": "发闷，像隔着东西"},
+      {"id": "quality.reverb", "name": "有混响、空旷感"}
+    ]}
+  ]
+}

@@ -184,4 +184,60 @@ import XCTest
     XCTAssertEqual(reloaded.autoplayQueue, [1, 3, 0, 2, 4])
     XCTAssertNil(reloaded.mark(0))
   }
+
+  func testRejectReasonCatalogShipsWithUniqueIDsAndFiveSeverities() throws {
+    let catalog = VoiceReviewReasons.shared
+    XCTAssertEqual(catalog.severity.map(\.value), [1, 2, 3, 4, 5])
+    let ids = catalog.categories.flatMap(\.reasons).map(\.id)
+    XCTAssertGreaterThanOrEqual(ids.count, 40)
+    XCTAssertEqual(Set(ids).count, ids.count, "Reason ids must be unique")
+    for id in ["identity.whole", "identity.partial", "start.noise", "end.silence_long", "end.noise"] {
+      XCTAssertTrue(ids.contains(id), id)
+    }
+    XCTAssertEqual(catalog.name("identity.whole"), "整条换人，不像我")
+    XCTAssertEqual(catalog.name("gone.reason"), "gone.reason", "Unknown ids still display")
+    // The source copy the tools read is the same file.
+    let tool = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("VoiceDock/Resources/VoiceReviewReasons.json")
+    let bundled = try XCTUnwrap(Bundle.main.url(forResource: "VoiceReviewReasons", withExtension: "json"))
+    XCTAssertEqual(try Data(contentsOf: tool), try Data(contentsOf: bundled))
+  }
+
+  func testRejectDetailsPersistCountAndClearWithTheVerdict() throws {
+    let root = try gridRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let review = VoiceReviewStore(root: root)
+    review.reload()
+    review.select("grid_test")
+    review.setVerdict(5, VoiceReviewMark.reject)
+    XCTAssertFalse(try XCTUnwrap(review.mark(5)).hasRejectDetails)
+    review.setRejectDetails(0, reasons: ["identity.partial", "end.silence_long"], severity: 5,
+      note: "  结尾像别人在笑  ")
+    XCTAssertEqual(review.verdict(0), VoiceReviewMark.reject, "Explaining a clip rejects it")
+    XCTAssertEqual(review.autoplayQueue, [1, 3, 2, 4])
+    let counts = VoiceReviewCounts(review.marks)
+    XCTAssertEqual(counts.rejects, 2)
+    XCTAssertEqual(counts.explained, 1)
+
+    let saved = try JSONSerialization.jsonObject(
+      with: Data(contentsOf: root.appendingPathComponent("grid_test/marks.json"))) as? [String: [String: Any]]
+    XCTAssertEqual(saved?["0"]?["reasons"] as? [String], ["identity.partial", "end.silence_long"])
+    XCTAssertEqual(saved?["0"]?["severity"] as? Int, 5)
+    XCTAssertEqual(saved?["0"]?["note"] as? String, "结尾像别人在笑")
+    XCTAssertNil(saved?["5"]?["reasons"])
+
+    let reloaded = VoiceReviewStore(root: root)
+    reloaded.reload()
+    reloaded.select("grid_test")
+    XCTAssertEqual(reloaded.mark(0)?.reasons, ["identity.partial", "end.silence_long"])
+    XCTAssertEqual(reloaded.mark(0)?.severity, 5)
+    // Restoring the clip drops its reasons; the entry disappears entirely.
+    reloaded.setVerdict(0, nil)
+    XCTAssertNil(reloaded.mark(0))
+    // Rejecting with nothing chosen keeps a plain rejection.
+    reloaded.setRejectDetails(3, reasons: [], severity: nil, note: " ")
+    XCTAssertEqual(reloaded.verdict(3), VoiceReviewMark.reject)
+    XCTAssertNil(reloaded.mark(3)?.reasons)
+    XCTAssertFalse(try XCTUnwrap(reloaded.mark(3)).hasRejectDetails)
+  }
 }

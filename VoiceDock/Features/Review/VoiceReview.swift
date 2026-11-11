@@ -61,11 +61,58 @@ struct VoiceReviewMark: Codable, Equatable, Sendable {
   var updated_at: String
   /// Grid runs: "like" or "reject"; nil when the clip is unmarked.
   var verdict: String? = nil
+  /// Grid runs, rejected clips: reason ids from VoiceReviewReasons.json. The
+  /// free-text 其他原因 is `note`.
+  var reasons: [String]? = nil
+  /// Grid runs, rejected clips: subjective severity 1–5 (5 matters most).
+  var severity: Int? = nil
 
   static let like = "like"
   static let reject = "reject"
 
-  var isEmpty: Bool { !problem && note.isEmpty && verdict == nil }
+  var isEmpty: Bool {
+    !problem && note.isEmpty && verdict == nil && (reasons ?? []).isEmpty && severity == nil
+  }
+  /// A rejected clip with at least one reason, a severity or a written note.
+  var hasRejectDetails: Bool { !(reasons ?? []).isEmpty || severity != nil || !note.isEmpty }
+}
+
+/// Why a grid clip was rejected: categories × reasons and the severity scale,
+/// from Resources/VoiceReviewReasons.json (also read by Tools/voice_review_reasons.py).
+struct VoiceReviewReasons: Codable, Sendable {
+  struct Reason: Codable, Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+  }
+  struct Category: Codable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    let reasons: [Reason]
+  }
+  struct Severity: Codable, Identifiable, Sendable {
+    let value: Int
+    let name: String
+    let hint: String
+    var id: Int { value }
+  }
+  let severity: [Severity]
+  let categories: [Category]
+
+  static let shared: VoiceReviewReasons = {
+    guard let url = Bundle.main.url(forResource: "VoiceReviewReasons", withExtension: "json"),
+      let data = try? Data(contentsOf: url),
+      let value = try? JSONDecoder().decode(VoiceReviewReasons.self, from: data)
+    else { return VoiceReviewReasons(severity: [], categories: []) }
+    return value
+  }()
+
+  /// Display name for a reason id (the id itself when unknown).
+  func name(_ id: String) -> String {
+    for category in categories {
+      if let reason = category.reasons.first(where: { $0.id == id }) { return reason.name }
+    }
+    return id
+  }
 }
 
 /// Pure grid logic (sections, filtering, autoplay order), kept free of audio for tests.
@@ -120,12 +167,17 @@ struct VoiceReviewCounts: Equatable {
   var problems = 0
   var likes = 0
   var rejects = 0
+  /// Rejected clips that carry reasons, a severity or a note.
+  var explained = 0
 
   init(_ marks: [String: VoiceReviewMark]) {
     for mark in marks.values {
       if mark.problem { problems += 1 }
       if mark.verdict == VoiceReviewMark.like { likes += 1 }
-      if mark.verdict == VoiceReviewMark.reject { rejects += 1 }
+      if mark.verdict == VoiceReviewMark.reject {
+        rejects += 1
+        if mark.hasRejectDetails { explained += 1 }
+      }
     }
   }
 }
@@ -381,11 +433,26 @@ struct VoiceReviewCounts: Equatable {
   func setVerdict(_ index: Int, _ verdict: String?) {
     var mark = marks[String(index)] ?? VoiceReviewMark(problem: false, note: "", updated_at: "")
     guard mark.verdict != verdict else { return }
+    if mark.verdict == VoiceReviewMark.reject {
+      mark.reasons = nil
+      mark.severity = nil
+      mark.note = ""
+    }
     mark.verdict = verdict
     save(index, mark)
   }
 
   func verdict(_ index: Int) -> String? { marks[String(index)]?.verdict }
+
+  /// Rejects a grid clip with its reasons, severity and 其他原因 text.
+  func setRejectDetails(_ index: Int, reasons: [String], severity: Int?, note: String) {
+    var mark = marks[String(index)] ?? VoiceReviewMark(problem: false, note: "", updated_at: "")
+    let cleaned = note.trimmingCharacters(in: .whitespacesAndNewlines)
+    let next = (VoiceReviewMark.reject, reasons.isEmpty ? nil : reasons, severity, cleaned)
+    guard (mark.verdict, mark.reasons, mark.severity, mark.note) != next else { return }
+    (mark.verdict, mark.reasons, mark.severity, mark.note) = next
+    save(index, mark)
+  }
 
   private func save(_ index: Int, _ mark: VoiceReviewMark) {
     guard let selected else { return }
