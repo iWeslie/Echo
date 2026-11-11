@@ -19,6 +19,16 @@ def main():
     report={}
     subprocess.run(['codesign','--verify','--deep','--strict',str(APP)],check=True)
     report['deep_signature_valid']=True
+    # Every resource Xcode built (BreezeFillers.json, VoiceReviewReasons.json, ...) must
+    # be in the package, byte for byte; --reuse-runtime once shipped without them.
+    built=ROOT/'Build/release-build/Build/Products/Release/VoiceDock.app/Contents/Resources'
+    if built.exists():
+        missing=[item.name for item in built.iterdir() if item.is_file() and not (
+            (APP/'Contents/Resources'/item.name).is_file()
+            and (APP/'Contents/Resources'/item.name).read_bytes()==item.read_bytes())]
+        if missing:
+            raise SystemExit('Packaged app is missing or has stale resources: '+', '.join(sorted(missing)))
+        report['built_resources_packaged']=sorted(item.name for item in built.iterdir())
     with tempfile.TemporaryDirectory(prefix='voicedock-relocation-') as temporary:
         directory=Path(temporary)
         relocated=directory/'VoiceDock.app'

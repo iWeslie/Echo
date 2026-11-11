@@ -136,6 +136,18 @@ def main():
         shutil.copytree(built / "Contents/MacOS", app / "Contents/MacOS", symlinks=True)
         shutil.copy2(built / "Contents/Info.plist", app / "Contents/Info.plist")
         shutil.rmtree(app / "Contents/Resources/Engine", ignore_errors=True)
+        # Every resource Xcode built (JSON lists, Assets.car, icons) must follow the
+        # new binary; only the embedded runtime folders added below are reused.
+        for item in (built / "Contents/Resources").iterdir():
+            target = app / "Contents/Resources" / item.name
+            if target.is_dir() and not target.is_symlink():
+                shutil.rmtree(target)
+            elif target.exists() or target.is_symlink():
+                target.unlink()
+            if item.is_dir() and not item.is_symlink():
+                shutil.copytree(item, target, symlinks=True)
+            else:
+                shutil.copy2(item, target, follow_symlinks=False)
     else:
         if app.exists():
             shutil.rmtree(app)
