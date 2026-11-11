@@ -273,6 +273,7 @@ class BreezePair:
         from .breeze_stream import _Cancelled
         from .breeze_options import validate, instruction, text as visible, model_text
         from .qwen_pair import PairUnavailable
+        from .breeze_guard import HoldGuard, end_bias
         rt = self.runtime
         cancelled = cancelled or threading.Event()
         begun = time.perf_counter()
@@ -308,7 +309,7 @@ class BreezePair:
         def start(lane, text):
             seq = len(records)
             target = visible(text) if adapted else model_text(text)
-            records.append(dict(frames=[], text_chars=len(target)))
+            records.append(dict(frames=[], text_chars=len(target), guard=HoldGuard(target)))
             if not target:
                 order.finish(seq)
                 return
@@ -316,7 +317,7 @@ class BreezePair:
             hidden, cache, _ = rt._prefill(prompt, cancelled, frames=expected_frames(target),
                                            prefix=shared)
             lanes[lane] = dict(seq=seq, hidden=hidden, cache=cache, key=mx.random.key(options['seed']),
-                frames=records[seq]['frames'],
+                frames=records[seq]['frames'], guard=records[seq]['guard'],
                 pipeline=CodecPipeline(codecs[lane], lambda audio, seq=seq: order.feed(seq, audio), cancelled))
 
         try:
@@ -349,6 +350,7 @@ class BreezePair:
                     logits = model.lm_head(state['hidden'])
                     logits = model._apply_repetition_penalty(logits,
                         [frame[0] for frame in state['frames']], options['repetition_penalty'])
+                    logits = end_bias(logits, eos, state['guard'].bias(len(state['frames'])))
                     token, state['key'] = rt._sample(logits, options, state['key'], allow_eos=True)
                     tokens[lane] = token.reshape(1)
                 listed = mx.concatenate([tokens[lane] for lane in active]).tolist()
@@ -414,6 +416,7 @@ class BreezePair:
             if error is not None:
                 raise error
         sentences = [dict(frames=len(record['frames']), samples=len(record['frames'])*1920,
+                          hold_guard=record['guard'].metrics(),
                           codes_sha256=hashlib.sha256(np.asarray(record['frames'], dtype='<i4')
                                                       .reshape(1, -1, 16).tobytes()).hexdigest())
                      for record in records]
@@ -475,6 +478,9 @@ class BreezePair:
         caches = [value[1] for value in prefills]
         keys = mx.stack([mx.random.key(options['seed'])] * 2)
         frames, ended = [[], []], [False, False]
+        from .breeze_guard import HoldGuard, end_bias
+        guards = [HoldGuard(target) for target in targets]
+        eos = rt.owner().vocab_size
         limits = round(options['max_audio_seconds'] * 12.5)
         order = _OrderedOutput(output, cancelled, round(options['max_audio_seconds'] * 24000))
         codecs = [rt.cpu_codec.fork(), rt.cpu_codec.fork()]
@@ -494,6 +500,7 @@ class BreezePair:
                     logits = rt.owner().lm_head(hidden[index:index+1])
                     logits = rt.owner()._apply_repetition_penalty(logits,
                         [frame[0] for frame in frames[index]], options['repetition_penalty'])
+                    logits = end_bias(logits, eos, guards[index].bias(len(frames[index])))
                     token, key = rt._sample(logits, options, keys[index], allow_eos=True)
                     first[index], next_keys[index] = token.reshape(1), key
                 first = mx.concatenate(first)
@@ -543,9 +550,9 @@ class BreezePair:
                 except BaseException as failure:
                     if error is None:error=failure
             if error is not None:raise error
-        lanes = [dict(frames=len(lane), samples=len(lane)*1920,
+        lanes = [dict(frames=len(lane), samples=len(lane)*1920, hold_guard=guard.metrics(),
                       codes_sha256=hashlib.sha256(np.asarray(lane, dtype='<i4').reshape(1, -1, 16).tobytes()).hexdigest())
-                 for lane in frames]
+                 for lane, guard in zip(frames, guards)]
         duration = sum(lane['samples'] for lane in lanes) / 24000
         return dict(policy='breeze-original-8bit-ordered-pair-v1', model='tts-breeze',
                     cancelled=cancelled.is_set(), generation_ms=round((time.perf_counter()-begun)*1000, 2),

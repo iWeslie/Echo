@@ -1036,10 +1036,15 @@ def _resident_tts_call(function, arguments, loop, **keywords):
 
 
 def _sentence_boundary(events, index):
-    from .sentence_pcm import SentenceBoundaryPCM
+    from .sentence_pcm import SentenceBoundaryPCM, SilenceCap
     if index == 0:
         events.tts_boundary_previous = None
-    return SentenceBoundaryPCM(getattr(events, 'tts_boundary_previous', None))
+    # Breeze only: cap long silent tails / pauses (VOICEDOCK_BREEZE_SILENCE_CAP=0 disables).
+    cap = None
+    if models.active_tts == 'tts-breeze' and os.environ.get('VOICEDOCK_BREEZE_SILENCE_CAP', '1') == '1':
+        cap = SilenceCap(float(os.environ.get('VOICEDOCK_BREEZE_TAIL_KEEP_MS', 350)),
+                         float(os.environ.get('VOICEDOCK_BREEZE_PAUSE_MAX_MS', 1000)))
+    return SentenceBoundaryPCM(getattr(events, 'tts_boundary_previous', None), cap)
 
 
 def _remember_sentence_boundary(events, text, boundary):

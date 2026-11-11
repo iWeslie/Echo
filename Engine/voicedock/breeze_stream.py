@@ -577,6 +577,7 @@ class BreezeStream:
             stage_seconds['codec'] += time.perf_counter()-stage_began
         frames, pending, ended = [], [], False
         prefill_hit = False
+        guard = None
         try:
             self._check(cancelled)
             adapter = self._select_adapter(reference, transcript, options)
@@ -601,6 +602,8 @@ class BreezeStream:
                 pipeline = CodecPipeline(self.cpu_codec, deliver, cancelled)
                 self.codec_pipeline = pipeline
             chunk_frames = max(1, round(options['chunk_ms']/80))
+            from .breeze_guard import HoldGuard, end_bias
+            guard = HoldGuard(target)
             with repeatable(mx, options['seed']):
                 key = mx.random.key(options['seed'])
                 for index in range(round(options['max_audio_seconds']*12.5)):
@@ -611,6 +614,7 @@ class BreezeStream:
                         unlogits = model.lm_head(unconditional)
                         logits = unlogits+options['cfg_scale']*(logits-unlogits)
                     logits = model._apply_repetition_penalty(logits, [x[0] for x in frames], options['repetition_penalty'])
+                    logits = end_bias(logits, model.vocab_size, guard.bias(len(frames)))
                     sampled, key = self._sample(logits, options, key, allow_eos=True)
                     first = int(sampled.item())
                     stage_seconds['first'] += time.perf_counter()-stage_began
@@ -671,4 +675,5 @@ class BreezeStream:
                     prefill_cache_hit=prefill_hit, prefill_cache_mb=round(self.prefill_bytes/1048576,2),
                     text_encoder_deferred=getattr(model, '_vd_text_encoder_deferred', False),
                     samples=samples, chunks=chunks, peak=peak, rms=float(np.sqrt(energy/max(samples, 1))),
-                    codes_sha256=digest.hexdigest(), cancelled=cancelled.is_set(), **onset.metrics())
+                    codes_sha256=digest.hexdigest(), cancelled=cancelled.is_set(),
+                    hold_guard=guard.metrics() if guard is not None else None, **onset.metrics())
