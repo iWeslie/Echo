@@ -20,6 +20,7 @@ final class HeldDictationSession: @unchecked Sendable {
   private var zeroFrames = 0
   private var recoveryRequested = false
   private var restarts = 0
+  private var pcmStalls = 0
   private var inputDevice: UInt32 = 0
   private var errorCode = 0
   init(at seconds: Double) {
@@ -41,7 +42,10 @@ final class HeldDictationSession: @unchecked Sendable {
     window.release(at: seconds)
     lock.lock(); cancelled = cancelled || cancel; lock.unlock()
   }
-  func didStart(at seconds: Double) { lock.lock(); startTime = seconds; lock.unlock() }
+  func didStart(at seconds: Double) {
+    lock.lock(); defer { lock.unlock() }
+    if startTime == 0 { startTime = seconds }
+  }
   func fail(_ reason: String, errorCode: Int = 0) {
     lock.lock(); issue = reason; self.errorCode = errorCode; lock.unlock()
   }
@@ -73,17 +77,17 @@ final class HeldDictationSession: @unchecked Sendable {
     return true
   }
   func didRestartCapture() { lock.lock(); restarts += 1; lock.unlock() }
+  func didStall() { lock.lock(); pcmStalls += 1; lock.unlock() }
   var captureHealth: [String: Int] {
     lock.lock(); defer { lock.unlock() }
     return ["source_buffers": sourceBuffers, "source_peak_ppm": Int(min(sourcePeak, 100) * 1_000_000),
       "input_device_id": Int(inputDevice), "zero_frames_before_recovery": max(0, zeroFrames),
-      "recovery_requested": recoveryRequested ? 1 : 0, "restarts": restarts,
+      "recovery_requested": recoveryRequested ? 1 : 0, "restarts": restarts, "pcm_stalls": pcmStalls,
       "capture_error_code": errorCode]
   }
 }
 
 protocol HeldCaptureBackend: AnyObject {
-  func prepare() throws
   func start(_ session: HeldDictationSession, frame: @escaping @Sendable (Data, Double) -> Void) throws
   func stop()
 }
@@ -91,34 +95,21 @@ protocol HeldCaptureBackend: AnyObject {
 /// Accessed exclusively on HeldDictationRecorder's I/O queue, never on the event
 /// tap or main thread. This graph is separate from conversation/playback audio.
 final class NativeHeldCaptureBackend: HeldCaptureBackend {
-  private var engine = AVAudioEngine()
+  private let engine = AVAudioEngine()
   private var box: AudioConverterBox?
-  private var preparedDevice: AudioDeviceID?
-  private var preparedRoute: AudioInputRoute?
-  func prepare() throws {
-    let selected = try AudioDevices.inputSelection()
-    let route = AudioInputRoute(device: selected, format: try AudioDevices.captureFormat(engine.inputNode))
-    guard preparedRoute != route else { return }
-    if preparedDevice != nil { stop(); engine = AVAudioEngine() }
-    try AudioDevices.select(engine.inputNode, preference: "inputDevice")
-    let format = try AudioDevices.captureFormat(engine.inputNode)
-    try VDAudioSafety.prepare(engine) // No microphone I/O before a physical press.
-    preparedDevice = selected
-    preparedRoute = AudioInputRoute(device: selected, format: format)
-  }
   func start(_ session: HeldDictationSession, frame: @escaping @Sendable (Data, Double) -> Void) throws {
-    try prepare()
-    guard session.window.isHeld else { session.fail("released_before_capture_start"); return }
+    guard session.window.isHeld else { throw CancellationError() }
+    let selectedDevice = try AudioDevices.inputSelection()
     let input = engine.inputNode
+    try AudioDevices.select(input, preference: "inputDevice")
     let format = try AudioDevices.captureFormat(input)
     let converter = try AudioConverterBox(input: format, window: session.window, onFrame: frame)
-    let selectedDevice = preparedDevice ?? 0
     try VDAudioSafety.installInputTap(input, format: format, bufferSize: 512) { buffer, time in
       session.observedSource(buffer, device: selectedDevice)
       converter.process(buffer, at: time)
     }
     box = converter
-    guard session.window.isHeld else { session.fail("released_before_capture_start"); return }
+    guard session.window.isHeld else { throw CancellationError() }
     try VDAudioSafety.start(engine)
   }
   func stop() {
@@ -130,17 +121,36 @@ final class NativeHeldCaptureBackend: HeldCaptureBackend {
 }
 
 final class HeldDictationRecorder: @unchecked Sendable {
+  private typealias Update = @Sendable (HeldDictationSession, Double) -> Void
+
+  private final class Capture: @unchecked Sendable {
+    let session: HeldDictationSession
+    let levels = DictationCaptureLevels()
+    let update: Update?
+    // These properties are only accessed on the I/O queue.
+    var attempt = 0
+    var backend: (any HeldCaptureBackend)?
+    var watchdog: DispatchSourceTimer?
+
+    init(session: HeldDictationSession, update: Update?) {
+      self.session = session
+      self.update = update
+    }
+  }
+
   private let lock = NSLock()
   private let io = DispatchQueue(label: "VoiceDock held microphone", qos: .userInitiated)
   private let makeBackend: @Sendable () -> any HeldCaptureBackend
-  private var backend: (any HeldCaptureBackend)? // I/O queue only.
-  private var running: HeldDictationSession? // I/O queue only.
+  private let frameTimeout: DispatchTimeInterval
+  private var running: Capture? // I/O queue only.
   private var enabled = false
   private var outstanding = Set<UUID>()
   private var physical: HeldDictationSession? // Protected by lock.
-  private var update: (@Sendable (HeldDictationSession, Double) -> Void)?
-  init(backend: @escaping @Sendable () -> any HeldCaptureBackend = { NativeHeldCaptureBackend() }) {
+  private var update: Update?
+  init(frameTimeout: DispatchTimeInterval = .milliseconds(500),
+       backend: @escaping @Sendable () -> any HeldCaptureBackend = { NativeHeldCaptureBackend() }) {
     makeBackend = backend
+    self.frameTimeout = frameTimeout
   }
   func configure(enabled: Bool, update: (@Sendable (HeldDictationSession, Double) -> Void)? = nil) {
     lock.lock()
@@ -151,7 +161,6 @@ final class HeldDictationRecorder: @unchecked Sendable {
       physical.release(at: ProcessInfo.processInfo.systemUptime, cancel: true)
       io.async { self.stop(physical) }
     }
-    if enabled { io.async { try? self.device().prepare() } }
     lock.unlock()
   }
   func press(at seconds: Double) -> HeldDictationSession? {
@@ -160,37 +169,10 @@ final class HeldDictationRecorder: @unchecked Sendable {
     let session = HeldDictationSession(at: seconds)
     physical = session
     outstanding.insert(session.id)
-    let update = self.update
+    let capture = Capture(session: session, update: update)
     io.async {
-      guard session.window.isHeld, !session.isCancelled else {
-        session.fail("released_before_capture_start")
-        session.audio.finish()
-        update?(session, 0)
-        return
-      }
-      do {
-        self.running = session
-        let levels = DictationCaptureLevels()
-        let receive = self.receive(session, levels: levels, update: update)
-        do { try self.device().start(session, frame: receive) }
-        catch {
-          let audioError = error as NSError
-          guard audioError.domain == "VoiceDock.AudioGraph", [31, 32].contains(audioError.code),
-            session.window.isHeld, !session.isCancelled else { throw error }
-          self.backend?.stop()
-          self.backend = nil
-          session.didRestartCapture()
-          // One fresh graph, same physical hold and audio queue. Never start
-          // after release or retry a permanently unavailable device forever.
-          try self.device().start(session, frame: receive)
-        }
-        if session.failure == nil { session.didStart(at: ProcessInfo.processInfo.systemUptime) }
-        else { self.stop(session); update?(session, 0) }
-      } catch {
-        session.fail("microphone_start_failed", errorCode: (error as NSError).code)
-        self.stop(session)
-        update?(session, 0)
-      }
+      self.running = capture
+      self.start(capture)
     }
     return session
   }
@@ -216,44 +198,117 @@ final class HeldDictationRecorder: @unchecked Sendable {
     lock.unlock()
     session.finishPriorityActivity()
   }
-  private func device() -> any HeldCaptureBackend {
-    if let backend { return backend }
-    let made = makeBackend(); backend = made; return made
+  private func start(_ capture: Capture) {
+    let session = capture.session
+    guard session.window.isHeld, !session.isCancelled else {
+      finishReleased(capture)
+      return
+    }
+    capture.attempt += 1
+    let attempt = capture.attempt
+    do {
+      // A stalled graph can still report a successful start. Open a new graph
+      // for each hold and dispose of it on the capture queue after release.
+      let backend = makeBackend()
+      capture.backend = backend
+      try backend.start(session, frame: receive(capture, attempt: attempt))
+      session.didStart(at: ProcessInfo.processInfo.systemUptime)
+      watchFrames(capture, since: .now(), attempt: attempt)
+    } catch {
+      if !session.window.isHeld || session.isCancelled {
+        finishReleased(capture)
+      } else if attempt == 1 {
+        restart(capture)
+      } else {
+        session.fail("microphone_start_failed", errorCode: (error as NSError).code)
+        stop(session)
+        capture.update?(session, 0)
+      }
+    }
   }
+
+  private func watchFrames(_ capture: Capture, since startedAt: DispatchTime, attempt: Int) {
+    let timer = DispatchSource.makeTimerSource(queue: io)
+    capture.watchdog = timer
+    timer.setEventHandler { [weak self, weak capture] in
+      guard let self, let capture, self.running === capture, capture.attempt == attempt else { return }
+      let session = capture.session
+      guard session.window.isHeld, !session.isCancelled else { return }
+      // Only successfully converted PCM resets the clock. A live audio engine
+      // and even callbacks without usable frames are insufficient.
+      let last = max(startedAt, session.audio.lastFrameTime ?? startedAt)
+      let deadline = last + self.frameTimeout
+      if deadline > .now() {
+        capture.watchdog?.schedule(deadline: deadline, leeway: .milliseconds(20))
+        return
+      }
+      session.didStall()
+      if attempt == 1 {
+        self.restart(capture)
+      } else {
+        session.fail("microphone_no_frames")
+        self.stop(session)
+        capture.update?(session, 0)
+      }
+    }
+    timer.schedule(deadline: startedAt + frameTimeout, leeway: .milliseconds(20))
+    timer.resume()
+  }
+
+  private func closeBackend(_ capture: Capture) {
+    capture.watchdog?.cancel()
+    capture.watchdog = nil
+    capture.backend?.stop()
+    capture.backend = nil
+  }
+
+  private func restart(_ capture: Capture) {
+    closeBackend(capture)
+    capture.session.didRestartCapture()
+    start(capture)
+  }
+
+  private func finishReleased(_ capture: Capture) {
+    let session = capture.session
+    if session.captureStarted == 0, !session.isCancelled {
+      session.fail("released_before_capture_start")
+    }
+    stop(session)
+  }
+
   private func stop(_ session: HeldDictationSession) {
-    if running === session {
-      backend?.stop()
+    if let capture = running, capture.session === session {
       running = nil
+      closeBackend(capture)
+      if session.failure == nil, !session.isCancelled, session.captureStarted > 0,
+         session.audio.statistics.frames == 0 {
+        session.fail("microphone_no_frames")
+        capture.update?(session, 0)
+      }
     }
     session.audio.finish()
   }
-  private func receive(_ session: HeldDictationSession, levels: DictationCaptureLevels,
-                       update: (@Sendable (HeldDictationSession, Double) -> Void)?) -> @Sendable (Data, Double) -> Void {
-    { [weak recorder = self] data, level in
-      let accepted = session.audio.append(data, level: level)
-      if !accepted && session.audio.overflowed {
-        session.fail("capture_queue_full")
-        if let recorder { recorder.io.async { recorder.stop(session) } }
+
+  private func receive(_ capture: Capture, attempt: Int) -> @Sendable (Data, Double) -> Void {
+    { [weak self, weak capture] data, level in
+      guard let capture else { return }
+      let session = capture.session
+      guard session.audio.append(data, level: level) else {
+        if session.audio.overflowed, session.failure == nil {
+          session.fail("capture_queue_full")
+          self?.io.async { [weak self] in self?.stop(session) }
+        }
+        return
       }
-      if accepted, session.window.isHeld, session.needsCaptureRecovery(level: level), let recorder {
-        recorder.io.async { recorder.recover(session, levels: levels, update: update) }
+      if attempt == 1, session.window.isHeld, session.needsCaptureRecovery(level: level) {
+        self?.io.async { [weak self] in
+          guard let self, self.running === capture, capture.attempt == attempt,
+                session.window.isHeld, !session.isCancelled,
+                session.audio.statistics.peak == 0 else { return }
+          self.restart(capture)
+        }
       }
-      if !accepted || levels.record(level) { update?(session, level) }
-    }
-  }
-  private func recover(_ session: HeldDictationSession, levels: DictationCaptureLevels,
-                       update: (@Sendable (HeldDictationSession, Double) -> Void)?) {
-    guard running === session, session.window.isHeld, !session.isCancelled else { return }
-    backend?.stop()
-    backend = nil
-    do {
-      let next = device()
-      session.didRestartCapture()
-      try next.start(session, frame: receive(session, levels: levels, update: update))
-    } catch {
-      session.fail("microphone_recovery_failed", errorCode: (error as NSError).code)
-      stop(session)
-      update?(session, 0)
+      if capture.levels.record(level) { capture.update?(session, level) }
     }
   }
 }

@@ -119,6 +119,7 @@ final class BufferedDictationAudio: @unchecked Sendable {
   private var didOverflow = false
   private var frames = 0
   private var peak = 0.0
+  private var lastFrame: DispatchTime?
   init(capacity: Int = 3000) {
     let pair = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingOldest(capacity))
     stream = pair.stream
@@ -135,6 +136,7 @@ final class BufferedDictationAudio: @unchecked Sendable {
     }
     frames += 1
     peak = max(peak, level)
+    lastFrame = .now()
     return true
   }
   func finish() {
@@ -145,6 +147,10 @@ final class BufferedDictationAudio: @unchecked Sendable {
   var statistics: (frames: Int, peak: Double) {
     lock.lock(); defer { lock.unlock() }
     return (frames, peak)
+  }
+  var lastFrameTime: DispatchTime? {
+    lock.lock(); defer { lock.unlock() }
+    return lastFrame
   }
   var overflowed: Bool {
     lock.lock(); defer { lock.unlock() }

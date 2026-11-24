@@ -6,21 +6,22 @@ import XCTest
 
 private final class HeldBackendFixture: HeldCaptureBackend, @unchecked Sendable {
   private let lock = NSLock()
+  private let emitsTail: Bool
   private var onFrame: (@Sendable (Data, Double) -> Void)?
   private var active: HeldDictationSession?
   private var starts: [UUID] = []
   private var stops: [UUID] = []
-  private var failNext = false
+  private var startFailures = 0
   private var routeFailures = 0
   var started: [UUID] { lock.lock(); defer { lock.unlock() }; return starts }
   var stopped: [UUID] { lock.lock(); defer { lock.unlock() }; return stops }
-  func failOnce() { lock.lock(); failNext = true; lock.unlock() }
+  init(emitsTail: Bool = true) { self.emitsTail = emitsTail }
+  func failStart(times: Int) { lock.lock(); startFailures = times; lock.unlock() }
   func failRoute(times: Int = 1) { lock.lock(); routeFailures = times; lock.unlock() }
-  func prepare() throws {}
   func start(_ session: HeldDictationSession, frame: @escaping @Sendable (Data, Double) -> Void) throws {
     lock.lock(); defer { lock.unlock() }
     if routeFailures > 0 { routeFailures -= 1; throw NSError(domain: "VoiceDock.AudioGraph", code: 32) }
-    if failNext { failNext = false; throw NSError(domain: "Fixture", code: 1) }
+    if startFailures > 0 { startFailures -= 1; throw NSError(domain: NSOSStatusErrorDomain, code: 1) }
     starts.append(session.id); active = session; onFrame = frame
   }
   func emit(_ byte: UInt8, level: Double = 0.1) {
@@ -33,7 +34,7 @@ private final class HeldBackendFixture: HeldCaptureBackend, @unchecked Sendable 
     if let active { stops.append(active.id) }
     active = nil; onFrame = nil
     lock.unlock()
-    frame?(Data(repeating: 255, count: 640), 0.1) // Clipped/padded capture tail.
+    if emitsTail { frame?(Data(repeating: 255, count: 640), 0.1) } // Clipped/padded capture tail.
   }
   func waitForStarts(_ count: Int) -> Bool {
     for _ in 0..<1000 { if started.count >= count { return true }; usleep(1000) }
@@ -42,6 +43,102 @@ private final class HeldBackendFixture: HeldCaptureBackend, @unchecked Sendable 
 }
 
 final class HeldDictationRecorderTests: XCTestCase {
+  func testSuccessfulStartWithoutCallbacksRebuildsGraphAndRestoresWaveAndPCM() async throws {
+    let stalled = HeldBackendFixture(emitsTail: false)
+    let healthy = HeldBackendFixture(emitsTail: false)
+    let wave = WaveAudioSignal()
+    let recorder = HeldDictationRecorder(frameTimeout: .milliseconds(180)) {
+      stalled.started.isEmpty ? stalled : healthy
+    }
+    recorder.configure(enabled: true) { session, level in wave.record(session, rms: level) }
+    let session = try XCTUnwrap(recorder.press(at: ProcessInfo.processInfo.systemUptime))
+    wave.begin(session)
+    defer { recorder.discard(session) }
+    XCTAssertTrue(stalled.waitForStarts(1))
+    XCTAssertTrue(healthy.waitForStarts(1))
+    XCTAssertEqual(stalled.stopped, [session.id])
+    XCTAssertEqual(healthy.started, [session.id])
+    XCTAssertEqual(session.captureHealth["pcm_stalls"], 1)
+    XCTAssertEqual(session.captureHealth["restarts"], 1)
+    XCTAssertEqual(wave.level, 0)
+    healthy.emit(42)
+    XCTAssertGreaterThan(wave.level, 0)
+    recorder.release(at: ProcessInfo.processInfo.systemUptime)
+    var result = Data()
+    for await frame in session.audio.stream { result.append(frame) }
+    XCTAssertEqual(result, Data(repeating: 42, count: 640))
+    XCTAssertNil(session.failure)
+  }
+
+  func testStallAfterHealthyFramesPreservesTheOriginalUtterance() async throws {
+    let backend = HeldBackendFixture(emitsTail: false)
+    let recorder = HeldDictationRecorder(frameTimeout: .milliseconds(250), backend: { backend })
+    recorder.configure(enabled: true)
+    let session = try XCTUnwrap(recorder.press(at: ProcessInfo.processInfo.systemUptime))
+    defer { recorder.discard(session) }
+    XCTAssertTrue(backend.waitForStarts(1))
+    var framesBeforeStall = [Data]()
+    for byte in UInt8(11)...UInt8(17) {
+      backend.emit(byte)
+      framesBeforeStall.append(Data(repeating: byte, count: 640))
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    XCTAssertEqual(backend.started, [session.id])
+    XCTAssertTrue(backend.waitForStarts(2))
+    backend.emit(18)
+    recorder.release(at: ProcessInfo.processInfo.systemUptime)
+    var frames = [Data]()
+    for await frame in session.audio.stream { frames.append(frame) }
+    XCTAssertEqual(frames, framesBeforeStall + [Data(repeating: 18, count: 640)])
+    XCTAssertEqual(backend.started, [session.id, session.id])
+    XCTAssertNil(session.failure)
+  }
+
+  func testWatchdogRetryIsBoundedAndNextHoldUsesAFreshBackend() async throws {
+    let dead = HeldBackendFixture(emitsTail: false)
+    let healthy = HeldBackendFixture(emitsTail: false)
+    let recorder = HeldDictationRecorder(frameTimeout: .milliseconds(150)) {
+      dead.started.count < 2 ? dead : healthy
+    }
+    recorder.configure(enabled: true)
+    let first = try XCTUnwrap(recorder.press(at: ProcessInfo.processInfo.systemUptime))
+    defer { recorder.discard(first) }
+    for _ in 0..<200 where first.failure == nil { try await Task.sleep(for: .milliseconds(5)) }
+    XCTAssertEqual(first.failure, "microphone_no_frames")
+    XCTAssertEqual(first.captureHealth["pcm_stalls"], 2)
+    XCTAssertEqual(first.captureHealth["restarts"], 1)
+    XCTAssertTrue(healthy.started.isEmpty)
+    recorder.release(at: ProcessInfo.processInfo.systemUptime)
+    for await _ in first.audio.stream { XCTFail("Silent backend returned PCM") }
+
+    let next = try XCTUnwrap(recorder.press(at: ProcessInfo.processInfo.systemUptime))
+    defer { recorder.discard(next) }
+    XCTAssertTrue(healthy.waitForStarts(1))
+    healthy.emit(19)
+    recorder.release(at: ProcessInfo.processInfo.systemUptime)
+    var frames = [Data]()
+    for await frame in next.audio.stream { frames.append(frame) }
+    XCTAssertEqual(frames, [Data(repeating: 19, count: 640)])
+    XCTAssertNil(next.failure)
+    XCTAssertEqual(next.captureHealth["restarts"], 0)
+  }
+
+  func testReleaseCancelsWatchdogEvenWithNoPCM() async throws {
+    let backend = HeldBackendFixture(emitsTail: false)
+    let recorder = HeldDictationRecorder(frameTimeout: .milliseconds(250), backend: { backend })
+    recorder.configure(enabled: true)
+    let session = try XCTUnwrap(recorder.press(at: ProcessInfo.processInfo.systemUptime))
+    defer { recorder.discard(session) }
+    XCTAssertTrue(backend.waitForStarts(1))
+    recorder.release(at: ProcessInfo.processInfo.systemUptime)
+    for await _ in session.audio.stream { XCTFail("Silent backend returned PCM") }
+    try await Task.sleep(for: .milliseconds(300))
+    XCTAssertEqual(backend.started, [session.id])
+    XCTAssertEqual(backend.stopped, [session.id])
+    XCTAssertEqual(session.captureHealth["pcm_stalls"], 0)
+    XCTAssertEqual(session.failure, "microphone_no_frames")
+  }
+
   func testChangedHardwareAtStartRetriesFreshGraphAndKeepsThePhysicalHold() async throws {
     let backend = HeldBackendFixture(); backend.failRoute()
     let recorder = HeldDictationRecorder(backend: { backend }); recorder.configure(enabled: true)
@@ -224,11 +321,12 @@ final class HeldDictationRecorderTests: XCTestCase {
     XCTAssertTrue(second.window.isHeld)
   }
   func testFailureAndCancelledHoldDoNotPreventTheNextCapture() async throws {
-    let backend = HeldBackendFixture(); backend.failOnce()
+    let backend = HeldBackendFixture(); backend.failStart(times: 2)
     let recorder = HeldDictationRecorder(backend: { backend }); recorder.configure(enabled: true)
     let failed = try XCTUnwrap(recorder.press(at: ProcessInfo.processInfo.systemUptime))
     for _ in 0..<100 where failed.failure == nil { try await Task.sleep(for: .milliseconds(5)) }
     XCTAssertEqual(failed.failure, "microphone_start_failed")
+    XCTAssertEqual(failed.captureHealth["restarts"], 1)
     _ = recorder.release(at: ProcessInfo.processInfo.systemUptime, cancel: true)
     recorder.complete(failed)
     let cancelled = try XCTUnwrap(recorder.press(at: ProcessInfo.processInfo.systemUptime))
