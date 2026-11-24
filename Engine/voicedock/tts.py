@@ -81,6 +81,12 @@ def model_text(text):
     return spoken_word_cues(speech_text(text))
 
 
+BREEZE_INTERJECTIONS = frozenset({
+    "嗯", "耶", "哼", "喂", "什么", "哈", "啊", "诶", "哦", "咦", "哎",
+    "哇", "天哪", "哟", "呀", "嘿", "嗨", "咦呀", "啊呀", "哦哟", "哇呀",
+})
+
+
 class SpeechSplitter(SentenceSplitter):
     """Wait for an actual phrase boundary; never flush an unfinished word on idle.
 
@@ -88,9 +94,10 @@ class SpeechSplitter(SentenceSplitter):
     dialogue splitter, every explicit sentence ending is meaningful, even short
     labels such as ‘已解锁。’.
     """
-    def __init__(self, normalizer=speech_text):
+    def __init__(self, normalizer=speech_text, merge_short_interjections=False):
         super().__init__(max_zh=64, max_en=40)
         self.normalizer = normalizer
+        self.merge_short_interjections = merge_short_interjections
         self._open_quotes = {closing: 0 for _, closing in QUOTE_PAIRS}
         self._open_double_quote = False
 
@@ -98,6 +105,11 @@ class SpeechSplitter(SentenceSplitter):
         # These characters are unambiguous sentence endings even when they
         # are the last character in the current LLM/network packet.
         if self.buffer[i] in "。！？；!?;\n":
+            if self.merge_short_interjections and self.buffer[i] in "！？!?":
+                lead = self.buffer[:i].strip().rstrip("！？!?")
+                tail = self.buffer[i + 1:].lstrip("！？!? \t")
+                if lead in BREEZE_INTERJECTIONS and tail and tail[0] != "\n":
+                    return False
             if not final:
                 for opening, closing in QUOTE_PAIRS:
                     prefix = self.buffer[:i]

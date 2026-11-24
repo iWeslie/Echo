@@ -53,6 +53,14 @@ def test_short_sentences_and_packet_boundaries_preserve_phrasing():
     assert expected == ["构建十三，已解锁。", "好！", "版本13.2.1，测试通过。"]
 
 
+def test_breeze_interjection_merges_with_following_clause():
+    splitter = SpeechSplitter(merge_short_interjections=True)
+    assert splitter.feed("嗯！就这么办！", final=True) == ["嗯！就这么办！"]
+    assert splitter.feed("啊？真的吗？", final=True) == ["啊？真的吗？"]
+    assert splitter.feed("什么？！怎么可能！", final=True) == ["什么？！怎么可能！"]
+    assert splitter.feed("耶！", final=True) == ["耶！"]
+
+
 def test_bounded_phrase_never_splits_label_or_technical_atom():
     for suffix in ["构建一千三百二十三，已解锁", "VoiceDock-13.2.1", "一千三百二十三"]:
         text = "春" * 62 + suffix + "继续检查" * 20

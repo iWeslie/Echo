@@ -1,6 +1,6 @@
 {
   "note": "情绪 × 语气词清单。高级试听的语气词胶囊（chips）与 Tools/breeze_filler_generate.py 批量生成的短句（lines）都读这一份。emotion 是 Breeze 的情绪预设；instruction 是附加的表达要求（情绪预设没有的，如惊讶、犹豫，用它描述）。",
-  "filler_hint": "语气词自然地发出来，可以用气声、拖长音或鼻音，不要一个字一个字地念。",
+  "filler_hint": "语气词自然连贯地发出来，自然带过，不要一个字一个字地念。",
   "groups": [
     {"id": "happy", "name": "开心", "emotion": "happy", "instruction": "",
      "chips": ["哈哈，", "嘿嘿，", "哇！", "耶！", "[笑]"],

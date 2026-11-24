@@ -28,11 +28,12 @@ GAP = 0.3
 QA = ROOT / 'Artifacts/qa/breeze-fillers-2026-11'
 
 
-def trim(audio, keep=0.15, floor_dbfs=-50.0):
+def trim(audio, keep=0.15, floor_dbfs=-50.0, text=''):
     """Drop silence beyond `keep` seconds at either end (20 ms RMS frames under floor_dbfs).
 
-    Breeze sometimes ends a short line with seconds of silence; the grid wants 1–3 s clips.
-    Only silent edges are removed — voiced audio, breaths and sighs above the floor stay.
+    Only silent edges are removed, so the grid plays what the app would play: noise and
+    pauses inside the clip are the engine's job (SilenceCap), not this tool's. `text` is
+    accepted for callers and unused.
     """
     import numpy as np
     x = np.frombuffer(audio, dtype='<i2').astype(np.float32) / 32768
@@ -57,7 +58,7 @@ def retrim(folder):
     out, silence = bytearray(), b'\x00\x00' * round(GAP * RATE)
     for sentence in record['sentences']:
         clip = pcm[round(sentence['start'] * RATE) * 2:round(sentence['end'] * RATE) * 2]
-        clip, head, tail = trim(clip)
+        clip, head, tail = trim(clip, text=sentence.get('text', ''))
         start = len(out) / 2 / RATE
         out.extend(clip)
         sentence.update(start=round(start, 4), end=round(len(out) / 2 / RATE, 4),
@@ -98,7 +99,7 @@ async def run(args):
                         failures.append(dict(group=group['id'], text=line['text'], seed=seed, error=str(error)))
                         continue
                     raw_seconds = len(audio) / 2 / RATE
-                    audio, head, tail = trim(audio)
+                    audio, head, tail = trim(audio, text=line['text'])
                     start = len(pcm) / 2 / RATE
                     pcm.extend(audio)
                     end = len(pcm) / 2 / RATE

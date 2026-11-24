@@ -4,6 +4,7 @@ Consider both the preceding trailing quiet and the next leading quiet. Keep
 at most 250ms of boundary lookahead; the first sentence is never buffered.
 Only missing silence is added, so model-provided pauses are not doubled.
 """
+import re
 import numpy as np
 from .text import CLOSERS
 
@@ -19,6 +20,53 @@ def pause_after(text):
             '…': 250}.get(text[-1], 0)
 
 
+def expected_max_islands(text):
+    core = re.sub(r'\[[^\]]*\]', ']', (text or '').strip())
+    if core:
+        core = core[:-1].strip()
+    breaks = len(re.findall(r'[，,。！？!?；;：:…—\]\s]+', core))
+    return max(2, 1 + breaks)
+
+
+def decompose_islands(wave, sr=24000, floor_dbfs=-48.0, bridge_ms=110):
+    """Decompose a mono waveform into active acoustic islands (20 ms RMS frames, 10 ms hop)."""
+    wave = np.asarray(wave, dtype=np.float32)
+    hop = max(1, sr // 100)
+    win = max(hop, int(sr * 0.020))
+    if len(wave) < win:
+        return [], -120.0, np.array([-120.0])
+    n = 1 + (len(wave) - win) // hop
+    frames = np.lib.stride_tricks.sliding_window_view(wave, win)[::hop][:n]
+    db = 20.0 * np.log10(np.sqrt(np.mean(frames.astype(np.float64) ** 2, axis=1) + 1e-12))
+    peak_db = float(np.max(db))
+    thresh = max(floor_dbfs, peak_db - 36.0)
+    active = db > thresh
+    runs, start = [], None
+    for i, a in enumerate(list(active) + [False]):
+        if a and start is None:
+            start = i
+        elif not a and start is not None:
+            runs.append([start, i])
+            start = None
+    bridge_frames = max(1, round(bridge_ms / 10))
+    islands = []
+    for r in runs:
+        if islands and (r[0] - islands[-1][1]) < bridge_frames:
+            islands[-1][1] = r[1]
+        else:
+            islands.append(r)
+    out = []
+    for a, b in islands:
+        out.append(dict(
+            start_frame=a, end_frame=b,
+            start_s=round(a * 0.01, 3), end_s=round(b * 0.01, 3),
+            dur_s=round((b - a) * 0.01, 3),
+            peak_db=round(float(np.max(db[a:b])), 2),
+            mean_db=round(float(np.mean(db[a:b])), 2),
+        ))
+    return out, peak_db, db
+
+
 class SilenceCap:
     """Caps quiet stretches inside one Breeze sentence without touching speech.
 
@@ -30,10 +78,20 @@ class SilenceCap:
     held back. If speech resumes, held quiet is released up to `pause_ms` in
     total and the rest dropped; at the end of the sentence held quiet is
     dropped (SentenceBoundaryPCM then adds any missing punctuation pause).
-    Only whole quiet windows (RMS below -50 dBFS) are ever removed.
+
+    Inside such a long pause, or right before the end, Breeze sometimes emits a
+    brief hum or pop. Sound that follows held quiet is therefore probed first,
+    and removed only when it is BOTH short (under `confirm_windows` audible
+    windows) and weak (peak at least 16 dB under the sentence's loudest
+    window). Anything long (a sigh, a whisper) or loud (a short last word) is
+    speech and passes bit-exact; loud speech is confirmed after 30 ms.
     """
     window = 240
     threshold_squared = .003**2
+    confirm_windows = 18   # 180 ms of sound is speech whatever its level
+    loud_windows = 3       # 30 ms is enough once it is loud (a click is shorter)
+    weak_ratio = 0.025     # -16 dB against the loudest speech window so far
+    burst_gap_windows = 8  # 80 ms of quiet ends a probed burst
 
     def __init__(self, keep_ms=350, pause_ms=1000):
         self.keep = max(0, round(keep_ms/10))
@@ -41,25 +99,69 @@ class SilenceCap:
         self.carry = b''
         self.quiet = 0
         self.held = []
+        self._reset_probe()
+        self.speech_peak_sq = 0.0
         self.dropped_samples = 0
         self.tail_dropped_samples = 0
 
+    def _reset_probe(self):
+        self.probe = []
+        self.probe_audible = 0
+        self.probe_quiet = 0
+        self.probe_peak_sq = 0.0
+
+    def _probe_is_speech(self):
+        if self.probe_audible >= self.confirm_windows:
+            return True
+        loud = self.probe_peak_sq >= max(self.threshold_squared, self.speech_peak_sq*self.weak_ratio)
+        return loud and self.probe_audible >= self.loud_windows
+
+    def _release_probe(self, out):
+        """The probed sound is speech: emit the capped pause, then the sound unchanged."""
+        release = self.pause-self.keep
+        out.extend(self.held[:release])
+        self.dropped_samples += sum(len(x) for x in self.held[release:])//2
+        out.extend(self.probe)
+        self.speech_peak_sq = max(self.speech_peak_sq, self.probe_peak_sq)
+        self.held = []
+        self.quiet = self.probe_quiet
+        self._reset_probe()
+
     def _window(self, chunk, out):
         wave = np.frombuffer(chunk, dtype='<i2').astype(np.float64)/32768
-        if np.mean(wave**2) >= self.threshold_squared:
-            if self.held:
-                release = self.pause-self.keep
-                out.extend(self.held[:release])
-                self.dropped_samples += sum(len(x) for x in self.held[release:])//2
-                self.held = []
-            self.quiet = 0
-            out.append(chunk)
+        msq = float(np.mean(wave**2))
+        audible = msq >= self.threshold_squared
+        if not self.held:
+            if audible:
+                self.speech_peak_sq = max(self.speech_peak_sq, msq)
+                self.quiet = 0
+                out.append(chunk)
+                return
+            self.quiet += 1
+            if self.quiet <= self.keep:
+                out.append(chunk)
+            else:
+                self.held.append(chunk)
             return
-        self.quiet += 1
-        if self.quiet <= self.keep:
-            out.append(chunk)
-        else:
+        if audible:
+            self.probe.append(chunk)
+            self.probe_audible += 1
+            self.probe_quiet = 0
+            self.probe_peak_sq = max(self.probe_peak_sq, msq)
+            if self._probe_is_speech():
+                self._release_probe(out)
+            return
+        if not self.probe:
+            self.quiet += 1
             self.held.append(chunk)
+            return
+        self.probe.append(chunk)
+        self.probe_quiet += 1
+        if self.probe_quiet >= self.burst_gap_windows:
+            # A short, weak burst inside a long pause: it becomes part of the pause.
+            self.held.extend(b'\0'*len(x) for x in self.probe)
+            self.quiet += len(self.probe)
+            self._reset_probe()
 
     def feed(self, pcm):
         if len(pcm) % 2:
@@ -74,13 +176,15 @@ class SilenceCap:
         return [b''.join(out)] if out else []
 
     def finish(self):
-        dropped = sum(len(x) for x in self.held)//2
-        if self.held and self.carry:
+        # An unconfirmed probe here is short and weak (anything else was released).
+        dropped = (sum(len(x) for x in self.held)+sum(len(x) for x in self.probe))//2
+        if (self.held or self.probe) and self.carry:
             dropped += len(self.carry)//2  # a partial quiet window after held quiet
             self.carry = b''
         self.dropped_samples += dropped
         self.tail_dropped_samples = dropped
         self.held = []
+        self._reset_probe()
         out, self.carry = self.carry, b''
         return [out] if out else []
 

@@ -52,3 +52,38 @@ def test_boundary_with_cap_reports_dropped_samples():
     assert len(out) == len(tone(.5)) + len(quiet(.35))
     assert boundary.dropped_samples == round(1.65 * RATE)
     assert boundary.trailing_ms == 250  # tail window is at most 250 ms by design
+
+
+def test_trailing_noise_burst_after_held_silence_is_dropped():
+    speech = tone(.6, amplitude=.25)
+    tail_burst = tone(.12, amplitude=.03)  # short/weak pre-EOS breath or pop after 0.9s silence
+    out = run(SilenceCap(keep_ms=350, pause_ms=1000), speech + quiet(.9) + tail_burst)
+    assert out == speech + quiet(.35)
+
+
+def test_weak_mid_pause_noise_burst_is_silenced_inside_capped_pause():
+    first, second = tone(.4, amplitude=.25), tone(.5, amplitude=.25)
+    mid_noise = tone(.10, amplitude=.02)  # weak hum inside a long pause
+    out = run(SilenceCap(keep_ms=350, pause_ms=1000), first + quiet(.6) + mid_noise + quiet(.4) + second)
+    assert out == first + quiet(1.0) + second
+
+
+def test_short_last_word_after_a_long_pause_is_kept():
+    speech, word = tone(.6, amplitude=.25), tone(.15, amplitude=.25)  # a 150 ms "好" after a pause
+    out = run(SilenceCap(keep_ms=350, pause_ms=1000), speech + quiet(.5) + word)
+    assert out == speech + quiet(.5) + word
+
+
+def test_soft_sigh_or_whisper_after_a_long_pause_is_kept():
+    speech, sigh = tone(.6, amplitude=.25), tone(.6, amplitude=.03)  # 18 dB under the peak, but long
+    out = run(SilenceCap(keep_ms=350, pause_ms=1000), speech + quiet(.5) + sigh)
+    assert out == speech + quiet(.5) + sigh
+    whisper, loud = tone(1.0, amplitude=.025), tone(.4, amplitude=.25)
+    out = run(SilenceCap(keep_ms=350, pause_ms=1000), speech + quiet(.45) + whisper + quiet(.2) + loud)
+    assert out == speech + quiet(.45) + whisper + quiet(.2) + loud
+
+
+def test_loud_click_shorter_than_30ms_before_the_end_is_dropped():
+    speech = tone(.6, amplitude=.25)
+    out = run(SilenceCap(keep_ms=350, pause_ms=1000), speech + quiet(.9) + tone(.02, amplitude=.25))
+    assert out == speech + quiet(.35)

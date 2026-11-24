@@ -851,7 +851,7 @@ def _speech_splitter():
     from .tts import SpeechSplitter
     if models.active_tts == 'tts-breeze':
         from .breeze_options import text
-        return SpeechSplitter(normalizer=text)
+        return SpeechSplitter(normalizer=text, merge_short_interjections=True)
     return SpeechSplitter()
 
 
