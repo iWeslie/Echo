@@ -120,7 +120,7 @@ struct PlaygroundView: View {
     .onChange(of: store.compactNavigationExpanded, initial: true) { _, expanded in
       if expanded { inspecting = false }
     }
-    .task(id: "\(engine.health != nil)|\(store.synthesizing)|\(store.conversing)|\(store.recording)|\(store.selectedVoice)") {
+    .task(id: "\(engine.health != nil)|\(store.trainingBreeze)|\(store.synthesizing)|\(store.conversing)|\(store.recording)|\(store.selectedVoice)") {
       // 试听 speaks with Qwen; come back to it once the engine is idle, on the model the
       // selected voice's fine-tune needs.
       if engine.health != nil { await store.ensureSpeechFamily(breeze: false) }

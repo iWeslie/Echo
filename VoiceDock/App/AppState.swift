@@ -59,6 +59,9 @@ import SwiftUI
   @Published var selectedTTSModel = "tts-quality"
   @Published var switchingSpeechModel = false
   @Published var trainingBreeze = false
+  private var loadingTTSModel: String?
+  private var targetTTSModel: String?
+  private var speechModelTask: Task<Void, Never>?
   @Published var breezeOptions = BreezeOptions() {
     didSet { if oldValue != breezeOptions { saveSpeechOptionsSoon() } }
   }
@@ -288,7 +291,7 @@ import SwiftUI
         // Only cached local models; warmup neither records nor downloads.
         await self?.prepareRecognition()
       }
-    } catch { self.error = error.localizedDescription }
+    } catch { if !Self.isCancellation(error) { self.error = error.localizedDescription } }
   }
   func exportDebugReport(includeText: Bool) async throws -> URL {
     await dictationDiagnostics.flush()
@@ -322,6 +325,14 @@ import SwiftUI
       if Task.isCancelled { break }
     }
   }
+  static func isCancellation(_ error: Error) -> Bool {
+    if error is CancellationError { return true }
+    if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+    let nsError = error as NSError
+    if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled { return true }
+    if nsError.domain == "Swift.CancellationError" { return true }
+    return false
+  }
   func refresh() async {
     do {
       engine.health = try await engine.get("/v1/health")
@@ -335,18 +346,16 @@ import SwiftUI
       }
       if !switchingSpeechModel { selectedTTSModel = engine.health?.active_tts ?? selectedTTSModel }
       if !speechSettingsLoaded { await loadSpeechSettings() }
-    } catch { self.error = error.localizedDescription }
+    } catch { if !Self.isCancellation(error) { self.error = error.localizedDescription } }
     permissions.refresh()
   }
   func perform(_ work: @MainActor () async throws -> Void) async {
     do { try await work() }
-    catch is CancellationError { }
-    catch let error as URLError where error.code == .cancelled { }
-    catch { self.error = error.localizedDescription }
+    catch { if !Self.isCancellation(error) { self.error = error.localizedDescription } }
   }
   func loadSpeechSettings() async {
     guard let value = try? await engine.raw("/v1/config", method: "GET") else { return }
-    selectedTTSModel = value["tts_model"] as? String ?? selectedTTSModel
+    if !switchingSpeechModel { selectedTTSModel = value["tts_model"] as? String ?? selectedTTSModel }
     if let raw = value["breeze"], let data = try? JSONSerialization.data(withJSONObject: raw),
       let options = try? JSONDecoder().decode(BreezeOptions.self, from: data) {
       speechSettingsLoaded = false
@@ -361,32 +370,74 @@ import SwiftUI
       do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
       guard let self, !Task.isCancelled else { return }
       do { _ = try await engine.raw("/v1/config", body: ["breeze": breezeOptions.dictionary]) }
-      catch { self.error = error.localizedDescription }
+      catch { if !Self.isCancellation(error) { self.error = error.localizedDescription } }
     }
   }
   func selectTTSModel(_ id: String) async {
-    guard !switchingSpeechModel, !trainingBreeze, !recording, !synthesizing, !conversing,
-      let model = engine.health?.models.first(where: { $0.id == id && $0.role == "tts" })
+    guard !trainingBreeze, !recording, !synthesizing, !conversing,
+      engine.health?.models.contains(where: { $0.id == id && $0.role == "tts" }) == true
     else { return }
-    let previous = selectedTTSModel
+    if loadingTTSModel == id {
+      targetTTSModel = nil
+      if let task = speechModelTask { await task.value }
+      return
+    }
+    targetTTSModel = id
+    if let task = speechModelTask {
+      await task.value
+      return
+    }
     switchingSpeechModel = true
-    defer { switchingSpeechModel = false }
-    do {
-      if model.state == "missing" || model.state == "error" {
-        let job: Job = try await engine.call("/v1/models/\(id)/download", method: "POST", body: [:])
-        try await engine.awaitJob(job) { activeJob = $0 }
+    let task = Task<Void, Never> { @MainActor [weak self] in
+      await self?.runSpeechModelSwitchLoop()
+    }
+    speechModelTask = task
+    await task.value
+  }
+  private func runSpeechModelSwitchLoop() async {
+    switchingSpeechModel = true
+    defer {
+      switchingSpeechModel = false
+      loadingTTSModel = nil
+      targetTTSModel = nil
+      speechModelTask = nil
+    }
+    while let id = targetTTSModel {
+      targetTTSModel = nil
+      guard !trainingBreeze, !recording, !synthesizing, !conversing,
+        let model = engine.health?.models.first(where: { $0.id == id && $0.role == "tts" })
+      else { break }
+      if selectedTTSModel == id, engine.health?.active_tts == id, model.state == "loaded" {
+        continue
       }
-      guard !recording && !synthesizing && !conversing else { return }
-      _ = try await engine.raw("/v1/config", body: ["tts_model": id])
-      let job: Job = try await engine.call("/v1/models/\(id)/load", method: "POST", body: [:])
-      try await engine.awaitJob(job) { activeJob = $0 }
-      selectedTTSModel = id
-      if id != Self.breezeTTSModel { UserDefaults.standard.set(id, forKey: "qwenTTSModel") }
-      await refresh()
-    } catch {
-      _ = try? await engine.raw("/v1/config", body: ["tts_model": previous])
-      selectedTTSModel = previous
-      self.error = error.localizedDescription
+      let previous = selectedTTSModel
+      loadingTTSModel = id
+      do {
+        if model.state == "missing" || model.state == "error" {
+          let job: Job = try await engine.call("/v1/models/\(id)/download", method: "POST", body: [:])
+          try await engine.awaitJob(job) { activeJob = $0 }
+        }
+        guard !recording && !synthesizing && !conversing else { break }
+        _ = try await engine.raw("/v1/config", body: ["tts_model": id])
+        let job: Job = try await engine.call("/v1/models/\(id)/load", method: "POST", body: [:])
+        try await engine.awaitJob(job) { activeJob = $0 }
+        selectedTTSModel = id
+        loadingTTSModel = nil
+        if id != Self.breezeTTSModel { UserDefaults.standard.set(id, forKey: "qwenTTSModel") }
+        if let next = targetTTSModel, next != id {
+          engine.health = try? await engine.get("/v1/health")
+        } else {
+          await refresh()
+        }
+      } catch {
+        loadingTTSModel = nil
+        _ = try? await engine.raw("/v1/config", body: ["tts_model": previous])
+        selectedTTSModel = previous
+        if !Self.isCancellation(error) {
+          self.error = error.localizedDescription
+        }
+        break
+      }
     }
   }
   static let breezeTTSModel = "tts-breeze"
@@ -400,8 +451,12 @@ import SwiftUI
   /// (the engine keeps one speech model resident), restoring the last Qwen model the user picked.
   func ensureSpeechFamily(breeze: Bool) async {
     let target = breeze ? Self.breezeTTSModel : qwenModel(for: selectedVoice)
-    guard (selectedTTSModel == Self.breezeTTSModel) != breeze || (!breeze && selectedTTSModel != target)
-    else { return }
+    let current = targetTTSModel ?? loadingTTSModel ?? selectedTTSModel
+    guard (current == Self.breezeTTSModel) != breeze || (!breeze && current != target)
+    else {
+      if let task = speechModelTask { await task.value }
+      return
+    }
     await selectTTSModel(target)
   }
   /// A voice whose Qwen fine-tune pins a model (weslie2: tts-quality) can only speak there;
@@ -1003,7 +1058,7 @@ import SwiftUI
       }
     } catch {
       guard speechGeneration == generation else { return }
-      self.error = error.localizedDescription
+      if !Self.isCancellation(error) { self.error = error.localizedDescription }
       playback.stop()
       synthesizing = false
       preparingSpeech = false
@@ -1121,7 +1176,7 @@ import SwiftUI
       playback.finishSentences()
     } catch {
       guard speechGeneration == generation else { return }
-      self.error = error.localizedDescription
+      if !Self.isCancellation(error) { self.error = error.localizedDescription }
       playback.stop()
       finishSentenceSpeech()
     }
@@ -1263,7 +1318,7 @@ import SwiftUI
       guard conversationGeneration == generation else { return }
       setConversationMicrophone(false)
       playback.stop()
-      self.error = error.localizedDescription
+      if !Self.isCancellation(error) { self.error = error.localizedDescription }
       conversing = false
       conversationStage = "连接已结束"
     }

@@ -64,7 +64,7 @@ struct AdvancedPlaygroundView: View {
       BreezeStudioPanel(text: $text, volume: $volume)
         .frame(minWidth: 300, idealWidth: 350, maxWidth: 420, maxHeight: .infinity)
     }
-    .task(id: "\(engine.health != nil)|\(store.synthesizing)|\(store.conversing)|\(store.recording)") {
+    .task(id: "\(engine.health != nil)|\(store.trainingBreeze)|\(store.synthesizing)|\(store.conversing)|\(store.recording)") {
       if engine.health != nil { await store.ensureSpeechFamily(breeze: true) }
     }
     .navigationSubtitle(status)

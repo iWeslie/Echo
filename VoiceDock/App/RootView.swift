@@ -255,7 +255,8 @@ struct SettingsButton: View {
 
 @MainActor
 func withLocalError(_ failure: Binding<String?>, operation: () async throws -> Void) async {
-  do { try await operation() } catch { failure.wrappedValue = error.localizedDescription }
+  do { try await operation() }
+  catch { if !AppState.isCancellation(error) { failure.wrappedValue = error.localizedDescription } }
 }
 extension View {
   func localFailure(_ failure: Binding<String?>) -> some View {
