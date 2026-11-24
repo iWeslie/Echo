@@ -6,5 +6,6 @@
 - 实验、训练、合成只在 `DevAssets/` 上做（`VOICEDOCK_DATA=<仓库>/DevAssets`）；`Assets/` 是用户正在用的正式数据，`.signing/` 不读不改。
 - 所有测试静音；不用剪贴板；不索要云凭据或 API Key。
 - 删除只移到 `~/.Trash`；提交前先问用户，按主题分次提交，不 push。
+- 新版通过验证后直接替换并打开 `/Applications/VoiceDock.app`。只在 Applications 保留这一份正式安装版，旧版和额外的完整打包副本移到 `~/.Trash`。
 - 不降低 Breeze 精度、码本、音色或语速来换指标；如实报告做了什么、验证了什么、还缺什么。
 - 和用户用中文沟通。
