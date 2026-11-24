@@ -658,6 +658,7 @@ final class SiriWaveIOS9Tests: XCTestCase {
   let interactions = DictationCaretInteractions()
   var sends = 0
   var deletions = 0
+  var ignoresBackspaces = false
   var acknowledge = true
   var delayReads = 0
   var pendingText = ""
@@ -680,6 +681,7 @@ final class SiriWaveIOS9Tests: XCTestCase {
     value.replaceSubrange(range, with: text); caret += text.utf16.count; selectionLength = 0; return true
   }
   func delete(_ count: Int) -> Bool {
+    if ignoresBackspaces { deletions += count; return true }
     guard let end = Range(NSRange(location: caret, length: 0), in: value)?.lowerBound else { return false }
     let prefix = String(value[..<end])
     guard count <= prefix.count else { return false }
@@ -687,11 +689,13 @@ final class SiriWaveIOS9Tests: XCTestCase {
     let start = value.index(end, offsetBy: -count)
     value.removeSubrange(start..<end); caret -= removed.utf16.count; deletions += count; return true
   }
-  func writer(predictedCaret: Int? = nil, predictedSelectionLength: Int = 0) throws -> CaretOwnedDictationWriter {
+  func writer(predictedCaret: Int? = nil, predictedSelectionLength: Int = 0,
+              application: String = "") throws -> CaretOwnedDictationWriter {
     let generation = interactions.generation
     let revision = try XCTUnwrap(TrackedTextRevision(value: value,
       range: NSRange(location: predictedCaret ?? caret, length: predictedSelectionLength)))
     return CaretOwnedDictationWriter(revision: revision,
+      commitsFinalOnly: DictationKeyboardCompatibility.commitsFinalOnly(application: application),
       allowed: { self.focused && self.interactions.generation == generation },
       read: {
         if self.unavailableReads > 0 { self.unavailableReads -= 1; return .unavailable }
@@ -705,6 +709,57 @@ final class SiriWaveIOS9Tests: XCTestCase {
 }
 
 extension LiveDictationTests {
+  @MainActor func testGeminiFinishesAnUtteranceInOneVerifiedWriteWhenBackspacesAreIgnored() async throws {
+    let editor = CaretEditorFixture(prefix: "已有的草稿：", suffix: "。后文仍然保留")
+    editor.ignoresBackspaces = true
+    let oldWriter = try editor.writer()
+    let first = await oldWriter.update("开头")
+    XCTAssertTrue(first)
+    let stalled = await oldWriter.update("修正后的完整段落", finalizing: true)
+    XCTAssertFalse(stalled)
+    XCTAssertEqual(oldWriter.status, "target_value_diverged")
+    XCTAssertGreaterThan(editor.deletions, 0)
+
+    let gemini = CaretEditorFixture(prefix: "已有的草稿：", suffix: "。后文仍然保留")
+    gemini.ignoresBackspaces = true
+    gemini.delayReads = 5
+    let writer = try gemini.writer(application: "com.google.GeminiMacOS")
+    for partial in ["开头", "开头有几个字", "修正后的内容"] {
+      let waiting = await writer.update(partial)
+      XCTAssertTrue(waiting)
+    }
+    XCTAssertEqual(writer.status, "waiting_for_final")
+    XCTAssertEqual(gemini.value, "已有的草稿：。后文仍然保留")
+    XCTAssertEqual(gemini.sends, 0)
+
+    let text = "修正后的完整段落，插入中文、English 和表情 👋，长度超过一次 Unicode 事件"
+    let final = await writer.update(text, finalizing: true)
+    XCTAssertTrue(final)
+    XCTAssertEqual(writer.status, "keyboard_revision_verified")
+    XCTAssertEqual(gemini.value, "已有的草稿：" + text + "。后文仍然保留")
+    XCTAssertEqual(gemini.events.filter { $0.kind == .confirmed }.map(\.text), [text])
+    XCTAssertEqual(gemini.sends, 1)
+    XCTAssertEqual(gemini.deletions, 0)
+    let late = await writer.update("迟到的第二份结果", finalizing: true)
+    XCTAssertFalse(late)
+    XCTAssertEqual(gemini.sends, 1)
+    XCTAssertEqual(gemini.deletions, 0)
+  }
+
+  @MainActor func testGeminiFinalCommitDoesNotFollowAUserCaretMove() async throws {
+    let editor = CaretEditorFixture()
+    let writer = try editor.writer(application: "com.google.GeminiMacOS")
+    let partial = await writer.update("部分听写")
+    XCTAssertTrue(partial)
+    editor.interactions.invalidate()
+    let final = await writer.update("说完之后的完整文本", finalizing: true)
+    XCTAssertFalse(final)
+    XCTAssertEqual(writer.status, "caret_or_focus_changed")
+    XCTAssertEqual(editor.sends, 0)
+    XCTAssertEqual(editor.deletions, 0)
+    XCTAssertEqual(editor.value, "原文：。后文")
+  }
+
   @MainActor func testTransientEditorReadFailureKeepsLatestWholeHypothesisWithoutResending() async throws {
     let editor = CaretEditorFixture(); editor.unavailableReads = 2
     let writer = try editor.writer()

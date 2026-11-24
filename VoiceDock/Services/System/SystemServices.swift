@@ -481,7 +481,12 @@ final class DictationCommitWindow: @unchecked Sendable {
     held.removeAll()
     lock.unlock()
     if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
-    if !events.isEmpty { replay(events) }
+    if !events.isEmpty {
+      // The input monitor ignored these real keys while they were deferred.
+      // A final result arriving after replay no longer owns the old caret.
+      DictationCaretInteractions.shared.invalidate()
+      replay(events)
+    }
   }
 
   /// True when the physical monitor should treat this key as already handled:
@@ -738,12 +743,14 @@ struct DictationFocusLookup: @unchecked Sendable {
   private var focusFault: DictationFocusFault?
   private(set) var focusRecoveryObservation: [String: Int] = [:]
   var preparationRefreshes: Int { preparation.refreshes }
+  var commitsFinalOnly: Bool { DictationKeyboardCompatibility.commitsFinalOnly(application: bundleIdentifier) }
   var targetPreparation: [String: Int] {
     ["caret_owned_keyboard": caretWriter == nil ? 0 : 1,
      "tracked_revision": revision == nil ? 0 : 1,
      "initial_selection_location": initialRange?.location ?? -1,
      "initial_selection_length": initialRange?.length ?? -1,
-     "input_method": rule.method == "ax" ? 1 : rule.method == "unicode" ? 2 : rule.method == "auto" ? 0 : 3]
+     "input_method": rule.method == "ax" ? 1 : rule.method == "unicode" ? 2 : rule.method == "auto" ? 0 : 3,
+     "final_only_commit": commitsFinalOnly ? 1 : 0]
   }
   private var focusObservation: [String: Int] = [:]
   private(set) var liveRevisionStatus = "not_attempted"
@@ -869,6 +876,16 @@ struct DictationFocusLookup: @unchecked Sendable {
   }
   func reviseLive(_ text: String, cancelling: Bool = false, finalizing: Bool = false) async -> LiveRevisionResult {
     guard rule.enabled else { return blocked("application_disabled") }
+    if commitsFinalOnly {
+      if !finalizing { return .updated }
+      if text.isEmpty {
+        liveRevisionStatus = "verified_unchanged"
+        return .updated
+      }
+      guard focusRecovery?.caretGeneration == DictationCaretInteractions.shared.generation else {
+        return blocked("caret_or_focus_changed")
+      }
+    }
     if !cancelling, !text.isEmpty, target == nil, canRecoverMissingFocus {
       let identity = targetIdentity
       let epoch = revisionEpoch
@@ -882,6 +899,7 @@ struct DictationFocusLookup: @unchecked Sendable {
     }
     guard let target, revision != nil,
       ["auto", "ax", "unicode"].contains(rule.method), !writeFailed else {
+      if commitsFinalOnly { return blocked("target_not_verifiable") }
       return liveRevisionChosen ? .blocked : .unsupported
     }
     if let writer = caretWriter {
@@ -900,7 +918,9 @@ struct DictationFocusLookup: @unchecked Sendable {
     let canWriteAX = !axWriteUnavailable && rule.method == "ax"
       && AXUIElementIsAttributeSettable(target, kAXSelectedTextAttribute as CFString, &textSettable) == .success
       && textSettable.boolValue
-    guard canWriteAX || rule.method != "ax" else { return .unsupported }
+    guard canWriteAX || rule.method != "ax" else {
+      return commitsFinalOnly ? blocked("ax_text_not_writable") : .unsupported
+    }
     guard stillFocused(target) else { return blocked("focus_changed") }
     switch await settlePending(in: target, attempts: finalizing || cancelling ? 20 : 1) {
     case .ready: break
@@ -1079,6 +1099,7 @@ struct DictationFocusLookup: @unchecked Sendable {
       && !liveRevisionWritten && !writeFailed && !secure
   }
   func prepareFinalTarget() async {
+    if commitsFinalOnly { liveRevisionChosen = true }
     guard canRecoverMissingFocus else { return }
     let identity = targetIdentity
     let epoch = revisionEpoch
@@ -1189,7 +1210,7 @@ struct DictationFocusLookup: @unchecked Sendable {
           let revision {
           let identity = targetIdentity
           let reader = FocusedEditorReader(element: element, pid: targetPID, placeholder: targetPlaceholder)
-          caretWriter = CaretOwnedDictationWriter(revision: revision,
+          caretWriter = CaretOwnedDictationWriter(revision: revision, commitsFinalOnly: commitsFinalOnly,
             allowed: { [weak self] in
               guard let self, self.targetIdentity == identity,
                 DictationCaretInteractions.shared.generation == interaction else { return false }

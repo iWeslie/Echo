@@ -503,6 +503,12 @@ enum DictationKeyboardCompatibility {
   static func usesOwnedCaret(application: String, method: String) -> Bool {
     ["auto", "unicode"].contains(method)
   }
+
+  static func commitsFinalOnly(application: String) -> Bool {
+    // Gemini can acknowledge the first Unicode insertion and then diverge
+    // when a partial is revised with synthetic backspaces.
+    application == "com.google.GeminiMacOS"
+  }
 }
 
 /// Request the app-level accessibility bridge only for a known Chromium host.
@@ -670,8 +676,8 @@ final class DictationCaretInteractions: @unchecked Sendable {
   func invalidate() { lock.lock(); version &+= 1; lock.unlock() }
 }
 
-/// Keyboard-tail revisions for QQ: no AX range setters or selection polling.
-/// Text is still read back exactly; no ambiguous send is ever retried.
+/// Keyboard-tail revisions using exact editor readback. Hosts that cannot
+/// revise a tail safely receive a single verified final insertion.
 @MainActor final class CaretOwnedDictationWriter {
   private(set) var revision: TrackedTextRevision
   private(set) var status = "not_attempted"
@@ -691,9 +697,12 @@ final class DictationCaretInteractions: @unchecked Sendable {
   private let type: (String) -> Bool
   private let delete: (Int) -> Bool
   private let event: (DictationWriteEvent) -> Void
-  init(revision: TrackedTextRevision, allowed: @escaping () -> Bool, read: @escaping () async -> DictationEditorSnapshot,
+  private let commitsFinalOnly: Bool
+  init(revision: TrackedTextRevision, commitsFinalOnly: Bool = false,
+       allowed: @escaping () -> Bool, read: @escaping () async -> DictationEditorSnapshot,
        type: @escaping (String) -> Bool, delete: @escaping (Int) -> Bool,
        event: @escaping (DictationWriteEvent) -> Void) {
+    self.commitsFinalOnly = commitsFinalOnly
     self.revision = revision; self.allowed = allowed; self.read = read
     self.type = type; self.delete = delete; self.event = event
   }
@@ -781,6 +790,10 @@ final class DictationCaretInteractions: @unchecked Sendable {
     return false
   }
   func update(_ text: String, finalizing: Bool = false, cancelling: Bool = false) async -> Bool {
+    if commitsFinalOnly && !finalizing {
+      if !hasSent { status = "waiting_for_final" }
+      return !failed
+    }
     // The final result usually equals the text already confirmed in the editor.
     // A Return or click right after release must not turn that into a failure.
     if finalizing, pending == nil, hasConfirmed,
@@ -796,6 +809,7 @@ final class DictationCaretInteractions: @unchecked Sendable {
       if !failed && (finalizing || cancelling) { return block("editor_write_timeout") }
       return !failed
     }
+    if commitsFinalOnly && hasSent { return block("final_write_already_issued") }
     if !hasSent && text.isEmpty { status = "verified_unchanged"; return true }
     var observed: String?
     if settlingWrite {
@@ -835,7 +849,7 @@ final class DictationCaretInteractions: @unchecked Sendable {
     let count = firstKeyboardWrite ? 0 : value[span].count
     guard count <= 4096, !Task.isCancelled, isAllowed() else { return block("caret_or_focus_changed") }
     pending = PendingDictationWrite(before: revision, mutation: mutation,
-      issuedAt: ProcessInfo.processInfo.systemUptime, allowsInitialValueRefresh: !hasConfirmed,
+      issuedAt: ProcessInfo.processInfo.systemUptime, allowsInitialValueRefresh: !hasConfirmed && !commitsFinalOnly,
       allowsIntermediateKeyboardInput: true, allowsOwnedCaretRelocation: true,
       allowsFirstKeyboardInsertion: firstKeyboardWrite)
     pendingTrace = !cancelling

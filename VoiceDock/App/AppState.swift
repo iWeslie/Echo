@@ -810,6 +810,10 @@ import SwiftUI
     }
   }
   private func applyDictationPartial(_ text: String, stableScalars: Int, insert: Bool, generation: UUID) async {
+    if insert && (insertion.commitsFinalOnly || dictationMode == "final") {
+      dictationDiagnostics.partial(characters: text.count, insertion: "waiting_for_final", writeDurationMS: 0)
+      return
+    }
     let began = ProcessInfo.processInfo.systemUptime
     var liveHandled = false
     if insert && dictationMode == "stream" {

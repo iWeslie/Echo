@@ -162,6 +162,9 @@ final class PhysicalDictationTrace: @unchecked Sendable {
     await textTrace?.flush()
   }
   func writeEvent(_ event: DictationWriteEvent) {
+    if event.kind == .confirmed, started > 0, state["first_verified_write_ms"] == nil {
+      state["first_verified_write_ms"] = (ProcessInfo.processInfo.systemUptime - started) * 1000
+    }
     textTrace?.record(event.kind.rawValue, text: event.text, status: event.status)
   }
   func recognizedFinal(_ text: String) { textTrace?.record("recognized_final", text: text) }
@@ -287,7 +290,7 @@ final class PhysicalDictationTrace: @unchecked Sendable {
   }
   func partial(characters: Int, insertion: String, writeDurationMS: Double) {
     if state["first_write_issue"] == nil,
-      !["paste_revision_verified", "keyboard_revision_verified", "ax_write_verified", "verified_unchanged", "waiting_for_editor", "waiting_for_focus", "fallback_write_sent", "direct_write_sent", "copied"].contains(insertion) {
+      !["paste_revision_verified", "keyboard_revision_verified", "ax_write_verified", "verified_unchanged", "waiting_for_editor", "waiting_for_focus", "waiting_for_final", "fallback_write_sent", "direct_write_sent", "copied"].contains(insertion) {
       state["first_write_issue"] = insertion
     }
     state["max_write_ms"] = max(state["max_write_ms"] as? Double ?? 0, writeDurationMS)

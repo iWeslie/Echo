@@ -812,10 +812,13 @@ final class DictationCommitWindowTests: XCTestCase {
   func testHeldKeysAreReplayedWithinTheLimitWithoutAFinal() {
     let window = DictationCommitWindow()
     let replayed = expectation(description: "replayed by the time limit")
+    let ownership = DictationCaretInteractions.shared.generation
     window.replay = { events in XCTAssertEqual(events.count, 1); replayed.fulfill() }
     window.begin()
     XCTAssertTrue(window.hold(key(76, down: true), type: .keyDown))
+    XCTAssertEqual(DictationCaretInteractions.shared.generation, ownership)
     wait(for: [replayed], timeout: DictationCommitWindow.limit + 1)
+    XCTAssertNotEqual(DictationCaretInteractions.shared.generation, ownership)
   }
 
   func testOwnReplayedEventsAreNeverHeldAgain() {
