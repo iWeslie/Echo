@@ -58,6 +58,7 @@ import SwiftUI
   @Published var voices: [Voice] = []
   @Published var selectedTTSModel = "tts-quality"
   @Published var switchingSpeechModel = false
+  @Published var switchingASRModel = false
   @Published var trainingBreeze = false
   private var loadingTTSModel: String?
   private var targetTTSModel: String?
@@ -1388,9 +1389,28 @@ import SwiftUI
     conversing = false
     conversationStage = "准备就绪"
   }
+  /// 听写识别模型: saves the choice in the engine's settings (so it survives a restart)
+  /// and warms the new model, which replaces the old one in memory.
+  func selectASRModel(_ id: String) async {
+    guard !switchingASRModel, !recording, !conversing, engine.health?.active_asr != id,
+      let model = engine.health?.models.first(where: { $0.id == id && $0.role == "asr" }),
+      model.state != "missing", model.state != "error"
+    else { return }
+    switchingASRModel = true
+    defer { switchingASRModel = false }
+    await perform {
+      _ = try await engine.raw("/v1/config", body: ["asr_model": id])
+      await prepareRecognition()
+      await refresh()
+    }
+  }
   func runModel(_ model: EngineModel, action: String) async {
     if model.role == "tts" && action == "load" {
       await selectTTSModel(model.id)
+      return
+    }
+    if model.role == "asr" && action == "load" {
+      await selectASRModel(model.id)
       return
     }
     await perform {

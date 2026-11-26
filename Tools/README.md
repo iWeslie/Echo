@@ -69,3 +69,8 @@
 | `reference_rebind.py` | 用户有意更换参考录音后，把 `source-review.json` 和 `confirmed-material.json` 改绑到新参考录音。只改 `reference_sha256`，旧值记入 `reference_history`；同时补上合成参考录音每段的 `material_id`，并核对它的来源 |
 | `install_qwen_adapter.py` | 安装 `tts_voice_dataset_train.py` 训练出的千问微调：旧的微调目录保留，安装后用引擎自己的校验检查，不通过就自动回滚 |
 
+
+## 语音识别模型对比（2026-11-26）
+| 工具 | 用途 |
+|---|---|
+| `asr_model_bench.py` | 静音对比本地识别模型（默认 `asr-standard` 1.7B 和 `asr-light` 0.6B）：每个模型单独一个进程，走引擎的 `models.transcribe`，在 167 段真人确认原声（参考是字幕）和 4 组 Breeze 预设（44 句，含中英混说）上统计错字率、每段耗时、实时系数、加载后内存和峰值内存。结果在 `Artifacts/qa/asr-model-compare-2026-11/` |

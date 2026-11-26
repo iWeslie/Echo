@@ -405,6 +405,7 @@ struct SettingsView: View {
           }
         }
       }.disabled(store.recording || store.synthesizing || store.conversing)
+      ASRModelSection()
       Section("默认语音合成") {
         SpeechModelPicker()
         Text("对话使用这里选择的模型。试听固定使用千问；Breeze 的全部设置在“高级试听”。")
@@ -769,4 +770,54 @@ private struct DebugPerformanceRows: View {
     LabeledContent("界面内存", value: debug.residentMB > 0 ? MemoryHistoryReport.size(debug.residentMB) : "等待采样")
     LabeledContent("最近主线程延迟", value: String(format: "%.0f ms", debug.mainDelayMS))
   }
+}
+
+/// 听写识别模型: which Qwen3-ASR size Fn dictation and 对话 use. Independent of the
+/// memory profile above (which also changes the speech model).
+struct ASRModelSection: View {
+  @EnvironmentObject private var store: AppState
+  @EnvironmentObject private var engine: EngineClient
+  private var models: [EngineModel] { (engine.health?.models ?? []).filter { $0.role == "asr" } }
+  private var usable: [EngineModel] { models.filter { !["missing", "error"].contains($0.state) } }
+  private var active: String { engine.health?.active_asr ?? "asr-standard" }
+  static func summary(_ id: String) -> String {
+    switch id {
+    case "asr-standard": return "更准 · 约 2.8 GB"
+    case "asr-light": return "省内存、更快 · 约 1.4 GB"
+    default: return ""
+    }
+  }
+  var body: some View {
+    Section {
+      Picker("听写识别模型", selection: Binding(get: { active }, set: { value in
+        Task { await store.selectASRModel(value) }
+      })) {
+        ForEach(usable) { model in
+          let note = Self.summary(model.id)
+          Text(note.isEmpty ? model.name : "\(model.name) · \(note)").tag(model.id)
+        }
+        if !usable.contains(where: { $0.id == active }) {
+          Text(models.first(where: { $0.id == active })?.name ?? active).tag(active)
+        }
+      }
+      .disabled(store.switchingASRModel || store.recording || store.conversing || usable.count < 2)
+      .accessibilityIdentifier("asrModelPicker")
+      if store.switchingASRModel {
+        HStack(spacing: 8) {
+          ProgressView().controlSize(.small)
+          Text("正在切换并预热识别模型…").foregroundStyle(.secondary)
+        }.font(.caption)
+      }
+      let missing = models.filter { ["missing", "error"].contains($0.state) }.map(\.name)
+      if !missing.isEmpty {
+        Text("还没下载：\(missing.joined(separator: "、"))。可在下方“语音识别”里下载后再选。")
+          .font(.caption).foregroundStyle(.secondary)
+      }
+    } header: {
+      Text("听写识别")
+    } footer: {
+      Text(ASRModelSection.footer).font(.caption).foregroundStyle(.secondary)
+    }
+  }
+  static let footer = "Fn 听写和对话都用这里选的模型，切换后旧模型会从内存释放。2026-11 在本机实测（211 段中文和中英混说）：0.6B 内存约为 1.7B 的一半、识别快约 40%，错字率 5.4% 对 4.9%，同音字和人名更容易出错。"
 }

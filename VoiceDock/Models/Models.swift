@@ -28,6 +28,8 @@ struct Health: Codable, Sendable {
   let memory_mb: Double
   let data_root: String
   var active_tts: String? = nil
+  /// The recognition model Fn dictation and 对话 use (asr-standard 1.7B / asr-light 0.6B).
+  var active_asr: String? = nil
   var context_correction: ContextCorrection? = nil
 }
 struct Voice: Codable, Identifiable, Sendable {

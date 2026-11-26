@@ -149,6 +149,7 @@ def health():
         contract_version="1.0.0",
         models=catalog,
         active_tts=models.active_tts,
+        active_asr=models.active_asr,
         memory_mb=physical or resident_mb(round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1048576,1)),
         context_correction=dict(ready=correction_worker.ready or models.active_llm in models.loaded,
             available=any(x['id']==models.active_llm and x.get('state') in ['installed','loaded'] for x in catalog),

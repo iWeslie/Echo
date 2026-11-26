@@ -986,3 +986,18 @@ def test_breeze_lane_stream_keeps_sentence_order_events_and_fallback(monkeypatch
         assert [c for c in calls if c[0] == 'scalar'] == [('scalar', t) for t in segments]
     else:
         assert calls == [('lanes', segments)]
+
+
+def test_asr_model_choice_is_saved_and_reported_in_health(monkeypatch):
+    """设置 → 听写识别: the choice persists in settings.json and health names the active model."""
+    from voicedock import server
+    before = client.get('/v1/config').json()['asr_model']
+    monkeypatch.setattr(server.models, 'active_asr', before)
+    try:
+        assert client.post('/v1/config', json={'asr_model': 'asr-light'}).status_code == 200
+        assert client.get('/v1/health').json()['active_asr'] == 'asr-light'
+        assert json.loads(server.CONFIG_PATH.read_text())['asr_model'] == 'asr-light'
+        assert client.post('/v1/config', json={'asr_model': 'not-a-model'}).status_code == 400
+        assert client.get('/v1/health').json()['active_asr'] == 'asr-light'
+    finally:
+        client.post('/v1/config', json={'asr_model': before})
