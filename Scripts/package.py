@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import shlex
 import shutil
 import subprocess
 
@@ -21,19 +22,54 @@ def local_signing_arguments():
     # VOICEDOCK_SIGNING_DIR at the existing .signing folder to keep TCC grants stable.
     configuration = Path(os.environ.get("VOICEDOCK_SIGNING_DIR", ROOT / ".signing")) / "identity.json"
     if not configuration.exists():
-        return ["--sign", "-"]
+        raise RuntimeError("The fixed local VoiceDock signing identity is required")
     identity = json.loads(configuration.read_text())
+
+    def signing_file(value):
+        path = Path(value)
+        if not path.is_file():
+            path = configuration.parent / path.name
+        if not path.is_file():
+            raise RuntimeError("A required file for the fixed local VoiceDock identity is missing")
+        return path
+
     # Keep the private key in an isolated local keychain. Never print its password,
     # including in CalledProcessError's command representation.
-    password = Path(identity["password_file"]).read_text().strip()
+    password = signing_file(identity["password_file"]).read_text().strip()
+    keychain = str(signing_file(identity["keychain"]))
     result = subprocess.run(
-        ["security", "unlock-keychain", "-p", password, identity["keychain"]],
+        ["security", "unlock-keychain", "-p", password, keychain],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
     if result.returncode:
         raise RuntimeError("Could not unlock the local VoiceDock signing keychain")
-    return ["--sign", identity["name"], "--keychain", identity["keychain"]]
+    return ["--sign", identity["name"], "--keychain", keychain]
+
+
+def sign_app(app):
+    identity = local_signing_arguments()
+    command = ["codesign", "--force", *identity, "--entitlements",
+               ROOT / "VoiceDock/Support/VoiceDock.entitlements", app]
+    attempt = subprocess.run(command, capture_output=True, text=True)
+    if attempt.returncode == 0:
+        return
+    if "no identity found" not in attempt.stderr:
+        raise RuntimeError(attempt.stderr.strip())
+
+    # A migrated keychain can be unlocked and still be invisible to codesign's
+    # identity lookup. Make it discoverable only while signing this bundle.
+    search = ["security", "list-keychains", "-d", "user"]
+    keychain = identity[-1]
+    previous = shlex.split(subprocess.check_output(search, text=True))
+    if keychain in previous:
+        raise RuntimeError(attempt.stderr.strip())
+    run([*search, "-s", *previous, keychain])
+    try:
+        run(command)
+    finally:
+        current = shlex.split(subprocess.check_output(search, text=True))
+        run([*search, "-s", *(item for item in current if item != keychain)])
 
 
 def dependencies(binary):
@@ -54,11 +90,13 @@ def bundle_ffmpeg(resources):
         if not source.exists(): raise RuntimeError("Run Scripts/build_ffmpeg.py first")
         shutil.copy2(source, target)
         queue.append(target)
-    opus = Path("/opt/homebrew/lib/libopus.0.dylib")
-    if opus.exists():
-        target = libraries / opus.name
-        shutil.copy2(opus.resolve(), target)
-        queue.append(target)
+    opus = ROOT / "Build/ffmpeg-runtime/lib/libopus.0.dylib"
+    if not opus.exists():
+        opus = Path("/opt/homebrew/lib/libopus.0.dylib")
+    opus = Path(os.environ.get("VOICEDOCK_OPUS", opus))
+    target = libraries / "libopus.0.dylib"
+    shutil.copy2(opus.resolve(strict=True), target)
+    queue.append(target)
     while queue:
         binary = queue.pop(0)
         if binary in processed:
@@ -101,6 +139,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dmg", action="store_true")
     parser.add_argument("--reuse-runtime", action="store_true")
+    parser.add_argument("--existing-project", action="store_true", help="Build the existing Xcode project without regenerating it")
     parser.add_argument("--build-version", help="Explicit monotonically increasing CFBundleVersion")
     parser.add_argument(
         "--data-root",
@@ -108,7 +147,8 @@ def main():
         help="Folder the installed app keeps its data in; pass an empty string for ~/Library/Application Support/VoiceDock",
     )
     args = parser.parse_args()
-    run(["xcodegen", "generate"], cwd=ROOT, stdout=subprocess.DEVNULL)
+    if not args.existing_project:
+        run(["xcodegen", "generate"], cwd=ROOT, stdout=subprocess.DEVNULL)
     with (OUT / "release-build.log").open("w") as log:
         run(
             [
@@ -224,17 +264,7 @@ def main():
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
-    run(
-        [
-            "codesign",
-            "--force",
-            *local_signing_arguments(),
-            "--entitlements",
-            ROOT / "VoiceDock/Support/VoiceDock.entitlements",
-            app,
-        ],
-        stdout=subprocess.DEVNULL,
-    )
+    sign_app(app)
     run(["codesign", "--verify", "--deep", "--strict", app])
     # Validate the embedded interpreter and library closure with the build environment removed.
     python_env = dict(
