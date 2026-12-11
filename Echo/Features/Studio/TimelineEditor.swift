@@ -210,8 +210,9 @@ struct TimelineEditor: View {
         Button(
           player.rate == 0 ? "播放" : "暂停", systemImage: player.rate == 0 ? "play.fill" : "pause.fill"
         ) { togglePlayback() }
+          .help("播放或暂停（空格）；J、K、L 控制回放，I、O 标记入点和出点")
         if !compactControls {
-          Text("J/K/L 回放 · I/O 入出点 · 拖动圈选").font(.caption).foregroundStyle(.secondary)
+          Text("拖动圈选").font(.caption).foregroundStyle(.secondary)
         } else if outPoint <= inPoint {
           Text("拖动选择对白，可多选短句").font(.caption).foregroundStyle(.secondary)
         }
@@ -223,14 +224,14 @@ struct TimelineEditor: View {
             Button("应用裁剪") { applyTrim() }.disabled(
               busy || outPoint - inPoint < 0.1 || outPoint - inPoint > 30)
           }
-          Button(compactControls ? "设为目标声音" : "建立种子片段") { createClip() }.disabled(
+          Button("设为目标声音") { createClip() }.disabled(
             busy || outPoint - inPoint < 0.1 || outPoint - inPoint > 30)
           Button {
             inPoint = 0
             outPoint = 0
           } label: {
             Image(systemName: "xmark.circle")
-          }.buttonStyle(.plain)
+          }.buttonStyle(.plain).accessibilityLabel("清除选区").help("清除选区")
         }
       }.controlSize(.small)
       if let error, window != nil {
@@ -484,10 +485,15 @@ struct StudioSourceTimeline: View {
           Label("范围",systemImage:"selection.pin.in.out").tag("range")
           Label("切分",systemImage:"scissors").tag("blade")
         }.pickerStyle(.segmented).labelsHidden().frame(width:210).disabled(busy || review)
+          .help("选择：点选或框选选区；范围：拖动圈出目标声音；切分：点击切开选区")
         Button("精确入点与出点",systemImage:"clock") { precision.toggle() }.labelStyle(.iconOnly)
           .disabled(busy || review).help("输入精确入点和出点").popover(isPresented:$precision) {
             VStack(alignment:.leading,spacing:14) {
-              Text("新建参考选区").font(.headline)
+              VStack(alignment:.leading,spacing:4) {
+                Text("新建选区").font(.headline)
+                Text("输入入点和出点，把这一段设为目标声音。").font(.callout).foregroundStyle(.secondary)
+                  .fixedSize(horizontal:false,vertical:true)
+              }
               TextField("入点（秒）",value:$inputStart,format:.number).accessibilityLabel("选区入点秒")
               TextField("出点（秒）",value:$inputEnd,format:.number).accessibilityLabel("选区出点秒")
               Button("添加选区") {
@@ -499,13 +505,14 @@ struct StudioSourceTimeline: View {
           }
         Button("删除选区",systemImage:"trash") {
           deleteFocusedRanges()
-        }.labelStyle(.iconOnly).disabled(busy || review || focusedRanges.isEmpty).help("删除当前选区（Delete）")
-        Button("标记入点",systemImage:"i.square") { markInput() }.labelStyle(.iconOnly).disabled(busy || review).help("I：标记当前帧为入点")
-        Button("标记出点",systemImage:"o.square") { markOutput() }.labelStyle(.iconOnly).disabled(busy || review).help("O：标记当前帧为出点并建立选区")
+        }.labelStyle(.iconOnly).disabled(busy || review || focusedRanges.isEmpty).help(StudioShortcut.deleteRange.hint)
+        Button("标记入点",systemImage:"i.square") { markInput() }.labelStyle(.iconOnly).disabled(busy || review).help(StudioShortcut.markIn.hint)
+        Button("标记出点",systemImage:"o.square") { markOutput() }.labelStyle(.iconOnly).disabled(busy || review).help(StudioShortcut.markOut.hint)
         Spacer(minLength:4)
         Text(timecode(cursor)).font(.system(.caption,design:.monospaced)).monospacedDigit()
-          .lineLimit(1).fixedSize().help("当前帧时间码（时:分:秒:帧）")
-        Image(systemName:"minus.magnifyingglass").foregroundStyle(.secondary)
+          .lineLimit(1).fixedSize()
+          .help("当前帧时间码（时:分:秒:帧）；按 \(StudioShortcut.previousFrame.key) 或 \(StudioShortcut.nextFrame.key) 逐帧移动")
+        Image(systemName:"minus.magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
         Slider(value:Binding(get:{ log2(zoom) },set:{ setZoom(pow(2,$0),anchor:0.5) }),in:0...log2(viewport.maximumZoom)).frame(width:100)
           .accessibilityLabel("时间线缩放")
         Button("全片") { zoom=1;start=0 }.controlSize(.small)
@@ -537,12 +544,11 @@ struct StudioSourceTimeline: View {
           .controlSize(.mini).padding(.horizontal,16)
       }
       HStack(spacing:14) {
-        Text(review ? "只显示匹配声音 · 点选片段核对原声与字幕" : tool == "blade" ? "下方点击切分 · 上方拖动移动播放线" : tool == "select" ? "下方框选多段 · ⌘/⇧点击多选 · 拖动边缘裁剪" : "上方拖动移动播放线 · 下方圈选同一角色的清晰对白")
+        Text(review ? "只显示匹配声音 · 点选片段核对原声与字幕" : tool == "blade" ? "下方点击切分 · 上方拖动移动播放线" : tool == "select" ? "下方框选多段 · 拖动边缘裁剪" : "上方拖动移动播放线 · 下方圈选同一角色的清晰对白")
           .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         Spacer(minLength:0)
-        Text("←/→ 逐帧 · I/O 入出点 · Delete 删除").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         if !focusedRanges.isEmpty { Text("已选 \(focusedRanges.count) 段").font(.caption2).foregroundStyle(.yellow) }
-        legend("参考",.accentColor);legend("匹配",.blue);legend("已接受",.green)
+        legend("目标声音",.accentColor);legend("匹配",.blue);legend("已接受",.green)
       }.padding(.horizontal,16).padding(.vertical,8)
       if let error { Text(error).font(.caption).foregroundStyle(.orange).padding(.horizontal,16) }
       ScrollView(.horizontal) {
@@ -559,9 +565,9 @@ struct StudioSourceTimeline: View {
               Label("\(index+1) · \(timecode(range.start))–\(timecode(range.end))",systemImage:range.selected ? "checkmark.circle.fill" : "circle")
                 .font(.system(.caption2,design:.monospaced))
             }.tint(range.selected ? .accentColor : .secondary)
-              .help("点击选中；⌘/⇧点击多选；Delete 删除所选片段")
+              .help("点击选中；按住 ⌘ 或 ⇧ 点击可多选；按 Delete 删除所选选区")
               .contextMenu {
-                Button(range.selected ? "取消参考声音" : "用作参考声音") {
+                Button(range.selected ? "取消目标声音" : "设为目标声音") {
                   if let i=state.ranges.firstIndex(where:{ $0.id == range.id }) { state.ranges[i].selected.toggle() }
                 }.disabled(busy || review)
                 Button("删除选区",role:.destructive) { state=state.removing(id:range.id) }

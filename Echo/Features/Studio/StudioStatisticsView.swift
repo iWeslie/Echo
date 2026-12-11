@@ -16,10 +16,10 @@ struct StudioStatisticsView: View {
         LabeledContent("片段", value: "\(accepted.count) 条")
         LabeledContent("时长", value: String(format: "%.1f 分钟", seconds / 60))
         ProgressView(value: min(10, reference?.dur_s ?? 0), total: 10) {
-          Text("零样本参考 · 使用清晰的完整对白").font(.caption)
+          Text("参考录音 · 使用清晰的完整对白").font(.caption)
         }
         if let reference {
-          Label(String(format: "已有 %.1f 秒参考候选", reference.dur_s), systemImage: "checkmark.circle")
+          Label(String(format: "已有 %.1f 秒参考录音候选", reference.dur_s), systemImage: "checkmark.circle")
             .font(.caption).foregroundStyle(.secondary)
         }
       }

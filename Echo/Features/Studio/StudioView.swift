@@ -104,7 +104,7 @@ struct StudioView: View {
         }
       }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     } message: {
-      Text("一个项目对应一个目标音色，可包含多集素材。")
+      Text("一个项目对应一个目标声音，可以包含多集素材。")
     }
   }
 }
@@ -170,6 +170,7 @@ struct StudioProjectView: View {
   @State private var editing: Clip?
   @State private var importing: MediaImportBatch?
   @State private var calibrating = false
+  @State private var showingShortcuts = false
   @State private var loadedPreferences = false
   @State private var mediaQuery = ""
   @State private var pipelineDetails = false
@@ -252,6 +253,9 @@ struct StudioProjectView: View {
         } label: {
           Label("添加素材", systemImage: "square.and.arrow.down")
         }.help("导入素材或录制声音")
+        Button("键盘快捷键", systemImage: "questionmark.circle") { showingShortcuts.toggle() }
+          .help("键盘快捷键").accessibilityLabel("键盘快捷键")
+          .popover(isPresented: $showingShortcuts, arrowEdge: .bottom) { StudioShortcutsPanel() }
         Button("检查器", systemImage: "sidebar.right") {
           if !inspecting { store.inspectorSpaceRequested = UUID() }
           inspecting.toggle()
@@ -446,6 +450,7 @@ struct StudioProjectView: View {
                   Button("在访达中显示") { revealMedia() }
                   Button("重新定位原始文件…") { relocate(item) }
                 } label: { Image(systemName:"ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
+                  .accessibilityLabel("更多操作").help("更多操作")
               }
             }.padding(.horizontal,18).padding(.vertical,12)
             Divider()
@@ -612,11 +617,13 @@ struct StudioProjectView: View {
             Button("添加素材…",systemImage:"plus") { pickMedia() }.buttonStyle(.borderless)
             Spacer(minLength:0)
             if !removedMedia.isEmpty {
-              Menu { restoreMediaMenu } label: { Image(systemName:"arrow.uturn.backward") }.help("恢复已移除素材")
+              Menu { restoreMediaMenu } label: { Image(systemName:"arrow.uturn.backward") }
+                .accessibilityLabel("恢复已移除素材").help("恢复已移除素材")
             }
             Button("移出项目",systemImage:"trash") { if let item=currentMedia { changeMedia(item,removed:true) } }
               .labelStyle(.iconOnly).disabled(currentMedia == nil || studioBusy || changingMedia)
-              .help("将所选素材移出项目，保留原视频和选片；可从恢复菜单放回")
+              .accessibilityLabel("移出项目")
+              .help("\(StudioShortcut.removeMedia.hint)；原视频和选片会保留，可以从恢复菜单放回")
           }
         }
     }.frame(minWidth:190,idealWidth:225,maxWidth:290).background(AppSurface.content)
@@ -630,22 +637,24 @@ struct StudioProjectView: View {
           Text(job.message).lineLimit(1).help(job.message)
           ProgressView(value:job.progress).frame(maxWidth:280)
         }
-        Button("暂停",systemImage:"pause.fill") { pausePipeline() }.labelStyle(.iconOnly)
+        Button("暂停处理",systemImage:"pause.fill") { pausePipeline() }.labelStyle(.iconOnly)
+          .accessibilityLabel("暂停处理").help("暂停处理")
       }
       if mode == "review" {
         Button(playing ? "暂停" : "播放片段",systemImage:playing ? "pause.fill" : "play.fill") {
           Task { await toggleWorkspacePlayback() }
-        }.disabled(current == nil)
+        }.disabled(current == nil).help(StudioShortcut.playPause.hint)
         Button(autoReview ? "停止连播" : "自动连播",systemImage:autoReview ? "stop.fill" : "play.rectangle.on.rectangle") {
           if autoReview { autoReview=false;preview?.pause();player?.stop() }
           else { autoReview=true;if let first=orderedReview.first(where: { $0.id == selectedClip }) ?? orderedReview.first { Task { await play(first,toggle:false) } } }
         }.disabled(orderedReview.isEmpty)
         Button("下一段",systemImage:"forward.end") { advanceReview() }.labelStyle(.iconOnly).disabled(orderedReview.isEmpty)
+          .accessibilityLabel("下一段").help("跳到下一段")
       } else if !studioBusy {
         Button(playing ? "暂停" : "播放",systemImage:playing ? "pause.fill" : "play.fill") {
           Task { await toggleWorkspacePlayback() }
-        }.help("空格：播放或暂停时间线")
-        Label("\(referenceCount) 段参考声音",systemImage:"pin")
+        }.help(StudioShortcut.playPause.hint)
+        Label("\(referenceCount) 段目标声音",systemImage:"pin")
         if savingTimeline { Text("正在保存…").foregroundStyle(.secondary) }
       }
       Spacer(minLength:8)
@@ -727,9 +736,18 @@ struct StudioProjectView: View {
         Form {
           Section("处理方式") {
             mediaPicker
-            Toggle("识别画面字幕",isOn:$recognizeFrames)
-            Toggle("素材是干净人声，无需分离音乐",isOn:$clean)
-            Toggle("素材只有一位说话人",isOn:$single)
+            Toggle(isOn:$recognizeFrames) {
+              Text("识别画面字幕")
+              Text("从视频画面里读出字幕，用来核对语音转写。")
+            }
+            Toggle(isOn:$clean) {
+              Text("素材是干净人声")
+              Text("跳过人声与音乐的分离。")
+            }
+            Toggle(isOn:$single) {
+              Text("素材只有一位说话人")
+              Text("所有语音都算作同一个人，不再区分说话人。")
+            }
           }.disabled(studioBusy)
           if recognizeFrames {
             Section {
@@ -738,7 +756,7 @@ struct StudioProjectView: View {
                 mode="media";editingSubtitleRegion=true
               }
             } footer: {
-              Text("字幕在本机识别，每 0.5 秒取一帧。不同集的字幕位置不同时，可逐集调整；识别文字仍需与原声核对。")
+              Text("画面字幕在这台 Mac 上识别；各集的字幕位置可以逐集调整，识别出的文字仍需与原声核对。")
             }
           }
           if let job {
@@ -768,7 +786,7 @@ struct StudioProjectView: View {
             }
           }
           Section {
-            Label("音视频和处理结果保存在这台 Mac。",systemImage:"internaldrive")
+            Label("音视频和处理结果都保存在这台 Mac 上。",systemImage:"internaldrive")
               .font(.caption).foregroundStyle(.secondary)
           }
         }.formStyle(.grouped).scrollContentBackground(.hidden)
@@ -783,6 +801,7 @@ struct StudioProjectView: View {
           Button("处理整个系列",systemImage:"play.fill") { runSeries("analyze",all:true) }
             .buttonStyle(.borderedProminent).disabled(media.isEmpty)
             .keyboardShortcut(.return,modifiers:.command)
+            .help(StudioShortcut.processSeries.hint)
         }
       }
     }.background(AppSurface.canvas)
@@ -841,6 +860,7 @@ struct StudioProjectView: View {
             Button("重新匹配") { match() }.disabled(!clips.contains { $0.seed == 1 })
             if matchedIDs != nil { Button("显示所有片段") { matchedIDs=nil;filter="all" } }
           } label: { Image(systemName:"ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
+            .accessibilityLabel("更多操作").help("更多操作")
         }.controlSize(.small).padding(.horizontal,12).padding(.bottom,9)
         StudioClipBrowser(clips:displayed,mediaNames:Dictionary(uniqueKeysWithValues:media.map { ($0.id,$0.data.name ?? "素材") }),
           selection:$selectedClip,play:{ clip in Task { await play(clip) } },accept:accept,
@@ -865,6 +885,7 @@ struct StudioProjectView: View {
                   }
                   Button("编辑文字与裁剪…") { edit(clip) }
                 } label: { Image(systemName:"ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
+                  .accessibilityLabel("更多操作").help("更多操作")
               }
               videoPane
               ViewThatFits(in:.horizontal) {
@@ -966,7 +987,7 @@ struct StudioProjectView: View {
       if displayed.isEmpty {
         ContentUnavailableView(
           "没有候选片段", systemImage: "text.bubble",
-          description: Text(clips.isEmpty ? "处理素材后，在时间线上选取目标人物的声音。" : "调整筛选条件以查看其他片段。"))
+          description: Text(clips.isEmpty ? "处理素材后，在时间线上选取目标声音。" : "调整筛选条件以查看其他片段。"))
       }
     }
     .contextMenu {
@@ -975,7 +996,7 @@ struct StudioProjectView: View {
         Button("接受") { accept(current) }
         Button("拒绝") { Task { await patch(current, ["status": "rejected"]) } }
         Divider()
-        Button(current.seed == 1 ? "取消目标种子" : "设为目标种子") {
+        Button(current.seed == 1 ? "取消目标声音" : "设为目标声音") {
           Task { await patch(current, ["seed": current.seed == 1 ? 0 : 1]) }
         }
         Button("编辑文字与裁剪…") { edit(current) }
@@ -1034,15 +1055,15 @@ struct StudioProjectView: View {
 
   private var outputView: some View {
     VStack(spacing:0) {
-      SettingsPaneHeading(title:"制作音色",subtitle:"将核对过的声音，保存为本机可用的音色。",icon:"person.wave.2.fill",color:.blue)
+      SettingsPaneHeading(title:"制作音色",subtitle:"把核对过的声音保存为这台 Mac 上可用的音色。",icon:"person.wave.2.fill",color:.blue)
       Form {
       Section("项目素材") {
         LabeledContent("已接受片段", value: "\(accepted.count) 条")
         LabeledContent("可用时长", value: String(format: "%.1f 分钟", acceptedSeconds / 60))
-        LabeledContent("目标种子", value: "\(clips.filter { $0.seed == 1 }.count) 条")
+        LabeledContent("目标声音", value: "\(clips.filter { $0.seed == 1 }.count) 条")
       }
       Section {
-        Picker("参考片段", selection: $selectedClip) {
+        Picker("参考录音", selection: $selectedClip) {
           Text("选择已接受片段").tag(String?.none)
           ForEach(accepted.filter { $0.dur_s > 0 }) { clip in
             Text("\(clip.dur_s, specifier: "%.1f") 秒 · \(clip.text.prefix(24))").tag(
@@ -1050,26 +1071,26 @@ struct StudioProjectView: View {
           }
         }
         if let recommended {
-          LabeledContent("推荐参考") {
+          LabeledContent("推荐的参考录音") {
             Text("\(recommended.dur_s, specifier: "%.1f") 秒").foregroundStyle(.secondary)
             Button("使用推荐") { selectedClip = recommended.id }
           }
         }
         if let current { Text(current.text).foregroundStyle(.secondary).textSelection(.enabled) }
-        Button("创建零样本音色…", systemImage: "person.wave.2") { creating = true }.disabled(
+        Button("创建音色…", systemImage: "person.wave.2") { creating = true }.disabled(
           current?.status != "accepted" || (current?.dur_s ?? 0) <= 0)
       } header: {
         Text("创建音色")
       } footer: {
-        Text("选择已核对的清晰对白，一两秒的短句也可使用。这里使用本地零样本音色克隆，创建后即可合成；不会修改模型权重。")
+        Text("选一段已核对的清晰对白作为参考录音，一两秒的短句也可以；创建后马上就能用来朗读。")
       }
       Section {
-        Button("导出本地数据集…", systemImage: "shippingbox") { exportDataset() }.disabled(
+        Button("导出数据集…", systemImage: "shippingbox") { exportDataset() }.disabled(
           accepted.count < 2)
       } header: {
         Text("数据集")
       } footer: {
-        Text("导出响度归一化的 24 kHz 音频、JSONL 和固定参考录音，保存在本机。")
+        Text("把已接受片段的音频、文字和参考录音导出到这台 Mac 上。")
       }
       }.formStyle(.grouped).scrollContentBackground(.hidden)
     }.frame(maxWidth:760,maxHeight:.infinity).frame(maxWidth:.infinity,alignment:.top)
@@ -1179,7 +1200,7 @@ struct StudioProjectView: View {
         LabeledContent("状态", value: statusName(clip.status))
         Button("编辑文字与裁剪…") { edit(clip) }
         Button(
-          clip.seed == 1 ? "取消目标种子" : "设为目标种子", systemImage: clip.seed == 1 ? "pin.slash" : "pin"
+          clip.seed == 1 ? "取消目标声音" : "设为目标声音", systemImage: clip.seed == 1 ? "pin.slash" : "pin"
         ) { Task { await patch(clip, ["seed": clip.seed == 1 ? 0 : 1]) } }
       }
       Section("音频质量") {
@@ -1202,7 +1223,7 @@ struct StudioProjectView: View {
   }
   private func edit(_ clip: Clip) { editing = clip }
   private func statusName(_ value: String) -> String {
-    ["pending": "待审听", "accepted": "已接受", "rejected": "已拒绝"][value] ?? value
+    ["pending": "待核对", "accepted": "已接受", "rejected": "已拒绝"][value] ?? value
   }
   private func timecode(_ seconds: Double) -> String {
     String(
@@ -1521,7 +1542,7 @@ struct StudioProjectView: View {
         "/v1/clips/\(clip.id)", method: "PATCH", body: body)
       store.clipEdits.record(
         project: projectID, before: clip, after: saved,
-        name: values["status"] != nil ? "审听标记" : "编辑片段", manager: undoManager)
+        name: values["status"] != nil ? "核对标记" : "编辑片段", manager: undoManager)
       await reload()
       if values["status"] != nil {
         selectedClip = next?.id

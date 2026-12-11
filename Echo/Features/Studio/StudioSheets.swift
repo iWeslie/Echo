@@ -63,7 +63,7 @@ struct MediaImportSheet: View {
                   }
                 }
                 LabeledContent("字幕来源",value:"画面内嵌字幕")
-                Text("选片完成后，在本机识别画面中的文字，并与语音转写核对。")
+                Text("选片完成后，会在这台 Mac 上识别画面中的文字，并与语音转写核对。")
                   .font(.caption).foregroundStyle(.secondary)
               }
             }
@@ -162,7 +162,7 @@ struct ClipEditorSheet: View {
   }
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "编辑片段", subtitle: "裁剪位置按 16 kHz 音频采样保存。")
+      SheetHeader(title: "编辑片段", subtitle: "修改这段声音的文字、标记和起止位置。")
       Form {
         Section("转写") {
           TextEditor(text: $text).scrollContentBackground(.hidden).padding(6).frame(height: 110)

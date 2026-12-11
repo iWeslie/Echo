@@ -93,7 +93,7 @@ struct StudioVideoPane: View {
                     region = (resizeOrigin ?? region).resized(
                       dx:value.translation.width/video.width,dy:value.translation.height/video.height)
                   }.onEnded { _ in resizeOrigin = nil })
-                  .accessibilityLabel("调整字幕识别框大小")
+                  .accessibilityLabel("调整字幕识别框大小").help("拖动调整字幕识别框大小")
               }
               .position(x:video.minX+video.width*(region.x+region.width/2),
                         y:video.minY+video.height*(region.y+region.height/2))
