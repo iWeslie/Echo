@@ -30,25 +30,27 @@ Vendor/SiriGlass/        用户提供的 SiriGlass 原始素材
 Docs/                    交接、产品规格、ADR、工程记录、许可证（见 Docs/README.md）
 ```
 
-以下目录不进 Git，只在本机存在。`Assets/` 与 `DevAssets/` 内各有一个空的 Git 仓库作保护，`git clean -fdx` 会跳过它们：
+日常从 `/Applications/VoiceDock.app` 启动唯一的正式版，使用本仓库的 `Assets/`。以下目录保存在本机。请保留正式数据中的嵌套 `.git`，它可以防止误清理。
 
 | 目录 | 内容 |
 |---|---|
 | `Assets/` | **安装版的正式数据**（模型、音色、项目、听感复核、历史、日志）。打包时写入 App 的 `VoiceDockDataRoot`；偏好设置仍在系统偏好里。 |
-| `DevAssets/` | 开发版的隔离数据根，是 `Assets/` 的 APFS 克隆。Debug 构建、源码引擎与工具默认使用它，不会触碰正式数据。 |
+| `Build/TestData/` | 按需创建的隔离目录。Xcode Debug 和源码引擎默认在此保存数据，普通启动无需复制模型或音色。 |
 | `.signing/` | 本机固定签名身份（私钥在独立钥匙串里）。打包用它签名，系统权限才能在更新后保留。 |
 | `Artifacts/` | 历史 QA 证据（文本/截图）、测试夹具音频、当前训练集与候选。旧文档里的 `outputs/qa/…` 对应这里的 `Artifacts/qa/…`。 |
-| `Build/` | 构建产物：DerivedData、打包后的 App、FFmpeg 运行时、SubtitleOCR。可随时重建。 |
+| `Build/` | 构建产物：DerivedData、打包后的 App、FFmpeg 运行时、SubtitleOCR。仅构建缓存可按需重建。 |
 
 ## 开发
 
-需要 Xcode 27、XcodeGen、uv。
+需要 Xcode 27、XcodeGen、uv。实验、训练和测试合成须静音并使用隔离目录。单独运行工具时显式设置 `VOICEDOCK_DATA`，训练时将 `HF_HOME` 设为该目录下的 `models/huggingface`。默认使用 `Build/TestData/` 的工具按需准备模型和样本；支持指定路径的工具也可以使用其他隔离目录。
 
 ```sh
 # 引擎
 cd Engine
 uv sync --python 3.12 --extra studio --frozen
-uv run pytest -q
+MEDIA="/Applications/VoiceDock.app/Contents/Resources"
+VOICEDOCK_FFMPEG="$MEDIA/Bin/ffmpeg" VOICEDOCK_FFPROBE="$MEDIA/Bin/ffprobe" \
+  VOICEDOCK_OPUS="$MEDIA/Libraries/libopus.0.dylib" PATH="$MEDIA/Bin:$PATH" uv run pytest -q
 
 # App
 cd ..
