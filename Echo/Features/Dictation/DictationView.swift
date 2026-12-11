@@ -176,6 +176,8 @@ private struct DictationEmptyState: View {
       Text(DictationPage.emptyStateSentence(shortcut: DictationShortcut.name()))
         .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
+        // Same floor as the banners, for the same reason.
+        .frame(minWidth: 240)
     }
     // The helpers read the stored setting themselves; the identity redraws them when it changes.
     .id(shortcut)
@@ -191,11 +193,15 @@ private struct PageBanner<Actions: View, Detail: View>: View {
   var tint: Color = .secondary
   @ViewBuilder var actions: Actions
   @ViewBuilder var detail: Detail
+  private static var minimumTextWidth: CGFloat { 240 }
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .firstTextBaseline, spacing: 10) {
         Label {
+          // The floor matters: a window takes its minimum height from the page measured at
+          // its narrowest, and without one this text is measured a character wide.
           Text(message).fixedSize(horizontal: false, vertical: true)
+            .frame(minWidth: Self.minimumTextWidth, alignment: .leading)
         } icon: {
           Image(systemName: systemImage).foregroundStyle(tint)
         }

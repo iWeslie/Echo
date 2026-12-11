@@ -215,6 +215,10 @@ final class SystemInterfaceLayoutTests: XCTestCase {
     try await Task.sleep(for:.seconds(2))
     XCTAssertEqual(view.bounds.width,size.width,accuracy:1)
     XCTAssertEqual(view.bounds.height,size.height,accuracy:1)
+    // A page whose minimum height exceeds the window is laid out taller than the window and
+    // drawn with its top and bottom cut off.
+    let tallest=view.subviews.map(\.frame.height).max() ?? 0
+    XCTAssertLessThanOrEqual(tallest,size.height+1,"Content needs \(Int(tallest)) pt in a \(Int(size.height)) pt window at \(path.lastPathComponent)")
     let visible=view.bounds
     var found = expected == nil
     // Data-backed pages may still be loading under memory pressure. Wait for

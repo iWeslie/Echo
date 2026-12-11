@@ -1,3 +1,5 @@
+import AppKit
+import SwiftUI
 import XCTest
 
 @testable import Echo
@@ -86,5 +88,42 @@ final class DictationPageTests: XCTestCase {
 
   func testUnwrittenBannerSaysWhatHappenedAndWhatToDo() {
     XCTAssertEqual(DictationPage.unwrittenMessage, "这段文字没能输入。已为你保留，可以手动拷贝。")
+  }
+
+  /// A window takes its minimum size from the page. Text that keeps its full height is
+  /// measured at the narrowest width the page allows, so a banner without a width floor
+  /// made the page, and with it the window, far taller than the screen.
+  @MainActor func testThePageFitsItsWindowWithNoRecordsAndWithBothBanners() async throws {
+    let suite = "Echo.dictationPage." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(defaults, suite: suite) }
+    defaults.set(true, forKey: "welcomed")
+    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("echo-dictation-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: temporary) }
+    let store = AppState(
+      dictationDiagnostics: DictationDiagnostics(directory: temporary.appendingPathComponent("diagnostics")),
+      debug: DebugModeController(defaults: defaults, directory: temporary.appendingPathComponent("debug")))
+    store.page = .dictation
+    let size = CGSize(width: 980, height: 640)
+    for kept in ["", "第一段完整结果。\n\n第二段完整结果。"] {
+      store.unwrittenDictation = kept
+      let view = NSHostingView(rootView: AnyView(RootView().environmentObject(store)
+        .environmentObject(store.engine).environmentObject(store.permissions).defaultAppStorage(defaults)
+        .frame(width: size.width, height: size.height)))
+      let window = NSWindow(
+        contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = view
+      window.setContentSize(size)
+      defer { window.close() }
+      view.frame = CGRect(origin: .zero, size: size)
+      view.layoutSubtreeIfNeeded()
+      try await Task.sleep(for: .seconds(1))
+      view.layoutSubtreeIfNeeded()
+      let tallest = view.subviews.map(\.frame.height).max() ?? 0
+      XCTAssertLessThanOrEqual(
+        tallest, size.height + 1,
+        "The page needs \(Int(tallest)) pt of height in a \(Int(size.height)) pt window (kept text: \(!kept.isEmpty))")
+    }
   }
 }
