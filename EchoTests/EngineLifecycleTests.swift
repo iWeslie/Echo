@@ -101,4 +101,38 @@ final class EngineLifecycleTests:XCTestCase {
     XCTAssertEqual(client.port,0)
     XCTAssertEqual(client.state,"已停止")
   }
+
+  /// A fresh clone has no `Engine/.venv`: the state names the command instead of the
+  /// system's "file doesn't exist".
+  @MainActor func testSourceCheckoutWithoutEnvironmentNamesTheCommand() async {
+    let empty = FileManager.default.temporaryDirectory.appendingPathComponent("echo-no-environment-" + UUID().uuidString)
+    let client = EngineClient()
+    client.root = empty
+    client.dataDirectory = empty
+    await client.start()
+    XCTAssertNil(client.process)
+    XCTAssertNil(client.health)
+    XCTAssertEqual(client.state, EngineClient.missingEnvironmentMessage)
+    XCTAssertTrue(client.state.contains("uv sync"))
+    XCTAssertFalse(client.isStarting)
+  }
+
+  /// An interpreter that exits before printing its handshake (packages not installed yet)
+  /// used to surface as "the data isn't in the correct format".
+  @MainActor func testEngineThatExitsBeforeItsHandshakeIsNotReportedAsAFormatError() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("echo-broken-environment-" + UUID().uuidString)
+    let bin = root.appendingPathComponent("Engine/.venv/bin")
+    try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let python = bin.appendingPathComponent("python")
+    try Data("#!/bin/sh\nexit 1\n".utf8).write(to: python)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: python.path)
+    let client = EngineClient()
+    client.root = root
+    client.dataDirectory = root.appendingPathComponent("data")
+    await client.start()
+    XCTAssertNil(client.process)
+    XCTAssertEqual(client.state, EngineClient.missingEnvironmentMessage)
+    XCTAssertFalse(client.isStarting)
+  }
 }

@@ -6,6 +6,8 @@ import Security
   static let startingState = String(localized: "正在启动")
   @Published var state = EngineClient.startingState
   var isStarting: Bool { state == Self.startingState }
+  /// Shown when the app runs from source and `Engine/.venv` is missing or incomplete.
+  static let missingEnvironmentMessage = String(localized: "语音引擎没有启动：它的运行环境还没有装好。请在仓库的 Engine 文件夹里运行 uv sync --python 3.12 --extra studio --frozen，然后重新连接语音引擎。")
   @Published var health: Health?
   var onDebugEvent: ((String, [String: Int]) -> Void)?
   var onConnected: (() async -> Void)?
@@ -16,6 +18,9 @@ import Security
   private var restarts = 0
   private var generation:UInt64 = 0
   private var recovery:Task<Void,Never>?
+  /// The process whose first line `start` is still waiting for. If it exits before that
+  /// line, `start` reports why; the exit handler must not call it an unexpected exit and retry.
+  private var awaitingHandshake: Process?
   var dataDirectory: URL?
   var root: URL
   init() {
@@ -28,6 +33,8 @@ import Security
     let attempt=generation
     if !recovering { restarts=0 }
     intentionalStop = false
+    // A retry is "starting" again, not still the last failure's message.
+    state = Self.startingState
     onDebugEvent?(recovering ? "engine_restarting" : "engine_starting", ["restart_attempt": restarts])
     let p = Process()
     // Phrase/hold scopes boost actual live speech; background work retains a
@@ -66,6 +73,15 @@ import Security
       env["ECHO_FFMPEG"] = resources.appendingPathComponent("Bin/ffmpeg").path
       env["ECHO_FFPROBE"] = resources.appendingPathComponent("Bin/ffprobe").path
     }
+    // From source, the FFmpeg that Scripts/build_ffmpeg.py built in this checkout comes
+    // before whatever happens to be on the PATH; a new Mac has none there.
+    let built = root.appendingPathComponent("Build/ffmpeg-runtime/bin")
+    if bundled == nil, env["ECHO_FFMPEG"] == nil,
+      FileManager.default.isExecutableFile(atPath: built.appendingPathComponent("ffmpeg").path)
+    {
+      env["ECHO_FFMPEG"] = built.appendingPathComponent("ffmpeg").path
+      env["ECHO_FFPROBE"] = built.appendingPathComponent("ffprobe").path
+    }
     let ocr = bundled != nil
       ? Bundle.main.resourceURL?.appendingPathComponent("Bin/SubtitleOCR")
       : root.appendingPathComponent("Build/SubtitleOCR")
@@ -79,7 +95,7 @@ import Security
     p.terminationHandler = { [weak self] finished in
       Task { @MainActor in
         guard let self, self.generation == attempt, self.process === finished,
-              !self.intentionalStop else { return }
+              !self.intentionalStop, self.awaitingHandshake !== finished else { return }
         self.onDebugEvent?("engine_unexpected_exit", ["exit_status": Int(finished.terminationStatus), "termination_reason": Int(finished.terminationReason.rawValue)])
         self.health=nil;self.port=0;self.token="";self.process=nil
         self.state = String(localized: "语音引擎意外退出")
@@ -99,15 +115,27 @@ import Security
     stderr.fileHandleForReading.readabilityHandler = { handle in _ = handle.availableData }
     do {
       process = p
+      // A source checkout that never created the engine's environment would otherwise
+      // show the system's "file doesn't exist" message, which names no next step.
+      if bundled == nil, let python = p.executableURL,
+        !FileManager.default.isExecutableFile(atPath: python.path)
+      {
+        throw NSError(domain: "Engine", code: 3, userInfo: [NSLocalizedDescriptionKey: Self.missingEnvironmentMessage])
+      }
+      awaitingHandshake = p
       try p.run()
       let data = await Task.detached { stdout.fileHandleForReading.availableData }.value
+      if awaitingHandshake === p { awaitingHandshake = nil }
       guard generation == attempt, process === p, !intentionalStop else { return }
       guard let line = String(data: data, encoding: .utf8)?.components(separatedBy: "\n").first,
         let bytes = line.data(using: .utf8),
-        let hello = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+        // An engine that died before its handshake prints nothing; that is the message
+        // below, not the system's "isn't in the correct format".
+        let hello = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
         let port = hello["port"] as? Int, let token = hello["token"] as? String
       else {
-        throw NSError(domain: "Engine", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "语音引擎没有正常启动")])
+        // From source this is nearly always an environment that was never installed or is incomplete.
+        throw NSError(domain: "Engine", code: 1, userInfo: [NSLocalizedDescriptionKey: bundled == nil ? Self.missingEnvironmentMessage : String(localized: "语音引擎没有正常启动")])
       }
       self.port = port
       self.token = token
@@ -128,6 +156,7 @@ import Security
       }
       throw NSError(domain: "Engine", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "语音引擎启动超时")])
     } catch {
+      if awaitingHandshake === p { awaitingHandshake = nil }
       guard generation == attempt, process === p, !intentionalStop else { return }
       p.terminationHandler=nil
       if p.isRunning { p.terminate() }
