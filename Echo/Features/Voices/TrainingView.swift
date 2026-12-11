@@ -19,7 +19,7 @@ struct ABComparisonView: View {
   @State private var originalAudioPath = ""
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "A/B 盲听", subtitle: "音色随机映射为 A 和 B，选择偏好后揭示。")
+      SheetHeader(title: "A/B 盲听", subtitle: "两个音色会随机标成 A 和 B，选出更喜欢的一个后再揭晓。")
       Form {
         Section("对比音色") {
           Picker("音色一", selection: $first) { ForEach(store.voices) { Text($0.name).tag($0.id) } }
@@ -41,7 +41,7 @@ struct ABComparisonView: View {
           }
         }
         if voted {
-          Section("结果已保存在本机") {
+          Section("结果已保存在这台 Mac") {
             LabeledContent("A", value: store.voices.first { $0.id == voice("A") }?.name ?? "")
             LabeledContent("B", value: store.voices.first { $0.id == voice("B") }?.name ?? "")
             LabeledContent("你的偏好", value: preferred)

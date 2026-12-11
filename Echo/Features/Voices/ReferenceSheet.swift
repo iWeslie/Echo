@@ -12,7 +12,7 @@ struct ReferenceSheet: View {
   @State private var failure: String?
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "添加参考录音", subtitle: voice.name)
+      SheetHeader(title: "添加参考录音", subtitle: "给“\(voice.name)”再加一段参考录音，可以换一种语气。")
       Form {
         Section {
           LabeledContent("录音文件") {
@@ -32,7 +32,7 @@ struct ReferenceSheet: View {
         }
         Section {
           TextEditor(text: $text).scrollContentBackground(.hidden).padding(6).frame(height: 130)
-            .accessibilityLabel("参考录音文字")
+            .accessibilityLabel("录音原文")
         } header: {
           Text("录音原文")
         } footer: {
@@ -40,7 +40,10 @@ struct ReferenceSheet: View {
         }
       }.formStyle(.grouped)
       BottomBar {
-        if busy { ProgressView().controlSize(.small) }
+        if busy {
+          ProgressView().controlSize(.small)
+          Text("正在添加…")
+        }
         Spacer()
         Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
         Button("添加") { save() }.keyboardShortcut(.defaultAction).disabled(

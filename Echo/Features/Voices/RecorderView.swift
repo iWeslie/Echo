@@ -41,7 +41,7 @@ struct RecorderSheet: View {
   ]
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "录制参考声音", subtitle: "在安静的环境自然朗读，距离麦克风约 20 厘米。")
+      SheetHeader(title: "录制声音", subtitle: "在安静的环境里自然朗读，离麦克风约 20 厘米。")
       Form {
         Section("朗读稿") {
           Text(prompts[index]).font(.title3).lineSpacing(7).frame(
@@ -91,7 +91,7 @@ struct RecorderSheet: View {
         }
         if analyzing || !transcript.isEmpty || !comparison.isEmpty {
           Section("朗读核对") {
-            if analyzing { ProgressView("正在本机转写…").controlSize(.small) }
+            if analyzing { ProgressView("正在这台 Mac 上转写…").controlSize(.small) }
             if !transcript.isEmpty { Text(transcript).textSelection(.enabled) }
             if !comparison.isEmpty { Text(comparison).font(.callout).foregroundStyle(.secondary) }
           }

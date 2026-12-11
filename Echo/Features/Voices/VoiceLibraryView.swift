@@ -1,6 +1,26 @@
 import AVFoundation
 import SwiftUI
 
+/// The inspector's groups, in the order they are shown.
+enum VoiceInspectorGroup: String, CaseIterable, Identifiable {
+  case references, training, evaluation, source
+
+  var id: String { rawValue }
+
+  var title: String {
+    switch self {
+    case .references: "参考录音"
+    case .training: "训练"
+    case .evaluation: "评估"
+    case .source: "来源"
+    }
+  }
+
+  /// The one paragraph the training group shows: what training does and what it gives.
+  static let trainingExplanation =
+    "训练会用工作室里核对过的片段微调这个音色，让 Breeze 朗读更像本人。训练时听写优先，Mac 内存不足时会自动暂停。"
+}
+
 struct VoiceLibraryView: View {
   @EnvironmentObject private var store: AppState
   @State private var selection: String?
@@ -22,11 +42,12 @@ struct VoiceLibraryView: View {
           HStack {
             Text(voice.name)
             if voice.mode == "local_lora_preview" {
-              Text("本地微调").font(.caption).foregroundStyle(.secondary)
-                .help("已应用独立微调权重，等待试听确认角色一致性")
+              Text("微调").font(.caption).foregroundStyle(.secondary)
+                .help("已用上微调；像不像本人，以试听为准。")
             }
             if store.selectedVoice == voice.id {
               Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint).help("默认音色")
+                .accessibilityLabel("默认音色")
             }
           }
         } icon: {
@@ -50,7 +71,7 @@ struct VoiceLibraryView: View {
         ContentUnavailableView {
           Label(query.isEmpty ? "还没有音色" : "没有搜索结果", systemImage: "person.wave.2")
         } description: {
-          Text(query.isEmpty ? "使用清晰录音和对应文字创建音色，短句也可以。" : "试试其他关键词，或清除搜索。")
+          Text(query.isEmpty ? "录一段话，或导入一段清晰的录音，就能创建音色。" : "试试其他关键词，或清除搜索。")
         } actions: {
           if query.isEmpty {
             Button("创建音色…") { store.newVoiceRequested = true }
@@ -70,28 +91,28 @@ struct VoiceLibraryView: View {
           voiceDetails(voice)
         } else {
           ContentUnavailableView(
-            "选择音色", systemImage: "person.wave.2", description: Text("查看参考录音和评估结果。"))
+            "选择音色", systemImage: "person.wave.2", description: Text("查看参考录音、训练、评估和来源。"))
         }
       }.inspectorColumnWidth(min: 260, ideal: 300, max: 380)
     }
     .toolbar {
       ToolbarItemGroup {
-        Button("创建音色", systemImage: "plus") { store.newVoiceRequested = true }.help("创建音色… (⇧⌘N)")
+        Button("创建音色", systemImage: "plus") { store.newVoiceRequested = true }.help("创建音色…（⇧⌘N）")
         Button("导入音色包", systemImage: "square.and.arrow.down") { importVoice() }.help("导入音色包…")
       }
       ToolbarSpacer(.fixed)
       ToolbarItemGroup {
-        Button("试听音色", systemImage: "play") { audition() }.help("在朗读中打开所选音色").disabled(
+        Button("在朗读中打开", systemImage: "play") { audition() }.help("用所选音色打开朗读").disabled(
           selected == nil || store.synthesizing || store.conversing)
         Menu {
           Button("设为默认音色") { if let selected { store.selectedVoice = selected.id } }
-          Button("添加参考语气…") { addingReference = selected }
+          Button("添加参考录音…") { addingReference = selected }
           Button("自动评估") { if let selected { evaluate(selected) } }
           Divider()
           Button("导出音色包…") { if let selected { requestExport(selected) } }
         } label: {
           Label("更多操作", systemImage: "ellipsis.circle")
-        }.disabled(selected == nil)
+        }.help("更多操作").accessibilityLabel("更多操作").disabled(selected == nil)
       }
       ToolbarSpacer(.fixed)
       ToolbarItem {
@@ -105,9 +126,9 @@ struct VoiceLibraryView: View {
     .sheet(item: $addingReference) { ReferenceSheet(voice: $0) }
     .alert("导出第三方音色", isPresented: $confirmExport) {
       Button("取消", role: .cancel) {}
-      Button("确认并导出") { if let exporting { export(exporting, ack: true) } }
+      Button("确认并导出") { if let exporting { export(exporting, ack: true) } }.keyboardShortcut(.defaultAction)
     } message: {
-      Text("仅限个人、非商业用途；不用于冒充他人、欺骗或传播。请确认使用范围。")
+      Text("这个音色来自第三方素材：仅限个人、非商业用途，不用于冒充他人、欺骗或传播，请确认使用范围后再导出。")
     }
     .onAppear { if selection == nil { selection = store.voices.first?.id } }
     .onChange(of: query) { _, _ in
@@ -120,86 +141,110 @@ struct VoiceLibraryView: View {
   }
 
   private func voiceDetails(_ voice: Voice) -> some View {
-    Form {
-      Section {
-        DetailHeading(title: voice.name, subtitle: "本地参考音色")
+    VStack(alignment: .leading, spacing: 0) {
+      VStack(alignment: .leading, spacing: 10) {
+        DetailHeading(title: voice.name, subtitle: "保存在这台 Mac")
         Button("在朗读中打开", systemImage: "play.circle") { audition() }.disabled(
           store.synthesizing || store.conversing)
-      }
-      Section("参考录音") {
-        ForEach(Array(voice.references.enumerated()), id: \.offset) { index, reference in
-          VStack(alignment: .leading, spacing: 10) {
-            HStack {
-              Text(referenceName(reference)).font(.headline)
-              if index == 0 {
-                // references[0] is what synthesis and both fine-tunes use by default.
-                Label("当前参考录音", systemImage: "checkmark.seal.fill")
-                  .font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
-                  .padding(.horizontal, 7).padding(.vertical, 2)
-                  .background(Capsule().fill(Color.accentColor.opacity(0.12)))
-                  .help("合成和微调默认使用这条参考录音")
-              }
-              Spacer()
-              Text("\(reference.duration_s, specifier: "%.1f") 秒").foregroundStyle(.secondary)
-              Button {
-                playReference(voice, index: index)
-              } label: {
-                Image(systemName: "play.circle")
-              }.buttonStyle(.borderless).help("播放参考录音")
+      }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 4)
+      Form {
+        ForEach(VoiceInspectorGroup.allCases) { group in
+          Section(group.title) {
+            switch group {
+            case .references: referencesGroup(voice)
+            case .training: trainingGroup(voice)
+            case .evaluation: evaluationGroup(voice)
+            case .source: sourceGroup(voice)
             }
-            Text(reference.text).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-            if let provenance = referenceProvenance(reference) {
-              Label(provenance, systemImage: "waveform.badge.plus")
-                .font(.caption).foregroundStyle(.secondary)
-            }
-          }.padding(.vertical, 3)
-        }
-        Button("添加参考…", systemImage: "plus") { addingReference = voice }
-      }
-      Section("Breeze 音色") {
-        if voice.breeze_fine_tune?.enabled == false {
-          Label("参考录音已更换，旧微调已停用", systemImage: "exclamationmark.triangle")
-          Text("现在 Breeze 直接用新参考录音克隆。重新训练后会在新参考录音上生成新的微调。")
-            .font(.caption).foregroundStyle(.secondary)
-        } else if let tuning = voice.breeze_fine_tune {
-          Label("本地微调预览已就绪", systemImage: "checkmark.circle")
-          LabeledContent("训练素材", value: String(format: "%d 段 · %.1f 秒", tuning.training_clips, tuning.reviewed_seconds))
-          LabeledContent("独立验证", value: "\(tuning.validation_clips) 段")
-          Text("使用 Breeze 试听时，可在声音设置中对照微调与原声克隆。角色一致性仍以试听为准。")
-            .font(.caption).foregroundStyle(.secondary)
-        } else {
-          Text("现有参考录音可直接用于 Breeze 克隆。也可用工作室已审核的真实片段训练独立适配器。")
-            .font(.caption).foregroundStyle(.secondary)
-        }
-        if store.trainingBreeze {
-          ProgressView(value: store.activeJob?.progress ?? 0)
-          Text(store.activeJob?.message ?? "正在准备训练素材…").font(.caption).foregroundStyle(.secondary)
-        }
-        Button(voice.breeze_fine_tune == nil ? "用审核片段训练 Breeze" : "重新训练 Breeze") {
-          Task { await store.trainBreezeVoice(voice.id) }
-        }.disabled(store.trainingBreeze || store.recording || store.synthesizing || store.conversing)
-        Text("训练期间优先听写，内存不足时暂停。千问微调单独保留。")
-          .font(.caption).foregroundStyle(.secondary)
-      }
-      if let evaluation = voice.eval {
-        Section("最近评估") {
-          LabeledContent("说话人相似度", value: String(format: "%.3f", evaluation.speaker_sim))
-          LabeledContent("文字错误率", value: String(format: "%.1f%%", evaluation.cer * 100))
-          LabeledContent("实时系数", value: String(format: "%.2f", evaluation.rtf))
-          LabeledContent("首包延迟", value: String(format: "%.0f ms", evaluation.first_audio_ms))
-        }
-      }
-      Section("来源") {
-        LabeledContent("来源", value: voice.source.third_party_media ? "第三方素材" : "本地参考录音")
-        Button("在访达中显示") {
-          if let root = store.engine.health?.data_root {
-            NSWorkspace.shared.activateFileViewerSelecting([
-              URL(fileURLWithPath: root).appendingPathComponent("voices/\(voice.id)/voice.json")
-            ])
           }
         }
+      // The heading above shares the inspector's own background with the groups.
+      }.formStyle(.grouped).scrollContentBackground(.hidden)
+    }
+  }
+
+  @ViewBuilder private func referencesGroup(_ voice: Voice) -> some View {
+    ForEach(Array(voice.references.enumerated()), id: \.offset) { index, reference in
+      VStack(alignment: .leading, spacing: 10) {
+        HStack {
+          Text(referenceName(reference)).font(.headline)
+          if index == 0 {
+            // references[0] is what synthesis and both fine-tunes use by default.
+            Label("当前参考录音", systemImage: "checkmark.seal.fill")
+              .font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
+              .padding(.horizontal, 7).padding(.vertical, 2)
+              .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+              .help("朗读和微调默认使用这条参考录音")
+          }
+          Spacer()
+          Text("\(reference.duration_s, specifier: "%.1f") 秒").foregroundStyle(.secondary)
+          Button {
+            playReference(voice, index: index)
+          } label: {
+            Image(systemName: "play.circle")
+          }.buttonStyle(.borderless).help("试听这条参考录音").accessibilityLabel("试听这条参考录音")
+        }
+        Text(reference.text).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+        if let provenance = referenceProvenance(reference) {
+          Label(provenance, systemImage: "waveform.badge.plus")
+            .font(.caption).foregroundStyle(.secondary)
+        }
+      }.padding(.vertical, 3)
+    }
+    Button("添加…", systemImage: "plus") { addingReference = voice }.help("添加参考录音…")
+  }
+
+  @ViewBuilder private func trainingGroup(_ voice: Voice) -> some View {
+    // The state is one line; what it implies sits in its tooltip so the group keeps
+    // a single paragraph of explanation.
+    if voice.breeze_fine_tune?.enabled == false {
+      Label("参考录音已更换，旧微调已停用", systemImage: "exclamationmark.triangle")
+        .help("现在 Breeze 直接使用新的参考录音；重新训练后会得到新的微调。")
+    } else if let tuning = voice.breeze_fine_tune {
+      Label("微调已就绪", systemImage: "checkmark.circle")
+        .help("用 Breeze 朗读时，可以在声音设置里对比微调和参考录音的效果；像不像本人，以试听为准。")
+      LabeledContent(
+        "训练素材", value: String(format: "%d 段 · %.1f 秒", tuning.training_clips, tuning.reviewed_seconds))
+      LabeledContent("独立验证", value: "\(tuning.validation_clips) 段")
+    } else {
+      Label("还没有微调", systemImage: "circle.dashed").foregroundStyle(.secondary)
+        .help("现在 Breeze 直接使用参考录音。")
+    }
+    Text(VoiceInspectorGroup.trainingExplanation).font(.caption).foregroundStyle(.secondary)
+    if store.trainingBreeze {
+      ProgressView(value: store.activeJob?.progress ?? 0)
+      Text(store.activeJob?.message ?? "正在准备训练素材…").font(.caption).foregroundStyle(.secondary)
+    }
+    Button(voice.breeze_fine_tune == nil ? "开始训练" : "重新训练") {
+      Task { await store.trainBreezeVoice(voice.id) }
+    }
+    .disabled(store.trainingBreeze || store.recording || store.synthesizing || store.conversing)
+    .help("只更新 Breeze 的微调，千问的微调单独保留。")
+  }
+
+  @ViewBuilder private func evaluationGroup(_ voice: Voice) -> some View {
+    if let evaluation = voice.eval {
+      LabeledContent("说话人相似度", value: String(format: "%.3f", evaluation.speaker_sim))
+      LabeledContent("文字错误率", value: String(format: "%.1f%%", evaluation.cer * 100))
+      LabeledContent("生成速度", value: String(format: "%.2f", evaluation.rtf))
+        .help("实时系数：生成用时与音频时长之比，越小越快。")
+      LabeledContent("开始出声用时", value: String(format: "%.0f 毫秒", evaluation.first_audio_ms))
+        .help("首包延迟")
+    } else {
+      Text("还没有评估结果。").foregroundStyle(.secondary)
+    }
+    Button("自动评估") { evaluate(voice) }
+  }
+
+  @ViewBuilder private func sourceGroup(_ voice: Voice) -> some View {
+    LabeledContent("来源", value: voice.source.third_party_media ? "第三方素材" : "本地参考录音")
+    Button("在访达中显示") {
+      if let root = store.engine.health?.data_root {
+        NSWorkspace.shared.activateFileViewerSelecting([
+          URL(fileURLWithPath: root).appendingPathComponent("voices/\(voice.id)/voice.json")
+        ])
       }
-    }.formStyle(.grouped)
+    }
   }
   private func audition() {
     guard let selected else { return }
@@ -269,12 +314,14 @@ struct CreateVoiceSheet: View {
   @State private var failure: String?
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "创建音色", subtitle: "使用清晰、完整的参考录音，短句也可以。")
+      SheetHeader(
+        title: "创建音色",
+        subtitle: clip == nil ? "录一段话，或选择一段清晰的录音，短句也可以。" : "用选中的片段作为参考录音，短句也可以。")
       Form {
         Section {
           TextField("名称", text: $name)
           if let clip {
-            LabeledContent("参考片段", value: String(format: "%.1f 秒", clip.dur_s))
+            LabeledContent("参考录音", value: String(format: "%.1f 秒", clip.dur_s))
           } else {
             LabeledContent("参考录音") {
               Text(path.isEmpty ? "未选择" : URL(fileURLWithPath: path).lastPathComponent).lineLimit(1)
@@ -287,7 +334,7 @@ struct CreateVoiceSheet: View {
         Section {
           TextEditor(text: $text).font(.body).scrollContentBackground(.hidden).padding(6).frame(
             minHeight: 100
-          ).accessibilityLabel("参考录音文字")
+          ).accessibilityLabel("录音原文")
         } header: {
           Text("录音原文")
         } footer: {
