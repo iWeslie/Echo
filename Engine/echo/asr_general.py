@@ -1,4 +1,4 @@
-"""Recognition models that load through mlx-audio: Parakeet, Whisper and Granite CTC.
+"""Recognition models that load through mlx-audio: Parakeet and Whisper.
 
 Qwen3-ASR decodes a live stream itself (`asr.Decoder`). These models read a finished
 piece of audio, so live dictation reads the current phrase again as it grows and keeps
@@ -11,11 +11,11 @@ import numpy as np
 
 SAMPLE_RATE = 16000
 # mlx-audio's own name for each family. Passing it avoids guessing from a folder name.
-MODEL_TYPES = {"parakeet": "parakeet", "whisper": "whisper", "granite-ctc": "granite_speech5_ctc"}
+MODEL_TYPES = {"parakeet": "parakeet", "whisper": "whisper"}
 # Only weights, configuration and tokenizer files are fetched; a repository's scripts are not.
 DOWNLOAD_PATTERNS = ["*.json", "*.safetensors", "*.model", "*.vocab", "*.txt"]
-# One reading covers at most this much audio. Parakeet and Whisper split longer audio
-# themselves; Granite CTC reads in one pass, so it is split here.
+# A live reading covers at most this much audio. For a final reading of longer audio both
+# models split it themselves.
 WINDOW_SECONDS = 30
 # The live phrase is read again after this much new audio, and no more often than the
 # previous reading took.
@@ -38,10 +38,6 @@ class GeneralASRModel:
         audio = np.ascontiguousarray(np.asarray(audio, dtype=np.float32).reshape(-1))
         if len(audio) < SAMPLE_RATE // 10:
             return ""
-        if self.backend == "granite-ctc":
-            step = WINDOW_SECONDS * SAMPLE_RATE
-            parts = [self._read(audio[start:start + step], hint, english) for start in range(0, len(audio), step)]
-            return " ".join(part for part in parts if part)
         return self._read(audio, hint, english)
 
     def _read(self, audio, hint, english):
@@ -50,11 +46,9 @@ class GeneralASRModel:
 
             options = {"chunk_duration": float(WINDOW_SECONDS)} if len(audio) > WINDOW_SECONDS * SAMPLE_RATE else {}
             result = self.model.generate(mx.array(audio), **options)
-        elif self.backend == "whisper":
+        else:
             result = self.model.generate(audio, verbose=False, language="en" if english else None,
                                          initial_prompt=hint or None, word_timestamps=False)
-        else:
-            result = self.model.generate(audio)
         return " ".join(str(getattr(result, "text", "") or "").split())
 
 

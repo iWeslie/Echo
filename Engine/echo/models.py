@@ -50,11 +50,6 @@ CATALOG = [
         size_gb=1.62, languages=["en", "multilingual"],
     ),
     dict(
-        id="asr-granite-ctc", name="Granite Speech 5.0 · TurboCTC 470M", role="asr", backend="granite-ctc",
-        repo="ibm-granite/granite-speech-5.0-470m-turboctc", revision="947f59af40db9791170a0628cf0f3f4812d720f1",
-        size_gb=0.95, languages=["en"],
-    ),
-    dict(
         id="tts-standard",
         name="Qwen3 TTS · 0.6B",
         role="tts",
@@ -317,7 +312,7 @@ class Models:
                     # publisher on Hugging Face, or the mirror set for it.
                     endpoint = self.download_endpoint if self.download_source == 'huggingface' else 'https://huggingface.co'
                     files = {}
-                    if self.entry(mid).get("backend") in ("parakeet", "whisper", "granite-ctc"):
+                    if self.entry(mid).get("backend") in ("parakeet", "whisper"):
                         from .asr_general import DOWNLOAD_PATTERNS
                         files = dict(allow_patterns=DOWNLOAD_PATTERNS)
                     self.paths[mid] = snapshot_download(self.entry(mid)["repo"], revision=self.entry(mid)["revision"], tqdm_class=DownloadProgress, endpoint=endpoint, token=False, **files)
@@ -363,7 +358,7 @@ class Models:
             from .downloads import local_path, manifest, mirrored
             alternative = local_path(ROOT, mid) if mirrored(mid) else None
             required = {'allow_patterns': list(manifest(mid)['files'])} if mid == 'tts-breeze' else {}
-            if entry.get("backend") in ("parakeet", "whisper", "granite-ctc"):
+            if entry.get("backend") in ("parakeet", "whisper"):
                 # Only part of the repository was downloaded; ask for the same part, or the
                 # snapshot is refused as incomplete.
                 from .asr_general import DOWNLOAD_PATTERNS

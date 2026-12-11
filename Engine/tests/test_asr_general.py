@@ -33,8 +33,8 @@ def seconds(count):
     return np.zeros(int(count * RATE), dtype=np.float32)
 
 
-def test_three_english_models_are_offered_and_pinned():
-    assert [item["id"] for item in ENGLISH] == ["asr-parakeet-en", "asr-whisper-turbo", "asr-granite-ctc"]
+def test_two_english_models_are_offered_and_pinned():
+    assert [item["id"] for item in ENGLISH] == ["asr-parakeet-en", "asr-whisper-turbo"]
     for item in ENGLISH:
         assert item["role"] == "asr"
         assert item["backend"] in asr_general.MODEL_TYPES
@@ -57,15 +57,15 @@ def test_downloads_take_weights_and_text_files_but_never_scripts(monkeypatch, tm
     monkeypatch.setattr(huggingface_hub, "snapshot_download", fake)
     models = Models()
     models.download_source = "modelscope"  # Not on that list: still fetched from the publisher.
-    assert models.download("asr-granite-ctc") == str(tmp_path)
-    entry = models.entry("asr-granite-ctc")
+    assert models.download("asr-parakeet-en") == str(tmp_path)
+    entry = models.entry("asr-parakeet-en")
     assert seen["repo"] == entry["repo"] and seen["revision"] == entry["revision"]
     assert seen["endpoint"] == "https://huggingface.co" and seen["token"] is False
     import fnmatch
     allowed = lambda name: any(fnmatch.fnmatch(name, pattern) for pattern in seen["allow_patterns"])
     assert all(allowed(name) for name in ["config.json", "model.safetensors", "tokenizer.json", "tokenizer.model", "vocab.txt"])
-    assert not any(allowed(name) for name in ["modeling_ctc_conformer.py", "granite_encoder.py", "model.sig", "run.sh"])
-    assert models.states["asr-granite-ctc"] == "installed"
+    assert not any(allowed(name) for name in ["modeling.py", "encoder.py", "model.sig", "run.sh"])
+    assert models.states["asr-parakeet-en"] == "installed"
 
 
 def test_an_english_model_loads_through_its_own_route_and_replaces_the_previous_one(monkeypatch, tmp_path):
@@ -107,7 +107,7 @@ def test_each_family_is_named_to_the_loader(monkeypatch):
     monkeypatch.setattr(utils, "load_model", lambda path, **options: calls.append((path, options)) or object())
     for backend in asr_general.MODEL_TYPES:
         assert asr_general.load("/models/x", backend).backend == backend
-    assert [options["model_type"] for _, options in calls] == ["parakeet", "whisper", "granite_speech5_ctc"]
+    assert [options["model_type"] for _, options in calls] == ["parakeet", "whisper"]
 
 
 def test_each_family_is_called_the_way_its_generate_expects():
@@ -128,25 +128,21 @@ def test_each_family_is_called_the_way_its_generate_expects():
     asr_general.GeneralASRModel(raw, "whisper").transcribe(seconds(2), "", english=False)
     assert seen[-1][1]["language"] is None and seen[-1][1]["initial_prompt"] is None
     before = len(seen)
-    assert asr_general.GeneralASRModel(raw, "granite-ctc").transcribe(seconds(65)) == "hello world hello world hello world"
-    assert len(seen) - before == 3 and seen[-1] == (np.ndarray, {})
     # Nothing worth reading: no model call at all.
     assert asr_general.GeneralASRModel(raw, "whisper").transcribe(seconds(0.05)) == ""
-    assert len(seen) - before == 3
+    assert len(seen) == before
 
 
 def test_the_installed_models_take_the_arguments_this_code_passes():
     """Read the installed mlx-audio signatures, so an upgrade that renames one fails here."""
     import inspect
-    from mlx_audio.stt.models.granite_speech5_ctc.granite_speech5 import Model as Granite
     from mlx_audio.stt.models.parakeet.parakeet import Model as Parakeet
     from mlx_audio.stt.models.whisper.whisper import Model as Whisper
     from mlx_audio.stt.utils import MODEL_REMAPPING
     assert "chunk_duration" in inspect.signature(Parakeet.generate).parameters
     whisper = inspect.signature(Whisper.generate).parameters
     assert {"language", "initial_prompt", "word_timestamps", "verbose"} <= set(whisper)
-    assert "audio" in inspect.signature(Granite.generate).parameters
-    assert MODEL_REMAPPING["parakeet"] == "parakeet" and MODEL_REMAPPING["granite_speech5_ctc"] == "granite_speech5_ctc"
+    assert MODEL_REMAPPING["parakeet"] == "parakeet"
 
 
 def test_words_two_readings_agree_on_are_the_stable_part():

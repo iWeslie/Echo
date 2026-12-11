@@ -166,7 +166,6 @@ final class EnglishInterfaceTests: XCTestCase {
   func testRecognitionModelNotesAndStatesAreEnglish() throws {
     try englishRun()
     XCTAssertEqual(ASRModelSection.note("asr-parakeet-en"), "English only. Fast.")
-    XCTAssertEqual(ASRModelSection.note("asr-granite-ctc"), "English only. A small download.")
     XCTAssertFalse(ASRModelSection.note("asr-whisper-turbo").isEmpty)
     XCTAssertEqual(ASRModelSection.note("asr-standard"), "")
     XCTAssertEqual(ModelDownloads.stateName("missing"), "Not Downloaded")
