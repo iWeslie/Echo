@@ -24,7 +24,7 @@ ICTOOL="/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents
 `Echo/Resources/Assets.xcassets` 里的两个模板图（SVG，随菜单栏自动着色），形状取自 App 图标的三个峰：
 
 - `MenuBarWave`（24×16 pt）：待机。
-- `MenuBarWaveActive`（28×18 pt）：正在听写，圆角底块里镂空出波形。
+- `MenuBarWaveActive`（24×16 pt，与待机相同）：正在听写，圆角底块里镂空出波形。两个状态的点尺寸必须相同，否则听写开始和结束时菜单栏项目会变宽变窄，把旁边的图标挤开；`NavigationTests` 里有一项测试核对。
 
 由 `EchoApp.swift` 的 `MenuBarExtra` 按 `capturingDictation` 切换。
 
