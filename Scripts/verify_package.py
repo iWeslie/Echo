@@ -10,6 +10,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import wave
 
 ROOT=Path(__file__).resolve().parents[1]
 APP=ROOT/'Build/Echo.app'
@@ -56,8 +57,13 @@ print(json.dumps(dict(runtime_imports=True,separation_config=True,bundled_opus=T
 '''
         verified=subprocess.check_output([str(python),'-c',code],env=env,text=True)
         report.update(json.loads(verified.strip().splitlines()[-1]))
-        result=subprocess.check_output([str(resources/'Bin/ffprobe'),'-v','error','-show_entries','format=duration','-of','json',str(ROOT/'Artifacts/qa/reference.wav')],env=env,text=True)
+        # The repository ships no audio; a second of silence is enough for ffprobe to read.
+        tone=directory/'check.wav'
+        with wave.open(str(tone),'wb') as output:
+            output.setnchannels(1);output.setsampwidth(2);output.setframerate(16000);output.writeframes(bytes(32000))
+        result=subprocess.check_output([str(resources/'Bin/ffprobe'),'-v','error','-show_entries','format=duration','-of','json',str(tone)],env=env,text=True)
         report['bundled_ffprobe_duration_s']=float(json.loads(result)['format']['duration'])
+        (ROOT/'Artifacts').mkdir(exist_ok=True)
         with (ROOT/'Artifacts/relocated-engine.log').open('w') as log:
             engine=subprocess.Popen([str(python),'-m','echo'],cwd=resources/'Engine',env=env,stdout=subprocess.PIPE,stderr=log,text=True)
             try:

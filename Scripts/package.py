@@ -22,7 +22,10 @@ def local_signing_arguments():
     # ECHO_SIGNING_DIR at the existing .signing folder to keep TCC grants stable.
     configuration = Path(os.environ.get("ECHO_SIGNING_DIR", ROOT / ".signing")) / "identity.json"
     if not configuration.exists():
-        raise RuntimeError("The fixed local Echo signing identity is required")
+        raise RuntimeError(
+            "No signing identity at " + str(configuration.parent) + ". The fixed local identity "
+            "stays on its owner's Mac; on any other Mac pass --ad-hoc-sign."
+        )
     identity = json.loads(configuration.read_text())
 
     def signing_file(value):
@@ -47,7 +50,13 @@ def local_signing_arguments():
     return ["--sign", identity["name"], "--keychain", keychain]
 
 
-def sign_app(app):
+def sign_app(app, ad_hoc=False):
+    if ad_hoc:
+        # No fixed identity: the signature is tied to this exact build, so macOS asks for
+        # the microphone, input monitoring and accessibility again after every update.
+        run(["codesign", "--force", "--sign", "-", "--entitlements",
+             ROOT / "Echo/Support/Echo.entitlements", app])
+        return
     identity = local_signing_arguments()
     command = ["codesign", "--force", *identity, "--entitlements",
                ROOT / "Echo/Support/Echo.entitlements", app]
@@ -135,6 +144,34 @@ def bundle_ffmpeg(resources):
     return len(processed)
 
 
+def check_tone(path):
+    """A second of silence for the bundled ffprobe to read; the repository ships no audio."""
+    import wave
+    with wave.open(str(path), "wb") as tone:
+        tone.setnchannels(1)
+        tone.setsampwidth(2)
+        tone.setframerate(16000)
+        tone.writeframes(bytes(32000))
+    return path
+
+
+def missing_prerequisites(reuse_runtime):
+    """What a fresh checkout still needs before packaging, each with the command that provides it."""
+    missing = []
+    if not shutil.which("xcodegen"):
+        missing.append("XcodeGen: brew install xcodegen")
+    if reuse_runtime and (OUT / "Echo.app/Contents/Resources/Runtime").exists():
+        return missing
+    if not (ROOT / "Engine/.venv/pyvenv.cfg").exists():
+        missing.append("the engine environment: (cd Engine && uv sync --python 3.12 --extra studio --frozen)")
+    if not (ROOT / "Build/ffmpeg-runtime/bin/ffmpeg").exists():
+        missing.append("the bundled FFmpeg: python3 Scripts/build_ffmpeg.py")
+    if not (ROOT / "Build/ffmpeg-runtime/lib/libopus.0.dylib").exists() and not os.environ.get("ECHO_OPUS") \
+            and not Path("/opt/homebrew/lib/libopus.0.dylib").exists():
+        missing.append("Opus: brew install opus")
+    return missing
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dmg", action="store_true")
@@ -146,7 +183,21 @@ def main():
         default=str(ROOT / "Assets"),
         help="Folder the installed app keeps its data in; pass an empty string for ~/Library/Application Support/Echo",
     )
+    parser.add_argument(
+        "--ad-hoc-sign",
+        action="store_true",
+        help="Sign without the fixed local identity, for a Mac that does not have it",
+    )
+    parser.add_argument(
+        "--bundle-identifier",
+        help="Build under another bundle identifier, so the result shares no settings, "
+        "keychain items or privacy grants with an installed Echo",
+    )
     args = parser.parse_args()
+    missing = missing_prerequisites(args.reuse_runtime)
+    if missing:
+        raise SystemExit("Packaging needs:\n" + "\n".join("  - " + item for item in missing))
+    OUT.mkdir(exist_ok=True)
     if not args.existing_project:
         run(["xcodegen", "generate"], cwd=ROOT, stdout=subprocess.DEVNULL)
     with (OUT / "release-build.log").open("w") as log:
@@ -162,6 +213,7 @@ def main():
                 "-derivedDataPath",
                 "Build/release-build",
                 "CODE_SIGNING_ALLOWED=NO",
+                *(["PRODUCT_BUNDLE_IDENTIFIER=" + args.bundle_identifier] if args.bundle_identifier else []),
                 "build",
             ],
             cwd=ROOT,
@@ -264,7 +316,7 @@ def main():
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
-    sign_app(app)
+    sign_app(app, ad_hoc=args.ad_hoc_sign)
     run(["codesign", "--verify", "--deep", "--strict", app])
     # Validate the embedded interpreter and library closure with the build environment removed.
     python_env = dict(
@@ -290,7 +342,7 @@ def main():
             "format=duration",
             "-of",
             "json",
-            ROOT / "Artifacts/qa/reference.wav",
+            check_tone(OUT / "package-check.wav"),
         ],
         stdout=subprocess.DEVNULL,
     )
