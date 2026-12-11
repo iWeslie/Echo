@@ -47,7 +47,7 @@ struct RootView: View {
     }
     .sheet(isPresented: $store.benchmarkRequested) { BenchmarkResultsView() }
     .sheet(isPresented: Binding(get: { !welcomed }, set: { welcomed = !$0 })) { WelcomeView() }
-    .errorAlert($store.error, engineReady: engine.health != nil || engine.state == "正在启动") { recovery in
+    .errorAlert($store.error, engineReady: engine.health != nil || engine.isStarting) { recovery in
       switch recovery {
       case .none: break
       case .reconnectEngine:
@@ -152,10 +152,10 @@ struct EngineStatusButton: View {
   @State private var showing = false
   private var running: Bool { store.activeJob?.state == "running" }
   /// Two or three characters beside the dot; the full state is in the tooltip and the popover.
-  static func label(running: Bool, ready: Bool, state: String) -> String {
-    if running { return "处理中" }
-    if ready { return "已就绪" }
-    return state.contains("启动") ? "启动中" : "未连接"
+  static func label(running: Bool, ready: Bool, starting: Bool) -> String {
+    if running { return String(localized: "处理中") }
+    if ready { return String(localized: "已就绪") }
+    return starting ? String(localized: "启动中") : String(localized: "未连接")
   }
   var body: some View {
     Button { showing.toggle() } label: {
@@ -166,15 +166,15 @@ struct EngineStatusButton: View {
           Circle().fill(engine.health == nil ? Color.secondary.opacity(0.5) : Color.green)
             .frame(width: 7, height: 7)
         }
-        Text(Self.label(running: running, ready: engine.health != nil, state: engine.state))
+        Text(Self.label(running: running, ready: engine.health != nil, starting: engine.isStarting))
           .font(.caption).foregroundStyle(.secondary).lineLimit(1)
       }.contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .opacity(appearsActive ? 1 : 0.5)
-    .help(running ? (store.activeJob?.message ?? "正在处理后台任务") : engine.state)
+    .help(running ? (store.activeJob?.message ?? String(localized: "正在处理后台任务")) : engine.state)
     .accessibilityLabel("语音引擎状态")
-    .accessibilityValue(Self.label(running: running, ready: engine.health != nil, state: engine.state))
+    .accessibilityValue(Self.label(running: running, ready: engine.health != nil, starting: engine.isStarting))
     .popover(isPresented: $showing, arrowEdge: .top) {
       VStack(alignment: .leading, spacing: 14) {
         Label(engine.state, systemImage: "cpu").font(.headline)
@@ -247,7 +247,7 @@ func localTimestamp(_ text: String) -> String {
 }
 
 func emotionName(_ value: String) -> String {
-  ["calm": "平静", "happy": "开心", "angry": "生气", "sad": "悲伤"][value] ?? value
+  ["calm": String(localized: "平静"), "happy": String(localized: "开心"), "angry": String(localized: "生气"), "sad": String(localized: "悲伤")][value] ?? value
 }
 
 /// One line describing where an assembled reference came from, e.g. "由 2 段确认原声合成：s0003、s0004 · 2026-11-03".
@@ -255,7 +255,7 @@ func referenceProvenance(_ reference: Voice.Reference) -> String? {
   guard let sources = reference.sources, !sources.clips.isEmpty else { return nil }
   let files = sources.clips.map { $0.file.replacingOccurrences(of: ".wav", with: "") }.joined(separator: "、")
   let date = sources.created_at.map { " · " + String($0.prefix(10)) } ?? ""
-  return "由 \(sources.clips.count) 段确认原声合成：\(files)\(date)"
+  return String(localized: "由 \(sources.clips.count) 段确认原声合成：\(files)\(date)")
 }
 
 /// A reference's name in pickers and lists: its label if it has one, else its tone.
@@ -292,7 +292,7 @@ extension View {
 
 func speakerTitle(_ cluster: String) -> String {
   if let last = cluster.components(separatedBy: "speaker_").last, let index = Int(last) {
-    return "说话人 \(index + 1)"
+    return String(localized: "说话人 \(index + 1)")
   }
-  return "未分组"
+  return String(localized: "未分组")
 }

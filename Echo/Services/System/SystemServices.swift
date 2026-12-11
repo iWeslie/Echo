@@ -290,7 +290,7 @@ final class AudioRing: @unchecked Sendable {
     if let streamError { throw streamError }
     guard let pcmSink else {
       throw NSError(domain: "Echo", code: 26,
-        userInfo: [NSLocalizedDescriptionKey: "流式播放尚未开始"])
+        userInfo: [NSLocalizedDescriptionKey: String(localized: "还没有开始播放")])
     }
     return pcmSink
   }
@@ -302,7 +302,7 @@ final class AudioRing: @unchecked Sendable {
     let format = file.processingFormat
     guard file.length > 0, format.sampleRate == 24000, format.channelCount == 1 else {
       throw NSError(domain: "Echo", code: 24,
-        userInfo: [NSLocalizedDescriptionKey: "合成文件需要包含 24kHz 单声道声音"])
+        userInfo: [NSLocalizedDescriptionKey: String(localized: "音频文件需要是 24 kHz 单声道")])
     }
     if !shared { try AudioDevices.select(engine.outputNode, preference: "outputDevice") }
     engine.attach(player)
@@ -327,7 +327,7 @@ final class AudioRing: @unchecked Sendable {
       guard count <= AVAudioFramePosition(UInt32.max) else {
         stop()
         throw NSError(domain: "Echo", code: 25,
-          userInfo: [NSLocalizedDescriptionKey: "单个合成片段过长"])
+          userInfo: [NSLocalizedDescriptionKey: String(localized: "这一段音频太长")])
       }
       queued += 1
       player.scheduleSegment(file, startingFrame: offset, frameCount: AVAudioFrameCount(count),
@@ -1265,11 +1265,11 @@ struct DictationFocusLookup: @unchecked Sendable {
       onWriteEvent?(.blocked("direct_write_failed"))
       return message
     }
-    guard !writeFailed else { return "输入未完成，完整结果会留在听写页" }
-    guard rule.enabled else { return fail("此应用已关闭听写") }
-    guard !secure && !IsSecureEventInputEnabled() else { return fail("安全输入已开启，无法写入密码框") }
-    guard let target else { return fail("没有可编辑焦点，完整结果会留在听写页") }
-    guard stillFocused(target) else { return fail("目标输入区已切换，完整结果会留在听写页") }
+    guard !writeFailed else { return String(localized: "输入未完成，完整结果会留在听写页") }
+    guard rule.enabled else { return fail(String(localized: "此应用已关闭听写")) }
+    guard !secure && !IsSecureEventInputEnabled() else { return fail(String(localized: "安全输入已开启，无法输入到密码框")) }
+    guard let target else { return fail(String(localized: "没有找到可以输入的位置，完整结果会留在听写页")) }
+    guard stillFocused(target) else { return fail(String(localized: "目标输入区已切换，完整结果会留在听写页")) }
     var settable: DarwinBoolean = false
     if !axWriteUnavailable, ["auto", "ax"].contains(rule.method),
       AXUIElementIsAttributeSettable(target, kAXSelectedTextAttribute as CFString, &settable)
@@ -1282,7 +1282,7 @@ struct DictationFocusLookup: @unchecked Sendable {
       return nil
     }
     guard NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID else {
-      return fail("目标窗口已切换，完整结果会留在听写页")
+      return fail(String(localized: "目标窗口已切换，完整结果会留在听写页"))
     }
     // Legacy paste rules also use direct keyboard input. Dictation must never
     // read or write the clipboard, including temporary clipboard leases.
@@ -1291,7 +1291,7 @@ struct DictationFocusLookup: @unchecked Sendable {
       onWriteEvent?(.issued(text, method: "keyboard_unverified"))
       return nil
     }
-    return fail("所选写入方式不可用，完整结果会留在听写页")
+    return fail(String(localized: "所选的输入方式不可用，完整结果会留在听写页"))
   }
   func caretRect() -> CGRect? {
     guard let target, let initialRange, !secure else { return nil }
@@ -1422,7 +1422,7 @@ nonisolated func echoPhysicalEventCallback(
 }
 
 @MainActor final class HotkeyService: ObservableObject {
-  @Published private(set) var status = "尚未启动"
+  @Published private(set) var status = String(localized: "尚未启动")
   @Published private(set) var lastTrigger: Date?
   var onPress: (() -> Void)?
   var onDown: (() -> Void)?
@@ -1458,12 +1458,12 @@ nonisolated func echoPhysicalEventCallback(
       && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
       && CGPreflightListenEventAccess())
     guard CGPreflightListenEventAccess() else {
-      status = "输入监控权限未生效"
+      status = String(localized: "输入监控权限未生效")
       return
     }
     if let tap {
       if !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
-      status = CGEvent.tapIsEnabled(tap: tap) ? "监听已启动" : "监听恢复失败，请重启应用"
+      status = CGEvent.tapIsEnabled(tap: tap) ? String(localized: "监听已启动") : String(localized: "快捷键监听没能恢复，请重新打开 Echo")
       return
     }
     let mask =
@@ -1480,9 +1480,9 @@ nonisolated func echoPhysicalEventCallback(
       if let source { InputEventRunLoop.install(source) }
       CGEvent.tapEnable(tap: tap, enable: true)
       installCommitTap()
-      status = "监听已启动"
+      status = String(localized: "监听已启动")
     } else {
-      status = "监听创建失败，请核对当前安装版权限"
+      status = String(localized: "无法监听快捷键。请在系统设置里检查输入监控权限。")
     }
   }
   /// Active keyboard tap, enabled only while a released dictation finishes.
@@ -1582,7 +1582,7 @@ nonisolated func echoPhysicalEventCallback(
 @MainActor final class HUDState: ObservableObject {
   nonisolated let animationSignal:WaveAudioSignal
   init(signal:WaveAudioSignal = WaveAudioSignal()) { animationSignal=signal }
-  @Published var text = "正在聆听"
+  @Published var text = String(localized: "正在聆听")
   @Published var hypothesis: DictationHypothesis?
   @Published var rms: Double = 0 { didSet { animationSignal.setRMS(rms) } }
   @Published var listening = false { didSet { animationSignal.setListening(listening) } }
@@ -1626,7 +1626,7 @@ struct HUDView: View {
     }
       .frame(width: DictationHUDMetrics.width, height: DictationHUDMetrics.height)
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel(state.error ? state.text : "正在聆听")
+      .accessibilityLabel(state.error ? state.text : String(localized: "正在聆听"))
   }
 }
 @MainActor final class HUDController {
@@ -1710,7 +1710,7 @@ struct HUDView: View {
          let renderer=WaveRenderer(view:wave,levelProvider:{ [signal=state.animationSignal] in signal.level },
            activeProvider:{ [signal=state.animationSignal] in signal.isActive }) {
         let content=WaveContainerView(waveView:wave);content.renderer=renderer
-        content.setAccessibilityElement(true);content.setAccessibilityLabel("正在聆听")
+        content.setAccessibilityElement(true);content.setAccessibilityLabel(String(localized: "正在聆听"))
         host=content
       } else {
         let fallback=NSHostingView(rootView:HUDView(state:state));fallback.sizingOptions=[];host=fallback

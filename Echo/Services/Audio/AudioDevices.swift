@@ -17,7 +17,7 @@ enum AudioDevices {
     let format = input.inputFormat(forBus: 0)
     guard format.sampleRate.isFinite, format.sampleRate > 0, format.channelCount > 0 else {
       throw NSError(domain: "AudioDevice", code: 2,
-        userInfo: [NSLocalizedDescriptionKey: "没有可用的麦克风"])
+        userInfo: [NSLocalizedDescriptionKey: String(localized: "没有可用的麦克风")])
     }
     return format
   }
@@ -25,7 +25,7 @@ enum AudioDevices {
     if let uid = UserDefaults.standard.string(forKey: "inputDevice"), !uid.isEmpty {
       guard let device = all().first(where: { $0.id == uid && $0.input }) else {
         throw NSError(domain: "AudioDevice", code: 1,
-          userInfo: [NSLocalizedDescriptionKey: "所选麦克风已断开，请在设置中重新选择"])
+          userInfo: [NSLocalizedDescriptionKey: String(localized: "所选的麦克风已断开。请在设置里重新选择。")])
       }
       return device.deviceID
     }
@@ -36,7 +36,7 @@ enum AudioDevices {
     let status = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device)
     guard status == noErr, device != 0 else {
       throw NSError(domain: "AudioDevice", code: Int(status),
-        userInfo: [NSLocalizedDescriptionKey: "没有可用的系统麦克风"])
+        userInfo: [NSLocalizedDescriptionKey: String(localized: "没有可用的系统麦克风")])
     }
     return device
   }
@@ -98,7 +98,7 @@ enum AudioDevices {
     guard let uid = UserDefaults.standard.string(forKey: preference), !uid.isEmpty else { return }
     guard let device = all().first(where: { $0.id == uid }), let unit = node.audioUnit else {
       throw NSError(
-        domain: "AudioDevice", code: 1, userInfo: [NSLocalizedDescriptionKey: "所选音频设备已断开，请在设置中重新选择"]
+        domain: "AudioDevice", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "所选的音频设备已断开。请在设置里重新选择。")]
       )
     }
     var id = device.deviceID

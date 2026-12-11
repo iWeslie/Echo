@@ -67,8 +67,8 @@ struct BufferedSpeechTake: Equatable {
   }
 
   var progressText: String {
-    if let planned { return "已生成 \(min(completed, planned)) / \(planned) 句" }
-    return completed == 0 ? "正在生成第 1 句" : "已生成 \(completed) 句"
+    if let planned { return String(localized: "已生成 \(min(completed, planned)) / \(planned) 句") }
+    return completed == 0 ? String(localized: "正在生成第 1 句") : String(localized: "已生成 \(completed) 句")
   }
 }
 

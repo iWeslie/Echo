@@ -23,7 +23,7 @@ import os
             contentRect: NSRect(x: 0, y: 0, width: 1240, height: 680),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
-        window.title = "SiriGlass 光效调试"
+        window.title = "光效调试"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         // 整个窗口透明：左侧舞台什么都不画，看到的就是窗口后面的真实内容
@@ -109,11 +109,11 @@ final class PreviewLevelSource: @unchecked Sendable {
         refresh()
         SiriGlassTuningStore.shared.commit(previewed)
         committed = SiriGlassTuningStore.shared.committed
-        flash("已提交：听写光效已全局更新")
+        flash(String(localized: "已提交。听写光效已更新。"))
     }
 
-    func revertToCommitted() { draft = committed; refresh(); flash("已还原为当前生效的参数") }
-    func resetToFactory() { draft = .factory; flash("已载入原版参数，刷新预览后可提交") }
+    func revertToCommitted() { draft = committed; refresh(); flash(String(localized: "已还原为当前生效的参数")) }
+    func resetToFactory() { draft = .factory; flash(String(localized: "已载入原版参数。刷新预览后可以提交。")) }
     func apply(_ preset: BlurCurvePreset) { draft.points = preset.points }
 
     func setZoom(_ value: Double) { zoom = min(max((value * 100).rounded() / 100, 0.5), 4) }
@@ -301,8 +301,8 @@ struct SiriGlassInspector: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("SiriGlass 光效调试").font(.title3.weight(.semibold))
-            Text("左侧是透明预览，把窗口拖到文字、图片上方观察光效与模糊。")
+            Text("光效调试").font(.title3.weight(.semibold))
+            Text("左侧是透明预览。把窗口拖到文字或图片上方，观察光效和模糊。")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -315,7 +315,7 @@ struct SiriGlassInspector: View {
                 Spacer()
                 Menu("预设") {
                     ForEach(BlurCurvePreset.allCases) { preset in
-                        Button(preset.rawValue) { model.apply(preset) }
+                        Button(preset.title) { model.apply(preset) }
                     }
                 }
                 .menuStyle(.borderlessButton).fixedSize()
@@ -375,7 +375,7 @@ struct SiriGlassInspector: View {
                        text: "\(Int((model.fixedLevel * 100).rounded()))%", help: "让波形停在某个响度上，方便看模糊细节")
             }
             Toggle("编辑时实时刷新预览", isOn: $model.liveRefresh)
-            Toggle("窗口置顶（浮在其他 App 上方对照）", isOn: $model.alwaysOnTop)
+            Toggle("窗口置顶，浮在其他 App 上方对照", isOn: $model.alwaysOnTop)
         }
     }
 
@@ -402,16 +402,16 @@ struct SiriGlassInspector: View {
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent)
                     .disabled(!model.hasUnrefreshedEdits && !model.hasUncommittedPreview)
-                    .help("保存为全局参数，听写光效立即使用（⌘↩）")
+                    .help("保存参数，听写光效立即使用（⌘↩）")
             }
         }
         .padding(.horizontal, 18).padding(.vertical, 14)
     }
 
     private var statusText: String {
-        if model.hasUnrefreshedEdits { return "有修改尚未刷新到预览" }
-        if model.hasUncommittedPreview { return "预览中的效果尚未提交" }
-        return model.committed == .factory ? "当前生效：原版参数" : "当前生效：已提交的自定义参数"
+        if model.hasUnrefreshedEdits { return String(localized: "有修改还没有刷新到预览") }
+        if model.hasUncommittedPreview { return String(localized: "预览中的效果还没有提交") }
+        return model.committed == .factory ? String(localized: "当前生效：原版参数") : String(localized: "当前生效：已提交的自定义参数")
     }
     private var statusColor: Color {
         model.hasUnrefreshedEdits ? .orange : model.hasUncommittedPreview ? .blue : .green

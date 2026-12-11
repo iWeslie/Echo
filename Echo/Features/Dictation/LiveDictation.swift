@@ -282,7 +282,7 @@ struct TrackedTextRevision {
 struct HotkeyStatusView: View {
   @ObservedObject var hotkey: HotkeyService
   var body: some View {
-    LabeledContent("全局热键") {
+    LabeledContent("快捷键监听") {
       VStack(alignment: .trailing, spacing: 4) {
         Text(hotkey.status)
         if let date = hotkey.lastTrigger {
@@ -291,7 +291,7 @@ struct HotkeyStatusView: View {
         }
       }
     }
-    Button("重新检查热键监听") { hotkey.start() }
+    Button("重新检查") { hotkey.start() }
   }
 }
 

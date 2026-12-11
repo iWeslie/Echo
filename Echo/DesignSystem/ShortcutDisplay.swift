@@ -5,19 +5,19 @@ enum DictationShortcut {
   /// Words for a sentence or a menu line.
   static func name(_ defaults: UserDefaults = .standard) -> String {
     switch defaults.string(forKey: "shortcut") ?? "fn" {
-    case "option": "右 Option"
-    case "command": "右 Command"
-    case "custom": "自定义快捷键"
-    default: "Fn / 地球键"
+    case "option": String(localized: "右 Option")
+    case "command": String(localized: "右 Command")
+    case "custom": String(localized: "自定义快捷键")
+    default: String(localized: "Fn / 地球键")
     }
   }
 
   /// What is printed on the key, for a keycap.
   static func keycap(_ defaults: UserDefaults = .standard) -> String {
     switch defaults.string(forKey: "shortcut") ?? "fn" {
-    case "option": "右 ⌥"
-    case "command": "右 ⌘"
-    case "custom": "快捷键"
+    case "option": String(localized: "右 ⌥")
+    case "command": String(localized: "右 ⌘")
+    case "custom": String(localized: "快捷键")
     default: "Fn"
     }
   }

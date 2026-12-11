@@ -215,12 +215,12 @@ enum Page: String, CaseIterable, Identifiable {
   var title: String {
     switch self {
     case .dictation: "听写"
-    case .studio: "工作室"
+    case .studio: String(localized: "工作室")
     case .voices: "音色库"
     case .review: "听感复核"
-    case .playground: "朗读"
+    case .playground: String(localized: "朗读")
     case .converse: "对话"
-    case .dashboard: "性能"
+    case .dashboard: String(localized: "性能")
     case .settings: "设置"
     }
   }
@@ -243,13 +243,13 @@ enum ReadAloudModel: String, CaseIterable, Identifiable {
   case qwen, breeze
   static let preferenceKey = "readAloudModel"
   var id: String { rawValue }
-  var title: String { self == .qwen ? "千问" : "Breeze" }
+  var title: String { self == .qwen ? String(localized: "千问") : "Breeze" }
   /// The one-word character of the model, shown beside its name.
-  var tier: String { self == .qwen ? "标准" : "表现力" }
-  var detail: String { self == .qwen ? "边生成边播放" : "可调情绪和语气，逐句播放" }
+  var tier: String { self == .qwen ? String(localized: "标准") : String(localized: "表现力") }
+  var detail: String { self == .qwen ? String(localized: "边生成边播放") : String(localized: "可调情绪和语气，逐句播放") }
   /// Why the model cannot be switched right now, if it cannot.
   static func switchBlockedReason(synthesizing: Bool) -> String? {
-    synthesizing ? "正在朗读。结束后才能切换语音模型。" : nil
+    synthesizing ? String(localized: "正在朗读。结束后才能切换语音模型。") : nil
   }
 }
 

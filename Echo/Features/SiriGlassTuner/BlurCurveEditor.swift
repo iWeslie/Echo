@@ -57,7 +57,7 @@ struct BlurCurveEditor: View {
                         .labelStyle(.iconOnly).buttonStyle(.borderless).help("删除选中的点（Delete）")
                 }
             } else {
-                Text("点击曲线区域添加点 · 拖动调整 · 把点拖出框外删除")
+                Text("点按曲线区域添加点，拖动调整，拖出框外删除。")
                 Spacer()
             }
         }
@@ -225,12 +225,17 @@ struct BlurCurveEditor: View {
 
 /// 曲线预设
 enum BlurCurvePreset: String, CaseIterable, Identifiable {
-    case original = "原版（两层衰减）"
-    case longTail = "柔和长尾"
-    case easeInOut = "Ease In-Out"
-    case linear = "线性"
-    case tight = "只贴轮廓"
+    case original, longTail, easeInOut, linear, tight
     var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .original: String(localized: "原版（两层衰减）")
+        case .longTail: String(localized: "柔和长尾")
+        case .easeInOut: "Ease In-Out"
+        case .linear: String(localized: "线性")
+        case .tight: String(localized: "只贴轮廓")
+        }
+    }
 
     var points: [SiriGlassTuning.Point] {
         let raw: [(Double, Double)]

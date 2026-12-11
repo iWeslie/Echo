@@ -79,7 +79,7 @@ import SwiftUI
       ).preferredColorScheme(colorScheme)
     }
     MenuBarExtra {
-      Text(MenuBarStatus.line(engineReady: store.engine.health != nil, engineState: store.engine.state,
+      Text(MenuBarStatus.line(engineReady: store.engine.health != nil, engineStarting: store.engine.isStarting,
         capturing: store.capturingDictation, finishing: store.recording && !store.capturingDictation,
         conversing: store.conversing, shortcut: shortcutName))
       Divider()
@@ -119,12 +119,12 @@ import SwiftUI
 /// The single status line at the top of the menu bar menu.
 enum MenuBarStatus {
   static func line(
-    engineReady: Bool, engineState: String, capturing: Bool, finishing: Bool, conversing: Bool, shortcut: String
+    engineReady: Bool, engineStarting: Bool, capturing: Bool, finishing: Bool, conversing: Bool, shortcut: String
   ) -> String {
-    if capturing { return "正在听写" }
-    if finishing { return "正在完成识别" }
-    if conversing { return "正在对话" }
-    if !engineReady { return engineState.contains("启动") ? "语音引擎正在启动" : "语音引擎未连接" }
-    return "已就绪 · 按住 \(shortcut) 听写"
+    if capturing { return String(localized: "正在听写") }
+    if finishing { return String(localized: "正在完成识别") }
+    if conversing { return String(localized: "正在对话") }
+    if !engineReady { return engineStarting ? String(localized: "语音引擎正在启动") : String(localized: "语音引擎未连接") }
+    return String(localized: "已就绪 · 按住 \(shortcut) 听写")
   }
 }

@@ -84,25 +84,24 @@ final class NavigationTests: XCTestCase {
   }
 
   func testEngineStatusBesideTheDotIsAtMostThreeCharacters() {
-    XCTAssertEqual(EngineStatusButton.label(running: true, ready: true, state: "本地引擎已连接"), "处理中")
-    XCTAssertEqual(EngineStatusButton.label(running: false, ready: true, state: "本地引擎已连接"), "已就绪")
-    XCTAssertEqual(EngineStatusButton.label(running: false, ready: false, state: "正在启动"), "启动中")
-    XCTAssertEqual(EngineStatusButton.label(running: false, ready: false, state: "引擎意外退出"), "未连接")
-    XCTAssertEqual(EngineStatusButton.label(running: false, ready: false, state: "已停止"), "未连接")
+    XCTAssertEqual(EngineStatusButton.label(running: true, ready: true, starting: false), "处理中")
+    XCTAssertEqual(EngineStatusButton.label(running: false, ready: true, starting: false), "已就绪")
+    XCTAssertEqual(EngineStatusButton.label(running: false, ready: false, starting: true), "启动中")
+    XCTAssertEqual(EngineStatusButton.label(running: false, ready: false, starting: false), "未连接")
   }
 
   func testMenuBarMenuOpensWithOneStatusLine() {
-    func line(ready: Bool = true, state: String = "本地引擎已连接", capturing: Bool = false, finishing: Bool = false,
+    func line(ready: Bool = true, starting: Bool = false, capturing: Bool = false, finishing: Bool = false,
       conversing: Bool = false) -> String {
-      MenuBarStatus.line(engineReady: ready, engineState: state, capturing: capturing, finishing: finishing,
+      MenuBarStatus.line(engineReady: ready, engineStarting: starting, capturing: capturing, finishing: finishing,
         conversing: conversing, shortcut: "Fn / 地球键")
     }
     XCTAssertEqual(line(), "已就绪 · 按住 Fn / 地球键 听写")
     XCTAssertEqual(line(capturing: true), "正在听写")
     XCTAssertEqual(line(finishing: true), "正在完成识别")
     XCTAssertEqual(line(conversing: true), "正在对话")
-    XCTAssertEqual(line(ready: false, state: "正在启动"), "语音引擎正在启动")
-    XCTAssertEqual(line(ready: false, state: "引擎意外退出"), "语音引擎未连接")
+    XCTAssertEqual(line(ready: false, starting: true), "语音引擎正在启动")
+    XCTAssertEqual(line(ready: false), "语音引擎未连接")
     XCTAssertFalse(line().contains("\n"))
   }
 

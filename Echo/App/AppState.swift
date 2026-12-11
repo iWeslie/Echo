@@ -125,7 +125,7 @@ import SwiftUI
   @Published var conversation: [ChatLine] = []
   @Published var conversationMic = false
   @Published var conversing = false
-  @Published var conversationStage = "准备就绪"
+  @Published var conversationStage = String(localized: "准备就绪")
   @Published var activeJob: Job?
   private var speechGeneration = UUID()
   private var conversationGeneration = UUID()
@@ -182,7 +182,7 @@ import SwiftUI
         guard let self else { return }
         self.systemPressure.record(self.memoryPressure?.data ?? [])
         guard let level = self.systemPressure.level else { return }
-        self.memoryPressureNotice = level == "normal" ? nil : "优先保证实时语音输入，后台纠错暂缓。"
+        self.memoryPressureNotice = level == "normal" ? nil : String(localized: "Mac 正忙，已暂时跳过纠错。")
         self.debug.record("system_memory_pressure", values: ["level": level == "critical" ? 2 : level == "warning" ? 1 : 0])
         Task { @MainActor [weak self] in await self?.syncMemoryPressure() }
       }
@@ -198,7 +198,7 @@ import SwiftUI
           capture: self.hotkey.eventSession?.id)
         if let session = self.hotkey.eventSession { self.queueHeldDictation(session) }
         else if self.hotkey.fnRecorder.pendingCount >= 32 {
-          self.dictationQueueNotice = "已有 32 段等待处理，请等前面的听写完成。"
+          self.dictationQueueNotice = String(localized: "已有 32 段等待处理，请等前面的听写完成。")
         }
         return
       }
@@ -206,7 +206,7 @@ import SwiftUI
       self.insertion.lockTarget(readContext: self.readContext)
       self.hud.anchor = UserDefaults.standard.string(forKey: "hudPosition") == "caret"
         ? self.insertion.caretRect() : nil
-      self.hud.show("按住开始听写")
+      self.hud.show(String(localized: "按住开始听写"))
     }
     hotkey.onDown = { [weak self] in
       guard let self else { return }
@@ -237,7 +237,7 @@ import SwiftUI
         guard let self else { return }
         let pending = self.queuedCapture ?? self.activeBufferedCapture
         guard pending?.session === session else { return }
-        if session.failure != nil { self.dictationQueueNotice = "本次收音未完整完成，请查看听写记录后重试。" }
+        if session.failure != nil { self.dictationQueueNotice = String(localized: "这次录音不完整。请查看听写记录，然后再试一次。") }
         if self.activeBufferedCapture?.session === session {
           let stats = session.audio.statistics
           self.dictationDiagnostics.bufferedAudio(frames: stats.frames, peak: stats.peak)
@@ -252,7 +252,7 @@ import SwiftUI
     guard engine.port > 0 else { return }
     systemPressure.refresh()
     guard let level = systemPressure.level else { return }
-    memoryPressureNotice = level == "normal" ? nil : "优先保证实时语音输入，后台纠错暂缓。"
+    memoryPressureNotice = level == "normal" ? nil : String(localized: "Mac 正忙，已暂时跳过纠错。")
     _ = try? await engine.raw("/v1/system/memory-pressure", body: ["level": level])
   }
   func boot() async {
@@ -315,12 +315,12 @@ import SwiftUI
     return try await debug.export(includeText: includeText, memory: memory)
   }
   func contextCorrectionStatus(_ health: Health?) -> String {
-    guard contextCorrection else { return "已关闭" }
-    guard let state = health?.context_correction else { return "准备中" }
-    if !state.available { return "需要本地语言模型" }
-    if state.paused { return "暂时暂停" }
-    if state.idle == true { return "待用 · 按住 Fn 时准备" }
-    return state.ready ? "已就绪" : "准备中"
+    guard contextCorrection else { return String(localized: "已关闭") }
+    guard let state = health?.context_correction else { return String(localized: "准备中") }
+    if !state.available { return String(localized: "需要下载本地模型") }
+    if state.paused { return String(localized: "已暂停") }
+    if state.idle == true { return String(localized: "待用 · 听写时准备") }
+    return state.ready ? String(localized: "已就绪") : String(localized: "准备中")
   }
   func prepareRecognition() async {
     _ = try? await engine.raw("/v1/asr/prepare", body: ["contextual_revision": contextCorrection])
@@ -510,14 +510,14 @@ import SwiftUI
     if conversationMic { setConversationMicrophone(false) }
     guard queuedDictations.count < 32 else {
       hotkey.fnRecorder.discard(session)
-      dictationQueueNotice = "已有 32 段等待处理，本次未收音。请等前面的听写完成。"
+      dictationQueueNotice = String(localized: "已有 32 段等待处理，本次未收音。请等前面的听写完成。")
       return
     }
     let pending = PendingHeldDictation(session, target: target, insert: insert)
     queuedDictations.append(pending)
     if session.window.isHeld {
       queuedCapture = pending
-      hud.show("正在聆听",session:session);hud.state.listening=true
+      hud.show(String(localized: "正在聆听"),session:session);hud.state.listening=true
     }
     // Microphone I/O has already started on its own queue. AX cannot gate it.
     if target == nil { pending.target.lockTarget(readContext: false, caretGeneration: session.caretGeneration) }
@@ -573,21 +573,21 @@ import SwiftUI
     guard !text.isEmpty else { return }
     if !unwrittenDictation.isEmpty { unwrittenDictation += "\n\n" }
     unwrittenDictation += text
-    dictationQueueNotice = issue + "，完整结果留在听写页；剪贴板未改动。"
-    finishDictationHUD("完整结果留在听写页", error: true)
+    dictationQueueNotice = issue + String(localized: "，完整结果留在听写页，剪贴板没有改动。")
+    finishDictationHUD(String(localized: "完整结果留在听写页"), error: true)
   }
   func beginTestDictation() async {
     guard !recording, queuedCapture == nil else { return }
     guard usesHeldFn else { await beginDictation(insert: false); return }
     permissions.refresh()
     guard permissions.microphone else {
-      error = "请先在设置中授权麦克风"
+      error = String(localized: "请先在系统设置里授权麦克风")
       return
     }
     // Exercise the same capture backend, boundaries, recovery and queue as Fn.
     // Preview needs no editor lookup and must never insert into another app.
     guard let session = hotkey.fnRecorder.press(at: ProcessInfo.processInfo.systemUptime) else {
-      error = "听写采集尚未就绪，请查看设置中的监听状态"
+      error = String(localized: "听写还没准备好。请在“设置 > 隐私”里查看快捷键监听状态。")
       return
     }
     queueHeldDictation(session, target: TextInsertion(), insert: false)
@@ -609,18 +609,18 @@ import SwiftUI
     guard permissions.microphone || buffered != nil else {
       UserDefaults.standard.set("privacy", forKey: "settingsTab")
       page = .settings
-      error = "请先在设置中授权麦克风"
+      error = String(localized: "请先在系统设置里授权麦克风")
       return
     }
     if conversationMic { setConversationMicrophone(false) }
     if !preserveTarget { insertion.lockTarget(readContext: readContext) }
     guard insertion.rule.enabled else {
-      hud.finish("此应用已关闭听写")
+      hud.finish(String(localized: "此应用已关闭听写"))
       return
     }
     guard !insertion.secure else {
-      hud.show("安全输入已开启")
-      hud.finish("密码框不允许听写", error: true)
+      hud.show(String(localized: "安全输入已开启"))
+      hud.finish(String(localized: "密码框不允许听写"), error: true)
       return
     }
     stable = StableText()
@@ -637,14 +637,14 @@ import SwiftUI
       dictationDiagnostics.captureOutcome(buffered.session)
       let stats = buffered.audio.statistics
       dictationDiagnostics.bufferedAudio(frames: stats.frames, peak: stats.peak)
-      if buffered.session.failure != nil { dictationQueueNotice = "本次收音未完整完成，请查看听写记录后重试。" }
+      if buffered.session.failure != nil { dictationQueueNotice = String(localized: "这次录音不完整。请查看听写记录，然后再试一次。") }
       dictationDiagnostics.queuedFor(milliseconds: (ProcessInfo.processInfo.systemUptime - buffered.began) * 1000)
       dictationDiagnostics.captureStarted(milliseconds: (buffered.captureStarted - buffered.began) * 1000,
         targetReadyMS: (buffered.targetReady - buffered.began) * 1000)
     }
     dictationMode = insertionMode
     dictationTarget = insert
-    if queuedCapture == nil && buffered == nil { hud.show("正在连接本地识别") }
+    if queuedCapture == nil && buffered == nil { hud.show(String(localized: "正在准备识别")) }
     recording = true
     dictationStarting = true
     dictationStopRequested = buffered?.released ?? false
@@ -668,7 +668,7 @@ import SwiftUI
             continuation?.finish()
             Task { @MainActor in
               guard let self, self.dictationGeneration == generation else { return }
-              self.error = "处理暂时跟不上，已停止录音。请等本段完成后再试。"
+              self.error = String(localized: "处理暂时跟不上，已停止录音。请等本段完成后再试。")
               self.endDictation()
             }
           }
@@ -683,7 +683,7 @@ import SwiftUI
         }
       }
       if queuedCapture == nil {
-        hud.state.text = "正在聆听"
+        hud.state.text = String(localized: "正在聆听")
         hud.state.listening = !dictationStopRequested
       }
       dictationDiagnostics.note("listening")
@@ -745,7 +745,7 @@ import SwiftUI
               if kind == "error" {
                 throw NSError(
                   domain: "ASR", code: 1,
-                  userInfo: [NSLocalizedDescriptionKey: event["message"] as? String ?? "识别失败"])
+                  userInfo: [NSLocalizedDescriptionKey: event["message"] as? String ?? String(localized: "识别失败")])
               }
               if kind == "partial", let hypothesis = event["text"] as? String {
                 transcript = hypothesis
@@ -791,31 +791,31 @@ import SwiftUI
                     return
                   }
                   if case .updated = result {
-                    finishDictationHUD(final.isEmpty ? "没有检测到语音" : "已完成")
+                    finishDictationHUD(final.isEmpty ? String(localized: "没有检测到语音") : String(localized: "已完成"))
                   } else {
-                    retainUnwrittenDictation(final, issue: "输入区未能确认写入")
+                    retainUnwrittenDictation(final, issue: String(localized: "没能确认文字已输入"))
                   }
                 } else if insert {
                   let (delta, corrected) =
                     dictationMode != "final" ? stable.finalize(final) : (final, false)
                   if corrected {
-                    retainUnwrittenDictation(final, issue: "识别结果已修正")
+                    retainUnwrittenDictation(final, issue: String(localized: "识别结果已修正"))
                     let completedTarget = insertion
                     if queuedCapture == nil {
-                      hud.offer("识别结果已修正", button: "替换") {
+                      hud.offer(String(localized: "识别结果已修正"), button: String(localized: "替换")) {
                         _ = completedTarget.replaceInserted(with: final)
                       }
                     }
                   } else if let issue = insertion.insert(delta) {
-                    retainUnwrittenDictation(final, issue: "输入未完成")
+                    retainUnwrittenDictation(final, issue: String(localized: "输入未完成"))
                     finishDictationHUD(issue, error: true)
                   } else if insertion.writeFailed {
-                    retainUnwrittenDictation(final, issue: "输入未完成")
+                    retainUnwrittenDictation(final, issue: String(localized: "输入未完成"))
                   } else {
-                    finishDictationHUD(final.isEmpty ? "没有检测到语音" : "已完成")
+                    finishDictationHUD(final.isEmpty ? String(localized: "没有检测到语音") : String(localized: "已完成"))
                   }
                 } else {
-                  finishDictationHUD("识别完成")
+                  finishDictationHUD(String(localized: "识别完成"))
                 }
                 // The final words are in; a Return held since release may go now.
                 DictationCommitWindow.shared.end()
@@ -844,7 +844,7 @@ import SwiftUI
           audioSender?.cancel()
           finishDictationHUD(error.localizedDescription, error: true)
           DictationCommitWindow.shared.end()
-          if buffered != nil { dictationQueueNotice = "一段听写未完成，后续段落会继续处理。" }
+          if buffered != nil { dictationQueueNotice = String(localized: "一段听写未完成，后续段落会继续处理。") }
           else { self.error = error.localizedDescription }
           dictationDiagnostics.note("recognition_error")
           activeBufferedCapture = nil
@@ -865,7 +865,7 @@ import SwiftUI
       asrSocket = nil
       prepareMicrophone()
       finishDictationHUD(error.localizedDescription, error: true)
-      if buffered != nil { dictationQueueNotice = "一段听写连接失败，后续段落会继续处理。" }
+      if buffered != nil { dictationQueueNotice = String(localized: "一段听写连接失败，后续段落会继续处理。") }
       else { self.error = error.localizedDescription }
       dictationDiagnostics.note("capture_or_connection_error")
       activeBufferedCapture = nil
@@ -926,7 +926,7 @@ import SwiftUI
     parkMicrophone()
     // The I/O queue flushes the clipped tail before finishing a physical hold.
     if activeBufferedCapture == nil { audioContinuation?.finish() }
-    hud.state.text = "正在收尾"
+    hud.state.text = String(localized: "正在收尾")
     guard let ws = asrSocket else {
       recording = false
       hud.hide()
@@ -941,7 +941,7 @@ import SwiftUI
         try await engine.send(ws, ["type": "stop"])
       } catch {
         if asrSocket === ws {
-          if activeBufferedCapture != nil { dictationQueueNotice = "本段发送失败，后续段落会继续处理。" }
+          if activeBufferedCapture != nil { dictationQueueNotice = String(localized: "本段发送失败，后续段落会继续处理。") }
           else { self.error = error.localizedDescription }
           ws.cancel(with: .goingAway, reason: nil)
         }
@@ -984,7 +984,7 @@ import SwiftUI
   func synthesize(_ text: String, speed: Double = 1, volume: Double = 1) async {
     guard !synthesizing, !switchingSpeechModel, !trainingBreeze else { return }
     guard !selectedVoice.isEmpty || designingVoice else {
-      error = "先从参考录音创建一个音色，即可开始合成"
+      error = String(localized: "请先创建一个音色，然后就可以朗读。")
       page = .voices
       return
     }
@@ -1043,7 +1043,7 @@ import SwiftUI
           if kind == "error" {
             throw NSError(
               domain: "TTS", code: 1,
-              userInfo: [NSLocalizedDescriptionKey: event["message"] as? String ?? "合成失败"])
+              userInfo: [NSLocalizedDescriptionKey: event["message"] as? String ?? String(localized: "朗读失败")])
           }
           if kind == "segment" {
             segments.append(event["text"] as? String ?? "")
@@ -1079,7 +1079,7 @@ import SwiftUI
   func synthesizeBySentence(_ text: String, volume: Double = 1) async {
     guard !synthesizing, !switchingSpeechModel, !trainingBreeze else { return }
     guard !selectedVoice.isEmpty || designingVoice else {
-      error = "先从参考录音创建一个音色，即可开始合成"
+      error = String(localized: "请先创建一个音色，然后就可以朗读。")
       page = .voices
       return
     }
@@ -1153,7 +1153,7 @@ import SwiftUI
           if kind == "error" {
             throw NSError(
               domain: "TTS", code: 1,
-              userInfo: [NSLocalizedDescriptionKey: event["message"] as? String ?? "合成失败"])
+              userInfo: [NSLocalizedDescriptionKey: event["message"] as? String ?? String(localized: "朗读失败")])
           }
           if kind == "segment" { segments = take.texts }
           if kind == "segment_done" {
@@ -1175,7 +1175,7 @@ import SwiftUI
       guard speechGeneration == generation else { return }
       guard finished, take.receivedSeconds > 0 else {
         throw NSError(domain: "TTS", code: 2,
-          userInfo: [NSLocalizedDescriptionKey: "没有生成任何声音"])
+          userInfo: [NSLocalizedDescriptionKey: String(localized: "没有生成任何声音")])
       }
       audioPath = take.audioPath
       duration = take.duration
@@ -1200,7 +1200,7 @@ import SwiftUI
     guard !synthesizing, !conversing, let take = lastBufferedTake else { return }
     guard FileManager.default.fileExists(atPath: take.audioPath) else {
       lastBufferedTake = nil
-      error = "最近一次生成的音频已不存在，请重新生成"
+      error = String(localized: "上一次生成的音频已经不在了，请重新朗读。")
       return
     }
     cancelRemotePlayback()
@@ -1251,14 +1251,14 @@ import SwiftUI
     let generation = UUID()
     conversationGeneration = generation
     guard !selectedVoice.isEmpty || designingVoice else {
-      error = "请先创建并选择音色"
+      error = String(localized: "请先创建并选择一个音色。")
       return
     }
     do {
       let ws = try engine.socket("/v1/converse")
       conversationSocket = ws
       conversing = true
-      conversationStage = "正在加载本地对话"
+      conversationStage = String(localized: "正在准备对话")
       conversationAcceptAudio = false
       try await engine.send(
         ws, ["type": "start", "voice_id": selectedVoice, "reference_index": selectedReference,
@@ -1269,7 +1269,7 @@ import SwiftUI
         switch message {
         case .data(let data):
           if conversationAcceptAudio {
-            conversationStage = "正在回应"
+            conversationStage = String(localized: "正在回应")
             try await playback.append(data)
           }
         case .string(let text):
@@ -1278,7 +1278,7 @@ import SwiftUI
           else { continue }
           switch event["type"] as? String {
           case "ready":
-            conversationStage = "等待输入"
+            conversationStage = String(localized: "等待输入")
             permissions.refresh()
             if permissions.microphone { setConversationMicrophone(true) }
           case "user_final":
@@ -1297,12 +1297,12 @@ import SwiftUI
             if conversation.last?.text != heard {
               conversation.append(ChatLine(user: true, text: heard))
             }
-            conversationStage = "正在思考"
-          case "user_partial": conversationStage = event["text"] as? String ?? "正在聆听"
+            conversationStage = String(localized: "正在思考")
+          case "user_partial": conversationStage = event["text"] as? String ?? String(localized: "正在聆听")
           case "error":
             throw NSError(
               domain: "Conversation", code: 1,
-              userInfo: [NSLocalizedDescriptionKey: event["message"] as? String ?? "对话失败"])
+              userInfo: [NSLocalizedDescriptionKey: event["message"] as? String ?? String(localized: "对话失败")])
           case "segment": conversationAcceptAudio = true
           case "llm_delta":
             if conversation.last?.user != false {
@@ -1311,12 +1311,12 @@ import SwiftUI
             conversation[conversation.count - 1].text += event["delta"] as? String ?? ""
           case "turn_done":
             playback.finishStream()
-            conversationStage = conversationMic ? "正在聆听" : "等待输入"
+            conversationStage = conversationMic ? String(localized: "正在聆听") : String(localized: "等待输入")
             await refresh()
           case "barge_in":
             conversationAcceptAudio = false
             playback.stop()
-            conversationStage = "已打断"
+            conversationStage = String(localized: "已打断")
           default: break
           }
         @unknown default: break
@@ -1328,7 +1328,7 @@ import SwiftUI
       playback.stop()
       if !Self.isCancellation(error) { self.error = error.localizedDescription }
       conversing = false
-      conversationStage = "连接已结束"
+      conversationStage = String(localized: "连接已结束")
     }
   }
   func reportPlayback(_ type: String, turn: String, time: Double) {
@@ -1341,7 +1341,7 @@ import SwiftUI
   func sendConversation(_ text: String) async {
     guard let ws = conversationSocket, conversing else { return }
     conversation.append(ChatLine(user: true, text: text))
-    conversationStage = "正在思考"
+    conversationStage = String(localized: "正在思考")
     do { try await engine.send(ws, ["type": "user_text", "text": text]) } catch {
       self.error = error.localizedDescription
     }
@@ -1353,7 +1353,7 @@ import SwiftUI
   func setConversationMicrophone(_ enabled: Bool) {
     if !enabled {
       conversationMic = false
-      if conversing && conversationStage == "正在聆听" { conversationStage = "等待输入" }
+      if conversing && conversationStage == String(localized: "正在聆听") { conversationStage = String(localized: "等待输入") }
       audioContinuation?.finish()
       audioSender?.cancel()
       capture.stop()
@@ -1364,7 +1364,7 @@ import SwiftUI
     guard permissions.microphone else {
       UserDefaults.standard.set("privacy", forKey: "settingsTab")
       page = .settings
-      error = "请在设置中授权麦克风，即可使用语音对话。"
+      error = String(localized: "请先在系统设置里授权麦克风，然后就可以语音对话。")
       return
     }
     guard let ws = conversationSocket, conversing else { return }
@@ -1378,13 +1378,13 @@ import SwiftUI
         if case .dropped = continuation?.yield(frame) {
           Task { @MainActor in
             self?.setConversationMicrophone(false)
-            self?.error = "音频发送阻塞，请重新开启麦克风"
+            self?.error = String(localized: "声音没能送出。请重新打开麦克风。")
           }
         }
         Task { @MainActor in self?.rms = level }
       }
       conversationMic = true
-      if conversationStage == "等待输入" { conversationStage = "正在聆听" }
+      if conversationStage == String(localized: "等待输入") { conversationStage = String(localized: "正在聆听") }
     } catch { self.error = error.localizedDescription }
   }
   func stopConversation() {
@@ -1394,7 +1394,7 @@ import SwiftUI
     conversationSocket?.cancel(with: .normalClosure, reason: nil)
     conversationSocket = nil
     conversing = false
-    conversationStage = "准备就绪"
+    conversationStage = String(localized: "准备就绪")
   }
   /// 听写识别模型: saves the choice in the engine's settings (so it survives a restart)
   /// and warms the new model, which replaces the old one in memory.

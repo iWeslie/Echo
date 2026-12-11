@@ -48,7 +48,7 @@ extension AppState {
         return
       }
       remotePlaybackID = id
-      remoteVoiceName = voices.first { $0.id == event["voice_id"] as? String }?.name ?? "机器人任务"
+      remoteVoiceName = voices.first { $0.id == event["voice_id"] as? String }?.name ?? String(localized: "机器人任务")
       prepareRemoteStream(turn: "")
       relayReceipt("accepted", id: id)
       return
@@ -102,7 +102,7 @@ extension AppState {
       playback.stop()
       remotePlaying = false
       synthesizing = false
-      error = value["message"] as? String ?? "机器人播放失败"
+      error = value["message"] as? String ?? String(localized: "机器人播放失败")
     default: break
     }
   }

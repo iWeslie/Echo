@@ -3,7 +3,9 @@ import Foundation
 import Security
 
 @MainActor final class EngineClient: ObservableObject {
-  @Published var state = "正在启动"
+  static let startingState = String(localized: "正在启动")
+  @Published var state = EngineClient.startingState
+  var isStarting: Bool { state == Self.startingState }
   @Published var health: Health?
   var onDebugEvent: ((String, [String: Int]) -> Void)?
   var onConnected: (() async -> Void)?
@@ -80,7 +82,7 @@ import Security
               !self.intentionalStop else { return }
         self.onDebugEvent?("engine_unexpected_exit", ["exit_status": Int(finished.terminationStatus), "termination_reason": Int(finished.terminationReason.rawValue)])
         self.health=nil;self.port=0;self.token="";self.process=nil
-        self.state = "引擎意外退出"
+        self.state = String(localized: "语音引擎意外退出")
         if self.restarts < 3 {
           self.restarts += 1
           self.recovery=Task { @MainActor [weak self] in
@@ -105,7 +107,7 @@ import Security
         let hello = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
         let port = hello["port"] as? Int, let token = hello["token"] as? String
       else {
-        throw NSError(domain: "Engine", code: 1, userInfo: [NSLocalizedDescriptionKey: "引擎未返回有效握手"])
+        throw NSError(domain: "Engine", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "语音引擎没有正常启动")])
       }
       self.port = port
       self.token = token
@@ -115,7 +117,7 @@ import Security
           let result:Health = try await get("/v1/health")
           guard generation == attempt, process === p, !intentionalStop else { return }
           health=result
-          state = "本地引擎已连接"
+          state = String(localized: "语音引擎已连接")
           onDebugEvent?("engine_connected", [:])
           await onConnected?()
           return
@@ -124,7 +126,7 @@ import Security
           try? await Task.sleep(for: .milliseconds(200))
         }
       }
-      throw NSError(domain: "Engine", code: 2, userInfo: [NSLocalizedDescriptionKey: "引擎启动超时"])
+      throw NSError(domain: "Engine", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "语音引擎启动超时")])
     } catch {
       guard generation == attempt, process === p, !intentionalStop else { return }
       p.terminationHandler=nil
@@ -142,7 +144,7 @@ import Security
     let previous=process
     process=nil;health=nil;port=0;token="";restarts=0
     if previous?.isRunning == true { previous?.terminate() }
-    state = "已停止"
+    state = String(localized: "已停止")
   }
   func request(_ path: String, method: String = "GET", body: [String: Any]? = nil) throws
     -> URLRequest
@@ -172,7 +174,7 @@ import Security
         domain: "Echo", code: (response as? HTTPURLResponse)?.statusCode ?? 500,
         userInfo: [
           NSLocalizedDescriptionKey: obj?["message"] as? String ?? obj?["detail"] as? String
-            ?? "引擎请求失败"
+            ?? String(localized: "语音引擎没有完成这个请求")
         ])
     }
     return try JSONDecoder().decode(T.self, from: data)
@@ -187,7 +189,7 @@ import Security
       throw NSError(
         domain: "Echo", code: 1,
         userInfo: [
-          NSLocalizedDescriptionKey: obj["message"] as? String ?? obj["detail"] as? String ?? "请求失败"
+          NSLocalizedDescriptionKey: obj["message"] as? String ?? obj["detail"] as? String ?? String(localized: "语音引擎没有完成这个请求")
         ])
     }
     return obj

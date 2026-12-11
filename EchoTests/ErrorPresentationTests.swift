@@ -20,7 +20,7 @@ final class ErrorPresentationTests: XCTestCase {
   }
 
   func testAMissingMicrophoneGrantPointsAtSystemSettings() {
-    for raw in ["请先在设置中授权麦克风", "请在设置中授权麦克风，即可使用语音对话。"] {
+    for raw in ["请先在系统设置里授权麦克风", "请先在系统设置里授权麦克风，然后就可以语音对话。"] {
       let shown = ErrorPresentation.describe(raw, engineReady: true)
       XCTAssertEqual(shown.title, "需要麦克风权限")
       XCTAssertEqual(shown.recovery, .openMicrophoneSettings)
@@ -30,9 +30,9 @@ final class ErrorPresentationTests: XCTestCase {
   }
 
   func testASentenceWrittenForPeopleIsShownAsItIs() {
-    let shown = ErrorPresentation.describe("请先创建并选择音色", engineReady: true)
+    let shown = ErrorPresentation.describe("请先创建并选择一个音色。", engineReady: true)
     XCTAssertEqual(shown.title, "无法继续")
-    XCTAssertEqual(shown.message, "请先创建并选择音色")
+    XCTAssertEqual(shown.message, "请先创建并选择一个音色。")
     XCTAssertEqual(shown.recovery, .none)
     XCTAssertNil(shown.recoveryTitle)
     XCTAssertNil(shown.detail)

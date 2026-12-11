@@ -45,7 +45,7 @@ final class EngineLifecycleTests:XCTestCase {
     XCTAssertTrue(client.process === replacement,"Late old exit cannot discard the new process")
     XCTAssertNotNil(client.health)
     XCTAssertEqual(client.port,port)
-    XCTAssertEqual(client.state,"本地引擎已连接")
+    XCTAssertEqual(client.state,"语音引擎已连接")
     client.stop()
     try await Task.sleep(for:.milliseconds(2300))
     if let process=client.process { owned.append(process) }
@@ -71,7 +71,7 @@ final class EngineLifecycleTests:XCTestCase {
     let replacement=try XCTUnwrap(client.process);owned.append(replacement)
     XCTAssertFalse(replacement === failed)
     XCTAssertTrue(replacement.isRunning)
-    XCTAssertEqual(client.state,"本地引擎已连接")
+    XCTAssertEqual(client.state,"语音引擎已连接")
     try await Task.sleep(for:.milliseconds(250))
     XCTAssertTrue(client.process === replacement)
   }
@@ -89,10 +89,10 @@ final class EngineLifecycleTests:XCTestCase {
     let failed=try XCTUnwrap(client.process);owned.append(failed)
     failed.terminate()
     for _ in 0..<100 {
-      if client.state == "引擎意外退出" { break }
+      if client.state == "语音引擎意外退出" { break }
       try await Task.sleep(for:.milliseconds(20))
     }
-    XCTAssertEqual(client.state,"引擎意外退出")
+    XCTAssertEqual(client.state,"语音引擎意外退出")
     client.stop()
     try await Task.sleep(for:.milliseconds(2300))
     if let process=client.process { owned.append(process) }
