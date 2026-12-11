@@ -4,7 +4,7 @@
   "source_sha256": "05ee0b03119b45c0bdb4df654b96802e909e0a752f72e4fe3794f487229e5a41",
   "configure": [
     "./configure",
-    "--prefix=/Users/iweslie/.codex/.chatgpt-projects/g-p-68a01b08745081918ee4d61e4834217f/VoiceDock/.build/ffmpeg-runtime",
+    "--prefix=Build/ffmpeg-runtime",
     "--enable-shared",
     "--disable-static",
     "--disable-gpl",
