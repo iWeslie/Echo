@@ -6616,6 +6616,22 @@
         }
       }
     },
+    "多语言的完整版，比 Turbo 更大、更慢。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The full model for many languages. Larger and slower than Turbo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "多语言的完整版，比 Turbo 更大、更慢。"
+          }
+        }
+      }
+    },
     "失败" : {
       "localizations" : {
         "en" : {

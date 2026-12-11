@@ -167,6 +167,7 @@ final class EnglishInterfaceTests: XCTestCase {
     try englishRun()
     XCTAssertEqual(ASRModelSection.note("asr-parakeet-en"), "English only. Fast.")
     XCTAssertFalse(ASRModelSection.note("asr-whisper-turbo").isEmpty)
+    XCTAssertEqual(ASRModelSection.note("asr-whisper-large"), "The full model for many languages. Larger and slower than Turbo.")
     XCTAssertEqual(ASRModelSection.note("asr-standard"), "")
     XCTAssertEqual(ModelDownloads.stateName("missing"), "Not Downloaded")
     XCTAssertEqual(ModelDownloads.purpose("asr"), "Speech Recognition")

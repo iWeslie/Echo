@@ -800,6 +800,7 @@ struct ASRModelSection: View {
     switch id {
     case "asr-parakeet-en": String(localized: "只识别英文，速度快。")
     case "asr-whisper-turbo": String(localized: "通用的多语言模型，识别语言选英文时按英文识别。")
+    case "asr-whisper-large": String(localized: "多语言的完整版，比 Turbo 更大、更慢。")
     default: ""
     }
   }
