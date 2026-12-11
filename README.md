@@ -67,7 +67,7 @@ Debug 构建的 Bundle ID 是 `com.weslie.echo.dev`，与已安装的 `/Applicat
 
 ## SiriGlass 光效调试
 
-菜单「工具 → SiriGlass 光效调试…」（⌥⌘G）、菜单栏图标或「设置 → 听写」打开；`open -a Echo --args -openSiriGlassTuner YES` 启动后直接打开。左侧透明舞台用真实渲染器把光效叠在窗口后面的内容上，可拖框改尺寸、⌘+/⌘− 缩放；右侧编辑模糊衰减曲线（单调三次插值，默认 7 点复现原版公式，误差 < 2.5/255）、过渡带、最大模糊半径、辉光半径与强度。「刷新预览」（⌘R）应用到左侧，「提交」（⌘↩）写入共享偏好域 `com.weslie.echo.siriglass` 并发分布式通知，开发版与安装版的听写 HUD 立即生效。删除该偏好域即回到原版：`defaults delete com.weslie.echo.siriglass`。单元测试始终使用原版参数。
+菜单「工具 → SiriGlass 光效调试…」（⌥⌘G）、菜单栏图标或「设置 → 听写」打开；`open -a Echo --args -openSiriGlassTuner YES` 启动后直接打开。左侧透明舞台用真实渲染器把光效叠在窗口后面的内容上，可拖框改尺寸、⌘+/⌘− 缩放；除了手柄和控件，按住窗口上任何位置（透明舞台、虚线框里面、右侧的文字和留白）都拖动整个窗口；右侧编辑模糊衰减曲线（单调三次插值，默认 7 点复现原版公式，误差 < 2.5/255）、过渡带、最大模糊半径、辉光半径与强度。「刷新预览」（⌘R）应用到左侧，「提交」（⌘↩）写入共享偏好域 `com.weslie.echo.siriglass` 并发分布式通知，开发版与安装版的听写 HUD 立即生效。删除该偏好域即回到原版：`defaults delete com.weslie.echo.siriglass`。单元测试始终使用原版参数。
 
 ## 关键边界
 
