@@ -26,23 +26,35 @@ final class EnglishInterfaceTests: XCTestCase {
     let suite = "Echo.language." + UUID().uuidString
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     defer { TestDefaults.remove(defaults, suite: suite) }
-    XCTAssertEqual(InterfaceLanguage.stored(in: defaults, domain: suite), .system)
+    XCTAssertEqual(InterfaceLanguage.stored(in: defaults, domain: suite), .english, "English with no choice stored")
+    InterfaceLanguage.simplifiedChinese.store(in: defaults)
+    XCTAssertEqual(defaults.persistentDomain(forName: suite)?["AppleLanguages"] as? [String], ["zh-Hans"])
+    XCTAssertEqual(InterfaceLanguage.stored(in: defaults, domain: suite), .simplifiedChinese)
     InterfaceLanguage.english.store(in: defaults)
     XCTAssertEqual(defaults.persistentDomain(forName: suite)?["AppleLanguages"] as? [String], ["en"])
     XCTAssertEqual(InterfaceLanguage.stored(in: defaults, domain: suite), .english)
+    XCTAssertEqual(InterfaceLanguage.allCases, [.english, .simplifiedChinese])
+  }
+
+  func testEnglishIsTheDefaultWhateverLanguageTheMacIsIn() throws {
+    let suite = "Echo.language." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(defaults, suite: suite) }
+    // Nothing stored: English is stored for this app, which is what macOS reads at the next start.
+    InterfaceLanguage.chooseEnglishUnlessChosen(in: defaults, domain: suite)
+    XCTAssertEqual(defaults.persistentDomain(forName: suite)?["AppleLanguages"] as? [String], ["en"])
+    // A choice of Chinese stays through later starts.
     InterfaceLanguage.simplifiedChinese.store(in: defaults)
+    InterfaceLanguage.chooseEnglishUnlessChosen(in: defaults, domain: suite)
+    XCTAssertEqual(defaults.persistentDomain(forName: suite)?["AppleLanguages"] as? [String], ["zh-Hans"])
     XCTAssertEqual(InterfaceLanguage.stored(in: defaults, domain: suite), .simplifiedChinese)
-    InterfaceLanguage.system.store(in: defaults)
-    XCTAssertNil(defaults.persistentDomain(forName: suite)?["AppleLanguages"])
-    XCTAssertEqual(InterfaceLanguage.stored(in: defaults, domain: suite), .system)
   }
 
   func testAChangeIsAnnouncedOnlyWhenItDiffersFromWhatIsShown() {
-    XCTAssertFalse(InterfaceLanguage.changesOnReopen(.english, shown: "en", system: ["zh-Hans-CN"]))
-    XCTAssertTrue(InterfaceLanguage.changesOnReopen(.simplifiedChinese, shown: "en", system: ["en-US"]))
-    XCTAssertTrue(InterfaceLanguage.changesOnReopen(.system, shown: "zh-Hans", system: ["en-US"]))
-    XCTAssertFalse(InterfaceLanguage.changesOnReopen(.system, shown: "zh-Hans", system: ["zh-Hans-CN", "en-US"]))
-    XCTAssertFalse(InterfaceLanguage.changesOnReopen(.system, shown: "en", system: ["de-DE"]))
+    XCTAssertFalse(InterfaceLanguage.changesOnReopen(.english, shown: "en"))
+    XCTAssertTrue(InterfaceLanguage.changesOnReopen(.simplifiedChinese, shown: "en"))
+    XCTAssertTrue(InterfaceLanguage.changesOnReopen(.english, shown: "zh-Hans"))
+    XCTAssertFalse(InterfaceLanguage.changesOnReopen(.simplifiedChinese, shown: "zh-Hans"))
   }
 
   func testListsAndUnitsReadRightInEachLanguage() {
@@ -126,7 +138,7 @@ final class EnglishInterfaceTests: XCTestCase {
         for text in [group.title, group.note, group.more] { XCTAssertFalse(text.contains(where: han), text) }
       }
     }
-    XCTAssertEqual(InterfaceLanguage.system.title, "Match System")
+    XCTAssertEqual(String(localized: "跟随系统"), "Match System")
   }
 
   func testSentencesBuiltInCodeReadAsEnglish() throws {

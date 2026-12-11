@@ -4,7 +4,10 @@ import SwiftUI
   static var isRunningUnitTests: Bool { NSClassFromString("XCTestCase") != nil }
   init() {
     // Before anything reads a setting: bring over what was stored under the former name.
-    if !Self.isRunningUnitTests { LegacyIdentity.adoptFormerSettings() }
+    guard !Self.isRunningUnitTests else { return }
+    LegacyIdentity.adoptFormerSettings()
+    // Before any text is looked up: the interface is in English unless the person chose Chinese.
+    InterfaceLanguage.chooseEnglishUnlessChosen()
   }
   @StateObject private var store = AppState()
   @AppStorage("appearance") private var appearance = "system"

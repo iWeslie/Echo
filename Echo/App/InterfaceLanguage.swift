@@ -1,12 +1,11 @@
 import Foundation
 
-/// The language of the interface: the system's choice, or one the person picked in
-/// 设置 > 通用. macOS reads the choice when the app starts, so a change applies the next
-/// time Echo opens, the same as a per-app language set in System Settings.
+/// The language of the interface: English unless the person picked Chinese in 设置 > 通用,
+/// whatever language the Mac is in. macOS reads the choice when the app starts, so a change
+/// applies the next time Echo opens, the same as a per-app language set in System Settings.
 enum InterfaceLanguage: String, CaseIterable, Identifiable {
-  case system
-  case simplifiedChinese = "zh-Hans"
   case english = "en"
+  case simplifiedChinese = "zh-Hans"
 
   var id: String { rawValue }
 
@@ -16,7 +15,6 @@ enum InterfaceLanguage: String, CaseIterable, Identifiable {
   /// Each language is named in itself, as in System Settings.
   var title: String {
     switch self {
-    case .system: String(localized: "跟随系统")
     case .simplifiedChinese: "简体中文"
     case .english: "English"
     }
@@ -72,28 +70,29 @@ enum InterfaceLanguage: String, CaseIterable, Identifiable {
     return character.map { $0.isASCII && ($0.isLetter || $0.isNumber) } == true ? " " : ""
   }
 
-  /// The choice stored for this app alone; the system-wide language list is not a choice.
+  /// The choice stored for this app alone; the system-wide language list is not a choice,
+  /// and with none stored the interface is in English.
   static func stored(in defaults: UserDefaults = .standard, domain: String? = Bundle.main.bundleIdentifier) -> InterfaceLanguage {
     guard let domain, let own = defaults.persistentDomain(forName: domain)?[preferenceKey] as? [String],
       let first = own.first
-    else { return .system }
-    return first.lowercased().hasPrefix("zh") ? .simplifiedChinese : first.lowercased().hasPrefix("en") ? .english : .system
+    else { return .english }
+    return first.lowercased().hasPrefix("zh") ? .simplifiedChinese : .english
+  }
+
+  /// Called as the app starts, before any text is looked up: with no choice stored, store
+  /// English, so that a Mac set to Chinese also opens Echo in English. A choice the person
+  /// made, here or in System Settings, is left alone.
+  static func chooseEnglishUnlessChosen(in defaults: UserDefaults = .standard, domain: String? = Bundle.main.bundleIdentifier) {
+    guard let domain, defaults.persistentDomain(forName: domain)?[preferenceKey] == nil else { return }
+    english.store(in: defaults)
   }
 
   /// A choice that differs from the language Echo is showing takes effect when it reopens.
-  static func changesOnReopen(_ choice: InterfaceLanguage, shown: String = current, system: [String] = Locale.preferredLanguages) -> Bool {
-    switch choice {
-    case .system: code(system.first ?? "en") != shown
-    case .simplifiedChinese, .english: choice.rawValue != shown
-    }
+  static func changesOnReopen(_ choice: InterfaceLanguage, shown: String = current) -> Bool {
+    choice.rawValue != shown
   }
 
-  func store(in defaults: UserDefaults = .standard) {
-    switch self {
-    case .system: defaults.removeObject(forKey: Self.preferenceKey)
-    case .simplifiedChinese, .english: defaults.set([rawValue], forKey: Self.preferenceKey)
-    }
-  }
+  func store(in defaults: UserDefaults = .standard) { defaults.set([rawValue], forKey: Self.preferenceKey) }
 }
 
 /// A field name in a bundled data file. Text that people see comes in two fields there,
