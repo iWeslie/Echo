@@ -91,6 +91,21 @@ final class NavigationTests: XCTestCase {
     XCTAssertEqual(EngineStatusButton.label(running: false, ready: false, state: "已停止"), "未连接")
   }
 
+  func testMenuBarMenuOpensWithOneStatusLine() {
+    func line(ready: Bool = true, state: String = "本地引擎已连接", capturing: Bool = false, finishing: Bool = false,
+      conversing: Bool = false) -> String {
+      MenuBarStatus.line(engineReady: ready, engineState: state, capturing: capturing, finishing: finishing,
+        conversing: conversing, shortcut: "Fn / 地球键")
+    }
+    XCTAssertEqual(line(), "已就绪 · 按住 Fn / 地球键 听写")
+    XCTAssertEqual(line(capturing: true), "正在听写")
+    XCTAssertEqual(line(finishing: true), "正在完成识别")
+    XCTAssertEqual(line(conversing: true), "正在对话")
+    XCTAssertEqual(line(ready: false, state: "正在启动"), "语音引擎正在启动")
+    XCTAssertEqual(line(ready: false, state: "引擎意外退出"), "语音引擎未连接")
+    XCTAssertFalse(line().contains("\n"))
+  }
+
   func testDictationShortcutIsNamedAsThePersonSetIt() throws {
     let suite = "Echo.navigation." + UUID().uuidString
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

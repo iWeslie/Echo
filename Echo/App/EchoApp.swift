@@ -54,10 +54,12 @@ import SwiftUI
           store.newVoiceRequested = true
         }.keyboardShortcut("n", modifiers: [.command, .shift])
       }
-      CommandMenu("工具") {
-        Button("基准报告…") { store.benchmarkRequested = true }
-        Button("SiriGlass 光效调试…") { SiriGlassTunerWindowController.shared.show() }
+      // The former 工具 menu: the tuner is a window, so it lives in 窗口; the
+      // benchmark report sits with the other lab pages in the sidebar.
+      CommandGroup(before: .windowList) {
+        Button("光效调试…") { SiriGlassTunerWindowController.shared.show() }
           .keyboardShortcut("g", modifiers: [.command, .option])
+        Divider()
       }
       CommandMenu("前往") {
         ForEach(
@@ -77,18 +79,20 @@ import SwiftUI
       ).preferredColorScheme(colorScheme)
     }
     MenuBarExtra {
-      Text(store.engine.state)
-      Text("听写快捷键：" + shortcutName)
+      Text(MenuBarStatus.line(engineReady: store.engine.health != nil, engineState: store.engine.state,
+        capturing: store.capturingDictation, finishing: store.recording && !store.capturingDictation,
+        conversing: store.conversing, shortcut: shortcutName))
+      Divider()
       Button(store.capturingDictation ? "结束听写" : store.recording ? "正在完成识别…" : "开始听写") {
         if store.recording { store.endDictation() } else { Task { await store.beginDictation() } }
       }.disabled(store.recording && !store.capturingDictation)
-      if !store.transcript.isEmpty { Button("复制最近听写") { store.insertion.copyByUser(store.transcript) } }
-      Divider()
+      // Only ever on the person's click: the last dictation, for when it did not reach its target.
+      if !store.transcript.isEmpty { Button("拷贝最近听写") { store.insertion.copyByUser(store.transcript) } }
       Button(store.conversing ? "结束对话" : "打开对话") {
         if store.conversing {
           store.stopConversation()
         } else {
-          store.page = .converse
+          store.go(to: .converse)
           openWindow(id: "main")
           NSApp.activate(ignoringOtherApps: true)
         }
@@ -97,8 +101,8 @@ import SwiftUI
         openWindow(id: "main")
         NSApp.activate(ignoringOtherApps: true)
       }
-      SettingsLink { Text("设置…") }.keyboardShortcut(",")
       Divider()
+      SettingsLink { Text("设置…") }.keyboardShortcut(",")
       Button("退出 Echo") {
         store.engine.stop()
         NSApp.terminate(nil)
@@ -109,5 +113,18 @@ import SwiftUI
         .renderingMode(.template)
         .accessibilityLabel("Echo")
     }
+  }
+}
+
+/// The single status line at the top of the menu bar menu.
+enum MenuBarStatus {
+  static func line(
+    engineReady: Bool, engineState: String, capturing: Bool, finishing: Bool, conversing: Bool, shortcut: String
+  ) -> String {
+    if capturing { return "正在听写" }
+    if finishing { return "正在完成识别" }
+    if conversing { return "正在对话" }
+    if !engineReady { return engineState.contains("启动") ? "语音引擎正在启动" : "语音引擎未连接" }
+    return "已就绪 · 按住 \(shortcut) 听写"
   }
 }

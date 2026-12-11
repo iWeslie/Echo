@@ -109,6 +109,9 @@ struct AppSidebar: View {
         Button { SiriGlassTunerWindowController.shared.show() } label: {
           Label("光效调试…", systemImage: "sparkles")
         }.buttonStyle(.plain)
+        Button { store.benchmarkRequested = true } label: {
+          Label("基准报告…", systemImage: "chart.bar.doc.horizontal")
+        }.buttonStyle(.plain)
       }
     }
     .listStyle(.sidebar)
