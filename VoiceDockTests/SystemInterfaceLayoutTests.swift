@@ -110,7 +110,8 @@ final class SystemInterfaceLayoutTests: XCTestCase {
         let name="main-\(id)-\(theme)"
         try await render(RootView(),store:store,defaults:defaults,
           size:CGSize(width:1180,height:760),dark:dark,path:evidence.appendingPathComponent(name+".png"),
-          expected:model == nil ? nil : "语音模型")
+          // Text only that model's page shows, so a switch that did not take cannot pass.
+          expected:model.map { $0 == .breeze ? "逐句播放" : "千问版本" })
         images.append(name)
       }
       // The Breeze panel is taller than the window; render it whole so every section is checked.
