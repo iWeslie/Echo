@@ -159,6 +159,39 @@ final class SystemInterfaceLayoutTests: XCTestCase {
         size:CGSize(width:980,height:640),dark:dark,path:evidence.appendingPathComponent(name+".png"),expected:"Hello")
       images.append(name)
     }
+    // The layout matrix: every main page at the minimum window size and just below and above
+    // the compact threshold, in light, dark, reduced transparency and increased contrast.
+    // The last two are SwiftUI's own environment values and the high-contrast appearance;
+    // the system setting is not changed, so AppKit-drawn materials do not follow them here.
+    let matrix=root.appendingPathComponent("Artifacts/qa/layout-matrix")
+    try FileManager.default.createDirectory(at:matrix,withIntermediateDirectories:true)
+    let matrixPages:[(Page,ReadAloudModel?,String)]=[(.dictation,nil,Page.dictation.id),(.playground,.qwen,Page.playground.id),
+      (.playground,.breeze,"readAloud-breeze"),(.converse,nil,Page.converse.id),(.voices,nil,Page.voices.id),
+      (.studio,nil,Page.studio.id),(.review,nil,Page.review.id),(.dashboard,nil,Page.dashboard.id)]
+    var matrixImages:[String]=[]
+    for (variant,dark,reduce,contrast) in [("light",false,false,false),("dark",true,false,false),
+      ("reduce-transparency",false,true,false),("increase-contrast",false,false,true)] {
+      for size in [CGSize(width:980,height:640),CGSize(width:1149,height:760),CGSize(width:1151,height:760)] {
+        for (page,model,id) in matrixPages {
+          store.page=page
+          if let model {
+            defaults.set(model.rawValue,forKey:ReadAloudModel.preferenceKey)
+            store.selectedTTSModel = model == .breeze ? AppState.breezeTTSModel : AppState.recommendedQwenTTSModel
+          }
+          let name="\(id)-\(Int(size.width))x\(Int(size.height))-\(variant)"
+          try await render(RootView(),store:store,defaults:defaults,size:size,dark:dark,
+            path:matrix.appendingPathComponent(name+".png"),expected:nil,
+            reduceTransparency:reduce,increaseContrast:contrast,
+            // The studio loads its project and media after it appears.
+            settle:.seconds(page == .studio ? 3 : 1))
+          matrixImages.append(name)
+        }
+      }
+    }
+    try JSONSerialization.data(withJSONObject:["images":matrixImages,"sizes":[[980,640],[1149,760],[1151,760]],
+      "variants":["light","dark","reduce-transparency","increase-contrast"],
+      "reduce_transparency_and_contrast_are_simulated_in_swiftui_only":true] as [String:Any],
+      options:[.prettyPrinted,.sortedKeys]).write(to:matrix.appendingPathComponent("matrix-report.json"))
     let results:[String:Any]=["images":images,"production_views":true,"isolated_fixture_data":true,
       "desktop_screenshots":false,"physical_mouse_keyboard_acceptance":false,"native_window_chrome_included":false,
       "offscreen_vibrancy_colors_are_not_live_compositor_evidence":true,
@@ -221,23 +254,27 @@ final class SystemInterfaceLayoutTests: XCTestCase {
   }
 
   @MainActor private func render<V:View>(_ content:V,store:AppState,defaults:UserDefaults,size:CGSize,
-      dark:Bool,path:URL,expected:String?) async throws {
+      dark:Bool,path:URL,expected:String?,reduceTransparency:Bool=false,increaseContrast:Bool=false,
+      settle:Duration = .seconds(2)) async throws {
     // Pages no longer paint their own canvas; the window does. Only the hosting view is
     // captured here, so stand in for the window background behind it.
     let view=NSHostingView(rootView:AnyView(content.environmentObject(store)
       .environmentObject(store.engine).environmentObject(store.permissions).defaultAppStorage(defaults)
       .preferredColorScheme(dark ? .dark : .light)
       .environment(\.controlActiveState,.active).environment(\.appearsActive,true)
+      .environment(\._accessibilityReduceTransparency,reduceTransparency)
+      .environment(\._colorSchemeContrast,increaseContrast ? .increased : .standard)
       .frame(width:size.width,height:size.height)
       .background(Color(nsColor:.windowBackgroundColor))))
     let window=NSWindow(contentRect:CGRect(origin:.zero,size:size),styleMask:[.borderless],backing:.buffered,defer:false)
     window.isReleasedWhenClosed=false
-    window.appearance=NSAppearance(named:dark ? .darkAqua : .aqua)
+    window.appearance=NSAppearance(named:increaseContrast
+      ? (dark ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua) : (dark ? .darkAqua : .aqua))
     window.contentView=view;window.setContentSize(size)
     defer { window.close() }
     view.frame=CGRect(origin:.zero,size:size)
     view.layoutSubtreeIfNeeded()
-    try await Task.sleep(for:.seconds(2))
+    try await Task.sleep(for:settle)
     XCTAssertEqual(view.bounds.width,size.width,accuracy:1)
     XCTAssertEqual(view.bounds.height,size.height,accuracy:1)
     // A page whose minimum height exceeds the window is laid out taller than the window and
