@@ -4,6 +4,7 @@ import json
 import os
 import socket
 import uvicorn
+from .parent_watch import leave_with_parent
 from .server import app, TOKEN
 
 
@@ -28,16 +29,12 @@ def main():
         parent = int(os.environ.get("ECHO_PARENT_PID", "0"))
         bridge = None
 
-        async def watch_parent():
-            while True:
-                await asyncio.sleep(2)
-                if parent and os.getppid() != parent:
-                    server.should_exit = True
-                    if bridge:
-                        bridge.should_exit = True
-                    return
+        def stop():
+            server.should_exit = True
+            if bridge:
+                bridge.should_exit = True
 
-        watcher = asyncio.create_task(watch_parent())
+        watcher = asyncio.create_task(leave_with_parent(parent, stop))
         try:
             if args.robot_port:
                 if len(os.environ.get("ECHO_ROBOT_TOKEN", "")) < 24:
