@@ -8,7 +8,7 @@ installed fields), switches voice.fine_tune to it and then runs the engine's own
 voice_lora.configuration against the current reference. If that refuses, the previous
 adapter folder and fine_tune record are restored. Quit the app first.
 
-  Engine/.venv/bin/python Tools/install_qwen_adapter.py --data DevAssets \\
+  Engine/.venv/bin/python Tools/install_qwen_adapter.py --data Build/TestData \\
       --training Artifacts/qa/weslie2-newref-2026-11/qwen-training
 """
 import argparse

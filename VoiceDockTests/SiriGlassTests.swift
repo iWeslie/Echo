@@ -19,7 +19,7 @@ final class SiriGlassTests: XCTestCase {
     child.executableURL = root.appendingPathComponent("Engine/.venv/bin/python")
     child.currentDirectoryURL = root
     child.arguments = ["Tools/dictation_pressure_probe.py", "--module-root", "Engine",
-      "--cache-root", root.appendingPathComponent("DevAssets/models").path,
+      "--cache-root", root.appendingPathComponent("Build/TestData/models").path,
       "--fixture", "Artifacts/qa/asr-prompt-chinese16.wav", "--rapid-fixtures", "Artifacts/qa/context-mixed16.wav",
       "--output", report.path, "--control", control.path, "--balloon-mb", "4096", "--reserve-mb", "2048",
       "--long-repeats", "6", "--trim-tail", "--word-alignment", "Artifacts/qa/long-continuous-word-alignment.json"]

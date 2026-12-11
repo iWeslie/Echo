@@ -38,7 +38,7 @@ baseline=json.loads((OUT.parent/'legacy-full-authorized/report.json').read_text(
 source=OUT/'source.wav'
 studio.run([studio.FFMPEG,'-y','-v','error','-i',str(Path(baseline['folder'])/'master.wav'),'-t',str(args.duration),str(source)])
 total=sf.info(source).duration
-models=(Path(__file__).resolve().parents[1]/'DevAssets')/'models/separation'
+models=(Path(__file__).resolve().parents[1]/'Build/TestData')/'models/separation'
 worker=ROOT/'Engine/voicedock/separation_worker.py'
 report=dict(duration_s=total,source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),legacy_parts=[])
 def save(): (OUT/'comparison.json').write_text(json.dumps(report,indent=2))

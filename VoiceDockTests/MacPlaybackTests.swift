@@ -13,7 +13,7 @@ final class MacPlaybackTests: XCTestCase {
     let data = temporary.appendingPathComponent("data")
     try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
     try FileManager.default.createSymbolicLink(at: data.appendingPathComponent("models"),
-      withDestinationURL: root.appendingPathComponent("DevAssets/models"))
+      withDestinationURL: root.appendingPathComponent("Build/TestData/models"))
     let diagnostics = temporary.appendingPathComponent("diagnostics")
     let store = AppState(dictationDiagnostics: DictationDiagnostics(directory: diagnostics))
     store.engine.dataDirectory = data

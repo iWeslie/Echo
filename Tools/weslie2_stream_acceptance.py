@@ -3,7 +3,7 @@ import os,sys,json,shutil,hashlib,time,threading
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];OUT=Path(os.environ.get('WESLIE2_LISTENING_OUT',str(ROOT/'Artifacts/qa/weslie2-finetune-v1/listening')))
 OUT.mkdir(parents=True,exist_ok=False)
-ORIGINAL=(Path(__file__).resolve().parents[1]/'DevAssets')
+ORIGINAL=(Path(__file__).resolve().parents[1]/'Build/TestData')
 os.environ.update(VOICEDOCK_DATA=str(OUT/'data'),HF_HOME=str(ORIGINAL/'models/huggingface'),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
 sys.path.insert(0,str(ROOT/'Engine'))
 import numpy as np,soundfile as sf

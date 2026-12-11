@@ -17,7 +17,7 @@ resources=args.bundle/'Contents/Resources' if args.bundle else None
 DATA=ROOT/'Artifacts/qa/studio-timeline-data'
 DATA.mkdir(parents=True,exist_ok=True)
 if not (DATA/'models').exists():
-    (DATA/'models').symlink_to(Path(os.environ.get('VOICEDOCK_ACCEPTANCE_MODELS',str((Path(__file__).resolve().parents[1]/'DevAssets')/'models'))),target_is_directory=True)
+    (DATA/'models').symlink_to(Path(os.environ.get('VOICEDOCK_ACCEPTANCE_MODELS',str((Path(__file__).resolve().parents[1]/'Build/TestData')/'models'))),target_is_directory=True)
 os.environ.update(VOICEDOCK_DATA=str(DATA),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
     VOICEDOCK_FFMPEG=str(resources/'Bin/ffmpeg' if resources else ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'),
     VOICEDOCK_FFPROBE=str(resources/'Bin/ffprobe' if resources else ROOT/'Build/ffmpeg-runtime/bin/ffprobe'),

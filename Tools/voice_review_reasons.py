@@ -12,7 +12,7 @@ catalog VoiceDock/Resources/VoiceReviewReasons.json, and reports:
 
 Writes <QA>/<run>-reasons.md and .json; nothing in the run folder changes.
 
-  python3 Tools/voice_review_reasons.py DevAssets/voice-reviews/review_..._fillers
+  python3 Tools/voice_review_reasons.py Build/TestData/voice-reviews/review_..._fillers
 """
 import argparse
 from collections import Counter, defaultdict

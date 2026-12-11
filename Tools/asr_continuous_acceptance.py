@@ -252,7 +252,7 @@ if __name__=='__main__':
     parser.add_argument('--cases',nargs='+',default=['mixed_short','mixed_long','chinese_short'])
     args = parser.parse_args();args.output=args.output.resolve();args.output.parent.mkdir(parents=True,exist_ok=True)
     data=args.output.parent/(args.output.stem+'-runtime');data.mkdir(exist_ok=True)
-    if not (data/'models').exists(): (data/'models').symlink_to((Path(__file__).resolve().parents[1]/'DevAssets')/'models',target_is_directory=True)
+    if not (data/'models').exists(): (data/'models').symlink_to((Path(__file__).resolve().parents[1]/'Build/TestData')/'models',target_is_directory=True)
     os.environ.update(VOICEDOCK_DATA=str(data),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',PYTHONDONTWRITEBYTECODE='1')
     sys.path.insert(0,str(ROOT/'Engine'))
     asyncio.run(run(args))

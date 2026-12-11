@@ -33,7 +33,7 @@ The score is 100 minus the weights of the raised flags. Results stay out of the
 run folder (the app owns run.json/audio.wav/marks.json) and are not shown in the
 app, so they cannot bias listening.
 
-  Engine/.venv/bin/python Tools/breeze_grid_autoscore.py DevAssets/voice-reviews/review_..._fillers
+  Engine/.venv/bin/python Tools/breeze_grid_autoscore.py Build/TestData/voice-reviews/review_..._fillers
 """
 import argparse
 import json
@@ -289,7 +289,7 @@ def evaluate_clip(wave, rate, text, group='', similarity=None, best_sim=None,
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('run', type=Path, help='grid run folder (run.json, audio.wav)')
-    parser.add_argument('--data', type=Path, default=ROOT / 'DevAssets')
+    parser.add_argument('--data', type=Path, default=ROOT / 'Build/TestData')
     parser.add_argument('--metrics', type=Path, help='default <QA>/<run id>-metrics.json')
     parser.add_argument('--centroid', type=Path, help='default: the one voice_metrics used')
     args = parser.parse_args()

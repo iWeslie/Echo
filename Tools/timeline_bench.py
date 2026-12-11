@@ -10,7 +10,7 @@ import numpy as np
 import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[1]
-os.environ["VOICEDOCK_DATA"] = str(ROOT / "DevAssets")
+os.environ["VOICEDOCK_DATA"] = str(ROOT / "Build/TestData")
 sys.path.insert(0, str(ROOT / "Engine"))
 from voicedock import store, studio, waveform
 

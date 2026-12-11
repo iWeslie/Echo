@@ -141,7 +141,7 @@ if __name__ == '__main__':
     parser.add_argument('--output', default=str(ROOT/'Artifacts/qa/asr-audit-performance.json'))
     parser.add_argument('--skip-long', action='store_true')
     parser.add_argument('--long-only', action='store_true')
-    parser.add_argument('--data', default=str((Path(__file__).resolve().parents[1]/'DevAssets')))
+    parser.add_argument('--data', default=str((Path(__file__).resolve().parents[1]/'Build/TestData')))
     args = parser.parse_args()
     os.environ.update(VOICEDOCK_DATA=args.data, HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
     asyncio.run(run(args))

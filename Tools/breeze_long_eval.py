@@ -130,7 +130,7 @@ def score(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--data', type=Path, default=ROOT / 'DevAssets')
+    parser.add_argument('--data', type=Path, default=ROOT / 'Build/TestData')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--label', required=True)
     parser.add_argument('--voice-id', default='voice_8aac2ca47ee940c0')

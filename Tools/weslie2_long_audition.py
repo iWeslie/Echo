@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'Artifacts/qa/weslie2-long-v2'
-ORIGINAL = (Path(__file__).resolve().parents[1]/'DevAssets')
+ORIGINAL = (Path(__file__).resolve().parents[1]/'Build/TestData')
 VOICE = 'voice_8aac2ca47ee940c0'
 TEXTS = [
     '请先生成年度报告，再生成长期计划。',

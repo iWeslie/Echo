@@ -1,7 +1,7 @@
 """Silently render the emotion × filler list as a grid listening-review run.
 
 Reads VoiceDock/Resources/BreezeFillers.json (the same list the 高级试听 panel shows),
-starts a disposable source engine on DevAssets, loads Breeze, and synthesizes every line
+starts a disposable source engine on Build/TestData, loads Breeze, and synthesizes every line
 (1–3 s each) for each seed with the voice's Breeze adapter, emotion preset and the group's
 instruction. Clips are written back to back (0.3 s apart) into one audio.wav with a run.json
 whose `source` is "grid", so the 听感复核 page opens it as a grid of capsules grouped by
@@ -133,7 +133,7 @@ async def run(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--data', type=Path, default=ROOT / 'DevAssets')
+    parser.add_argument('--data', type=Path, default=ROOT / 'Build/TestData')
     parser.add_argument('--output', type=Path, help='parent folder for the run (default <data>/voice-reviews)')
     parser.add_argument('--voice-id', default='voice_8aac2ca47ee940c0')
     parser.add_argument('--seeds', type=int, nargs='+', default=[42, 7])

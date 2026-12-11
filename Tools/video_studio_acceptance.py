@@ -10,7 +10,7 @@ os.environ.update(VOICEDOCK_DATA=str(DATA),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLI
     VOICEDOCK_FFPROBE=str(RESOURCES/'Bin/ffprobe' if BUNDLE else ROOT/'Build/ffmpeg-runtime/bin/ffprobe'),
     VOICEDOCK_OCR=str(RESOURCES/'Bin/SubtitleOCR' if BUNDLE else ROOT/'Build/SubtitleOCR'))
 DATA.mkdir(exist_ok=True)
-if not (DATA/'models').exists(): (DATA/'models').symlink_to(ROOT/'DevAssets/models',target_is_directory=True)
+if not (DATA/'models').exists(): (DATA/'models').symlink_to(ROOT/'Build/TestData/models',target_is_directory=True)
 sys.path.insert(0,str(RESOURCES/'Engine' if BUNDLE else ROOT/'Engine'))
 from voicedock import store, studio, video_studio as video
 from voicedock.server import app, TOKEN

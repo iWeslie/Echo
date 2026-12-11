@@ -10,7 +10,7 @@ import numpy as np
 import soundfile as sf
 
 ROOT=Path(__file__).resolve().parents[1]
-os.environ.update(VOICEDOCK_DATA=str(ROOT/'DevAssets'),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',VOICEDOCK_ROBOT_TOKEN=secrets.token_urlsafe(32))
+os.environ.update(VOICEDOCK_DATA=str(ROOT/'Build/TestData'),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',VOICEDOCK_ROBOT_TOKEN=secrets.token_urlsafe(32))
 sys.path[:0]=[str(ROOT/'Engine'),str(ROOT/'SDK/Python')]
 blocked=[]
 def audit(event,args):
@@ -34,7 +34,7 @@ async def main():
             if any(t.done() for t in tasks): await asyncio.gather(*tasks)
             await asyncio.sleep(0.02)
         base='http://127.0.0.1:'+str(sockets[1].getsockname()[1])
-        voice=json.loads((ROOT/'DevAssets/qa-state.json').read_text())['voice']
+        voice=json.loads((ROOT/'Build/TestData/qa-state.json').read_text())['voice']
         report=dict(external_connections=blocked,cases=[])
         async with httpx.AsyncClient() as http:
             r=await http.get(base+'/v1/health',headers={'Authorization':'Bearer '+TOKEN})

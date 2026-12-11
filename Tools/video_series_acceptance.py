@@ -5,7 +5,7 @@ r=Path.cwd();resources=r/'Build/VoiceDock.app/Contents/Resources';data=r/'Artifa
 os.environ.update(VOICEDOCK_DATA=str(data),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
     VOICEDOCK_FFMPEG=str(resources/'Bin/ffmpeg'),VOICEDOCK_FFPROBE=str(resources/'Bin/ffprobe'),VOICEDOCK_OCR=str(resources/'Bin/SubtitleOCR'))
 data.mkdir(exist_ok=True)
-if not (data/'models').exists():(data/'models').symlink_to(r/'DevAssets/models',target_is_directory=True)
+if not (data/'models').exists():(data/'models').symlink_to(r/'Build/TestData/models',target_is_directory=True)
 sys.path.insert(0,str(resources/'Engine'))
 from voicedock import store,studio,video_studio as video
 from voicedock.server import app,TOKEN

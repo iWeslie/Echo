@@ -1,4 +1,4 @@
-"""Install a Breeze adapter trained on DevAssets into another data root (e.g. Assets) in one step.
+"""Install a Breeze adapter trained on Build/TestData into another data root (e.g. Assets) in one step.
 
 Copies, byte for byte, the voice's confirmed-material record and archived clips the adapter
 was trained on (verified against the adapter manifest's material_sha256), then publishes the
@@ -8,7 +8,7 @@ switching the voice's `breeze_fine_tune` (the previous adapter folder is kept). 
 is installed if any check fails. Quit the app first.
 
   Engine/.venv/bin/python Tools/install_breeze_adapter.py --data Assets \\
-      --training DevAssets/voices/voice_8aac2ca47ee940c0/breeze/runs/<run>/training
+      --training Build/TestData/voices/voice_8aac2ca47ee940c0/breeze/runs/<run>/training
 """
 import argparse
 import hashlib

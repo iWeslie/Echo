@@ -1,7 +1,7 @@
 """Import user-confirmed original clips (e.g. weslie2-station-167) as a voice's confirmed material.
 
 Writes voices/<voice>/confirmed-material.json plus an archived copy of each clip under
-voices/<voice>/confirmed-material/ in the chosen data root (DevAssets by default; the
+voices/<voice>/confirmed-material/ in the chosen data root (Build/TestData by default; the
 installed data root only when its owner runs this with --data Assets). Every source file is
 checked against the SHA256 recorded when the user confirmed it. Nothing else in the voice
 (reference, source-review.json, Qwen/Breeze adapters) is modified.
@@ -122,7 +122,7 @@ def main(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--data', type=Path, default=ROOT / 'DevAssets')
+    parser.add_argument('--data', type=Path, default=ROOT / 'Build/TestData')
     parser.add_argument('--voice-id', default='voice_8aac2ca47ee940c0')
     parser.add_argument('--source', type=Path, default=STATION)
     parser.add_argument('--asr-cache', type=Path, help='reuse/save the fresh ASR pass (JSON)')

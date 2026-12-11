@@ -8,7 +8,7 @@ import time
 import wave
 
 ROOT = Path(__file__).resolve().parents[1]
-os.environ["VOICEDOCK_DATA"] = str(ROOT / "DevAssets")
+os.environ["VOICEDOCK_DATA"] = str(ROOT / "Build/TestData")
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 sys.path.insert(0, str(ROOT / "Engine"))
@@ -35,7 +35,7 @@ atexit.register(restore_settings)
 from voicedock.models import models
 
 models.active_asr = "asr-light"
-state = json.loads((ROOT / "DevAssets/qa-state.json").read_text())
+state = json.loads((ROOT / "Build/TestData/qa-state.json").read_text())
 voice_id = state.get("voice_id") or state.get("voice")
 out = ROOT / "Artifacts/qa/offline"
 out.mkdir(exist_ok=True)

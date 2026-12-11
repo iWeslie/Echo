@@ -131,7 +131,7 @@ def report(runs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--models', nargs='+', default=['asr-standard', 'asr-light'])
-    parser.add_argument('--data', default=str(ROOT / 'DevAssets'))
+    parser.add_argument('--data', default=str(ROOT / 'Build/TestData'))
     parser.add_argument('--worker')
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)

@@ -22,7 +22,7 @@ previous=json.loads((ROOT/'Artifacts/qa/studio-timeline-acceptance.json').read_t
 pid=previous['project']['id'];mids=[r['id'] for r in previous['media']]
 shutil.copytree(ROOT/'Artifacts/qa/studio-timeline-data/projects'/pid,store.ROOT/'projects'/pid)
 (store.ROOT/'models').rmdir()
-(store.ROOT/'models').symlink_to((Path(__file__).resolve().parents[1]/'DevAssets')/'models',target_is_directory=True)
+(store.ROOT/'models').symlink_to((Path(__file__).resolve().parents[1]/'Build/TestData')/'models',target_is_directory=True)
 with store.connect() as db:
     p=previous['project'];db.execute('INSERT INTO projects VALUES(?,?,?)',(p['id'],p['name'],p['created_at']))
 with store.project_db(pid) as db:db.execute("UPDATE candidates SET status='pending'")

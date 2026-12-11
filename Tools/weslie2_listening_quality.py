@@ -2,7 +2,7 @@
 import json,os,sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'Artifacts/qa/weslie2-finetune-v1/listening-final'
-DATA=(Path(__file__).resolve().parents[1]/'DevAssets')
+DATA=(Path(__file__).resolve().parents[1]/'Build/TestData')
 os.environ.update(VOICEDOCK_DATA=str(OUT/'data'),HF_HOME=str(DATA/'models/huggingface'),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
 sys.path.insert(0,str(ROOT/'Engine'))
 import numpy as np,soundfile as sf

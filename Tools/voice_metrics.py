@@ -12,7 +12,7 @@ aggregate metrics:
   non-speech inside each segment, and the trailing silence length.
 
 Usage (from the repo root):
-  Engine/.venv/bin/python Tools/voice_metrics.py --data DevAssets --input cases.json --output metrics.json
+  Engine/.venv/bin/python Tools/voice_metrics.py --data Build/TestData --input cases.json --output metrics.json
 where cases.json is {"reference": "<wav>", "centroid": "<npy|dir of wavs>", "items": [
   {"id": ..., "audio": "<wav>", "start": s, "end": s, "text": ...}, ...]}.
 """
@@ -159,7 +159,7 @@ def summary(rows):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--data', type=Path, default=ROOT / 'DevAssets')
+    parser.add_argument('--data', type=Path, default=ROOT / 'Build/TestData')
     parser.add_argument('--input', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--no-asr', action='store_true')

@@ -1,6 +1,6 @@
 """Silently pre-generate listening-review runs for the app's 听感复核 page.
 
-Starts a disposable source engine on an isolated data root (DevAssets by default),
+Starts a disposable source engine on an isolated data root (Build/TestData by default),
 streams each preset in VoiceDock/Resources/VoiceReviewScripts.json as one
 continuous /v1/tts/stream request, and writes <data>/voice-reviews/<id>/ with
 run.json and audio.wav in the same format the app writes. Nothing is played.
@@ -133,7 +133,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--app', type=Path, default=Path('/Applications/VoiceDock.app'),
                         help='installed app whose Python runtime and packages run the source engine')
-    parser.add_argument('--data', type=Path, default=ROOT / 'DevAssets')
+    parser.add_argument('--data', type=Path, default=ROOT / 'Build/TestData')
     parser.add_argument('--voice-id', default='voice_8aac2ca47ee940c0')
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--preset', action='append', help='only this preset id (repeatable)')

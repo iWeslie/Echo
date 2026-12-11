@@ -9,7 +9,7 @@ reason) and keeping a .before-rebind copy. It also fills in each references[0]
 `sources.clips[].material_id` and `sources.gap_s`, then checks the result with
 assembled_reference.binding, so the reference's provenance is proven before training.
 
-  Engine/.venv/bin/python Tools/reference_rebind.py --data DevAssets --reason "..."
+  Engine/.venv/bin/python Tools/reference_rebind.py --data Build/TestData --reason "..."
 """
 import argparse
 from datetime import datetime, timezone

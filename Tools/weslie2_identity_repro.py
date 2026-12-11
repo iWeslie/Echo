@@ -11,7 +11,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / 'Artifacts/qa/weslie2-long-v2'
 OUT = ROOT / 'Artifacts/qa/weslie2-identity-repro-v30'
-REAL = (Path(__file__).resolve().parents[1]/'DevAssets')
+REAL = (Path(__file__).resolve().parents[1]/'Build/TestData')
 VOICE = 'voice_8aac2ca47ee940c0'
 OUT.mkdir(exist_ok=False)
 os.environ.update(VOICEDOCK_DATA=str(OUT / 'data'), HF_HOME=str(REAL / 'models/huggingface'),

@@ -19,7 +19,7 @@ from voicedock_client import VoiceDock
 async def main():
     env = dict(
         os.environ,
-        VOICEDOCK_DATA=str(ROOT / "DevAssets"),
+        VOICEDOCK_DATA=str(ROOT / "Build/TestData"),
         PYTHONPATH=str(ROOT / "Engine"),
     )
     log = (ROOT / "Artifacts/qa/engine-bench.log").open("w")
@@ -51,7 +51,7 @@ async def main():
                 )
             ).status_code == 401
             await http.post("/v1/config", json={"asr_model": "asr-light"})
-            voice = json.loads((ROOT / "DevAssets/qa-state.json").read_text())["voice"]
+            voice = json.loads((ROOT / "Build/TestData/qa-state.json").read_text())["voice"]
             events = []
             client = VoiceDock(base, handshake["token"], voice, on_event=events.append)
             records = []
@@ -120,7 +120,7 @@ async def main():
                 if event["type"] == "final":
                     transcript.append(event["text"])
             assert transcript and "local" in transcript[-1].lower()
-            project = json.loads((ROOT / "DevAssets/qa-state.json").read_text())[
+            project = json.loads((ROOT / "Build/TestData/qa-state.json").read_text())[
                 "project"
             ]
             clips = (await http.get(f"/v1/projects/{project}/candidates")).json()

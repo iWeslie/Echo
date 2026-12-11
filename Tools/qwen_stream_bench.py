@@ -1,6 +1,6 @@
 """Silent streaming benchmark of the Qwen TTS models for the 试听 page default.
 
-Starts one disposable source engine on the isolated DevAssets data root, then for each
+Starts one disposable source engine on the isolated Build/TestData data root, then for each
 model (tts-standard, tts-light, tts-quality by default) loads it, prepares the voice and
 streams the 4 fixed presets of VoiceDock/Resources/VoiceReviewScripts.json over the real
 /v1/tts/stream socket, the same path the 试听 page uses. Nothing is played: packets are
@@ -285,7 +285,7 @@ def summarize(out):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--data', type=Path, default=ROOT / 'DevAssets')
+    parser.add_argument('--data', type=Path, default=ROOT / 'Build/TestData')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--voice-id', default='voice_8aac2ca47ee940c0')
     parser.add_argument('--models', nargs='+', default=['tts-standard', 'tts-light', 'tts-quality'],

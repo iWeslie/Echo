@@ -8,7 +8,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'Artifacts/qa/weslie2-wide-v30/listening'
 BASE = ROOT / 'Artifacts/qa/weslie2-long-v2'
-REAL = (Path(__file__).resolve().parents[1]/'DevAssets')
+REAL = (Path(__file__).resolve().parents[1]/'Build/TestData')
 os.environ.update(VOICEDOCK_DATA=str(OUT / 'data'), HF_HOME=str(REAL / 'models/huggingface'),
                   HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
 sys.path.insert(0, str(ROOT / 'Engine'))
