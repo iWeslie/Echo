@@ -24,7 +24,7 @@ struct SettingsView: View {
   @State private var exportingDebug = false
   @StateObject private var focusProbe = DictationFocusProbe.shared
   @AppStorage(DictationTextTrace.preferenceKey) private var textTrace = false
-  @State private var prompt = "你的回答将被直接转成语音。用口语化的短句；先用一句不超过12个字的话直接回应；不要使用Markdown、列表、表情符号或代码块。"
+  @State private var prompt = String(localized: "你的回答将被直接转成语音。用口语化的短句；先用一句不超过12个字的话直接回应；不要使用Markdown、列表、表情符号或代码块。")
   @State private var rules = AppRules.all
   @State private var saved = false
   @State private var cleanup = false
@@ -32,6 +32,8 @@ struct SettingsView: View {
   @State private var memoryProfile = "standard"
   @State private var devices = AudioDevices.all()
   @State private var launchAtLogin = false
+  @State private var language = InterfaceLanguage.stored()
+  @State private var recognitionLanguage = "zh"
   @State private var robotEnabled = false
   @State private var robotPort = 8765
   @State private var robotToken = ""
@@ -214,6 +216,14 @@ struct SettingsView: View {
       Text("浅色").tag("light")
       Text("深色").tag("dark")
     }
+    Picker("语言", selection: $language) {
+      ForEach(InterfaceLanguage.allCases) { Text($0.title).tag($0) }
+    }
+    .onChange(of: language) { _, value in value.store() }
+    .accessibilityIdentifier("interfaceLanguagePicker")
+    if InterfaceLanguage.changesOnReopen(language) {
+      Text("重新打开 Echo 后，界面会换成所选的语言。").font(.caption).foregroundStyle(.secondary)
+    }
     Toggle("登录时打开 Echo", isOn: $launchAtLogin).onChange(of: launchAtLogin) { _, value in
       guard ready else { return }
       do {
@@ -336,7 +346,23 @@ struct SettingsView: View {
   }
 
   @ViewBuilder private var recognitionRows: some View {
-    LabeledContent("识别语言", value: String(localized: "中文、英文（可混说）"))
+    Picker("识别语言", selection: $recognitionLanguage) {
+      Text("中文、英文（可混说）").tag("zh")
+      Text("英文").tag("en")
+    }
+    .onChange(of: recognitionLanguage) { _, value in
+      guard ready else { return }
+      Task {
+        await store.perform { _ = try await engine.raw("/v1/config", body: ["asr_language": value]) }
+        // A refused change (dictation in progress) leaves the engine's choice in place.
+        if let config = try? await engine.raw("/v1/config", method: "GET"), let saved = config["asr_language"] as? String,
+          saved != recognitionLanguage
+        {
+          recognitionLanguage = saved
+        }
+      }
+    }
+    .accessibilityIdentifier("recognitionLanguagePicker")
     Picker("输入时机", selection: $store.insertionMode) {
       Text("边说边输入").tag("stream")
       Text("说完后一次输入").tag("final")
@@ -448,7 +474,7 @@ struct SettingsView: View {
             await store.perform {
               let result = try await engine.raw("/v1/profile", body: ["profile": memoryProfile])
               if let missing = result["missing"] as? [String], !missing.isEmpty {
-                store.error = String(localized: "请先下载对应模型：") + missing.joined(separator: ", ")
+                store.error = String(localized: "请先下载对应模型：\(missing.joined(separator: ", "))")
               }
               await store.refresh()
             }
@@ -735,6 +761,7 @@ struct SettingsView: View {
       cleanup = config["cleanup_enabled"] as? Bool ?? false
       historyDays = config["history_days"] as? Int ?? 30
       memoryProfile = config["memory_profile"] as? String ?? "standard"
+      recognitionLanguage = config["asr_language"] as? String ?? "zh"
       prompt = config["system_prompt"] as? String ?? prompt
       downloadEndpoint = config["download_endpoint"] as? String ?? "https://huggingface.co"
       downloadChoice =
@@ -768,6 +795,15 @@ struct ASRModelSection: View {
     default: return ""
     }
   }
+  /// What sets a recognition model apart, under its name in the list of downloads.
+  static func note(_ id: String) -> String {
+    switch id {
+    case "asr-parakeet-en": String(localized: "只识别英文，速度快。")
+    case "asr-whisper-turbo": String(localized: "通用的多语言模型，识别语言选英文时按英文识别。")
+    case "asr-granite-ctc": String(localized: "只识别英文，体积小。")
+    default: ""
+    }
+  }
   var body: some View {
     Picker("听写识别模型", selection: Binding(get: { active }, set: { value in
       Task { await store.selectASRModel(value) }
@@ -791,7 +827,7 @@ struct ASRModelSection: View {
     }
     let missing = models.filter { ["missing", "error"].contains($0.state) }.map(\.name)
     if !missing.isEmpty {
-      Text("还没下载：\(missing.joined(separator: "、"))。可在下方“语音识别”里下载后再选。")
+      Text("还没下载：\(InterfaceLanguage.series(missing))。可在下方“语音识别”里下载后再选。")
         .font(.caption).foregroundStyle(.secondary)
     }
   }

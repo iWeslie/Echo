@@ -65,7 +65,7 @@ struct DashboardView: View {
             Divider()
             MetricRow(metric: .slow, value: percentile(0.9), unit: "ms")
             Divider()
-            MetricRow(metric: .turns, value: "\(records.count)", unit: String(localized: "轮"))
+            MetricRow(metric: .turns, value: "\(records.count)", unit: InterfaceLanguage.unit(String(localized: "轮"), count: records.count))
           }
         } label: {
           Text(measured.plain).help(measured.term)

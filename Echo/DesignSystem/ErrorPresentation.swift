@@ -22,10 +22,26 @@ struct ErrorPresentation: Equatable {
     String(localized: "未能连接"), String(localized: "无法连接"), String(localized: "连接已断开"), String(localized: "网络连接已中断"), "timed out", String(localized: "请求超时"),
   ]
 
-  static func describe(_ raw: String, engineReady: Bool) -> ErrorPresentation {
+  /// Text from a system framework or a library rather than a sentence written for people.
+  private static let technicalMarkers = [
+    "error domain", "traceback", "exception", "errno", "nserror", "optional(", "status code", "0x", "::", "{", "}", "_",
+    "\n", "http",
+  ]
+
+  /// A plain English sentence, short enough to stand as an alert message.
+  static func readsAsEnglishSentence(_ text: String) -> Bool {
+    let lowered = text.lowercased()
+    return text.count <= 240 && text.contains(" ") && text.first?.isLetter == true
+      && !technicalMarkers.contains(where: lowered.contains)
+  }
+
+  static func describe(_ raw: String, engineReady: Bool, english: Bool = InterfaceLanguage.isEnglish) -> ErrorPresentation {
     let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     let lowered = text.lowercased()
-    if text.contains("麦克风") && (text.contains("授权") || text.contains("权限")) {
+    let microphone =
+      text.contains("麦克风") && (text.contains("授权") || text.contains("权限"))
+      || lowered.contains("microphone") && ["access", "permission", "allow"].contains(where: lowered.contains)
+    if microphone {
       return .init(
         title: String(localized: "需要麦克风权限"), message: String(localized: "请在系统设置里允许 Echo 使用麦克风，然后再试一次。"),
         recovery: .openMicrophoneSettings)
@@ -36,8 +52,11 @@ struct ErrorPresentation: Equatable {
         detail: text.isEmpty ? nil : text, recovery: .reconnectEngine)
     }
     // Sentences written for people (by the app or the engine) are shown as they are;
-    // system and library text goes behind 详细信息.
-    if text.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) {
+    // system and library text goes behind 详细信息. In Chinese such a sentence has Chinese
+    // characters; in English it is told apart by not looking like program output.
+    if text.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) })
+      || english && readsAsEnglishSentence(text)
+    {
       return .init(title: String(localized: "无法继续"), message: text)
     }
     return .init(

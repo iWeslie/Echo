@@ -54,6 +54,8 @@ import Security
     env["PYTHONUNBUFFERED"] = "1"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["ECHO_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
+    // The engine words its own messages in the language of the interface.
+    env["ECHO_LANGUAGE"] = InterfaceLanguage.current
     if let dataDirectory { env["ECHO_DATA"] = dataDirectory.path }
     env["PATH"] = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     if let resources = Bundle.main.resourceURL, bundled != nil {

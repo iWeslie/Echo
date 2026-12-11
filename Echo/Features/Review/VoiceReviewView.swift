@@ -152,8 +152,11 @@ private struct VoiceReviewDetail: View {
       Spacer()
       Text(
         problems > 0
-          ? "\(VoiceReviewAction.flag.appliedTitle) \(problems) \(run.isMaterial ? String(localized: "段") : String(localized: "句"))"
-          : "未\(VoiceReviewAction.flag.title)")
+          ? String(
+            localized:
+              "\(VoiceReviewAction.flag.appliedTitle) \(problems) \(InterfaceLanguage.unit(run.isMaterial ? String(localized: "段") : String(localized: "句"), count: problems))"
+          )
+          : String(localized: "未标记"))
         .font(.callout).foregroundStyle(problems > 0 ? .red : .secondary)
       Button {
         NSWorkspace.shared.activateFileViewerSelecting([
@@ -359,7 +362,7 @@ private struct NewVoiceReviewSheet: View {
         Picker("音色", selection: $voice) {
           ForEach(store.voices) { Text($0.name).tag($0.id) }
         }
-        LabeledContent("模型", value: store.selectedTTSModel == "tts-breeze" ? "Breeze" : store.selectedTTSModel)
+        LabeledContent(String(localized: "模型（单个）", defaultValue: "模型"), value: store.selectedTTSModel == "tts-breeze" ? "Breeze" : store.selectedTTSModel)
         Section("预设") {
           ForEach(VoiceReviewScript.all) { script in
             Toggle(isOn: Binding(

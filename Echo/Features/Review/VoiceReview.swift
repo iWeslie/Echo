@@ -14,6 +14,15 @@ struct VoiceReviewScript: Codable, Identifiable, Sendable {
     else { return [] }
     return (try? JSONDecoder().decode([VoiceReviewScript].self, from: data)) ?? []
   }()
+
+  /// The title and summary follow the interface language; the sentences are what the voice reads.
+  init(from decoder: Decoder) throws {
+    let fields = try decoder.dataFile()
+    id = try fields.decode(String.self, forKey: DataFileKey("id"))
+    title = try decoder.localizedText("title")
+    summary = try decoder.localizedText("summary")
+    sentences = try fields.decode([String].self, forKey: DataFileKey("sentences"))
+  }
 }
 
 /// One generated listening pass: a single continuous WAV plus where each
@@ -103,13 +112,30 @@ enum VoiceReviewAction: String, CaseIterable, Sendable {
   func symbol(active: Bool) -> String { active ? symbol + ".fill" : symbol }
 
   /// What the control does next: the action itself, or taking it back.
-  func title(active: Bool) -> String { active ? String(localized: "取消") + title : title }
+  func title(active: Bool) -> String { active ? undoTitle : title }
+
+  /// Taking the action back, e.g. 取消剔除.
+  var undoTitle: String {
+    switch self {
+    case .flag: String(localized: "取消标记")
+    case .like: String(localized: "取消喜欢")
+    case .reject: String(localized: "取消剔除")
+    }
+  }
 
   /// The state of a sentence or clip the action was applied to, e.g. 已剔除.
-  var appliedTitle: String { String(localized: "已") + title }
+  var appliedTitle: String {
+    switch self {
+    case .flag: String(localized: "已标记")
+    case .like: String(localized: "已喜欢")
+    case .reject: String(localized: "已剔除")
+    }
+  }
 
   /// A total in the run list or a header, e.g. "剔除 3 条".
-  func summary(_ count: Int, unit: String) -> String { "\(title) \(count) \(unit)" }
+  func summary(_ count: Int, unit: String) -> String {
+    String(localized: "\(title) \(count) \(InterfaceLanguage.unit(unit, count: count))")
+  }
 }
 
 /// Why a grid clip was rejected: categories × reasons and the severity scale,
@@ -141,12 +167,42 @@ struct VoiceReviewReasons: Codable, Sendable {
     return value
   }()
 
+  init(severity: [Severity], categories: [Category]) {
+    self.severity = severity
+    self.categories = categories
+  }
+
   /// Display name for a reason id (the id itself when unknown).
   func name(_ id: String) -> String {
     for category in categories {
       if let reason = category.reasons.first(where: { $0.id == id }) { return reason.name }
     }
     return id
+  }
+}
+
+// Names and hints follow the interface language (`name_en`, `hint_en` in the file).
+extension VoiceReviewReasons.Reason {
+  init(from decoder: Decoder) throws {
+    id = try decoder.dataFile().decode(String.self, forKey: DataFileKey("id"))
+    name = try decoder.localizedText("name")
+  }
+}
+
+extension VoiceReviewReasons.Category {
+  init(from decoder: Decoder) throws {
+    let fields = try decoder.dataFile()
+    id = try fields.decode(String.self, forKey: DataFileKey("id"))
+    name = try decoder.localizedText("name")
+    reasons = try fields.decode([VoiceReviewReasons.Reason].self, forKey: DataFileKey("reasons"))
+  }
+}
+
+extension VoiceReviewReasons.Severity {
+  init(from decoder: Decoder) throws {
+    value = try decoder.dataFile().decode(Int.self, forKey: DataFileKey("value"))
+    name = try decoder.localizedText("name")
+    hint = try decoder.localizedText("hint")
   }
 }
 

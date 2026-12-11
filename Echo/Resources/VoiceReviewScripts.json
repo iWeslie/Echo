@@ -14,7 +14,9 @@
       "你刚才说的那件事，后来到底怎么样了？",
       "嗯，我知道了。",
       "明天见，路上小心。"
-    ]
+    ],
+    "title_en": "Everyday Short Sentences",
+    "summary_en": "Short sentences and fillers, where a change of speaker is easiest to hear."
   },
   {
     "id": "long",
@@ -32,7 +34,9 @@
       "毕竟有些地方，只有和熟悉的人一起，才算真正回来过。",
       "太阳出来以后，街上的人慢慢多了，新的一天也开始了。",
       "谢谢你耐心听到最后，希望这句话也能保持最初那个熟悉的声音。"
-    ]
+    ],
+    "title_en": "Long Continuous Passage",
+    "summary_en": "One passage read in a single run, to check whether the second half drifts."
   },
   {
     "id": "mixed",
@@ -49,7 +53,9 @@
       "订单编号是 A 七三九二，预计周五送达。",
       "把 Wi-Fi 密码改成十二位以上会更安全。",
       "这次 demo 一共用了 3.5 秒，比上次快了一倍。"
-    ]
+    ],
+    "title_en": "Mixed Chinese and English, and Numbers",
+    "summary_en": "English words, numbers and units, to check the voice when switching."
   },
   {
     "id": "emotion",
@@ -67,6 +73,8 @@
       "别担心，有我在呢。",
       "哈哈，你这个想法太有意思了！",
       "好吧，那就这样决定了。"
-    ]
+    ],
+    "title_en": "Multi-Reading Characters and Emotion",
+    "summary_en": "Multi-reading characters, questions, exclamations and a low voice, to check that it is still you when the emotion changes."
   }
 ]

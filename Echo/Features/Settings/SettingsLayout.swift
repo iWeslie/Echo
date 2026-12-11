@@ -31,7 +31,7 @@ struct SettingsCategory: Identifiable {
 
   static let all: [SettingsCategory] = [
     .init(id: "general", title: String(localized: "通用"), icon: "gearshape", color: .gray, groups: [
-      .init(id: "appearance", keys: ["appearance", "system:loginItem"]),
+      .init(id: "appearance", keys: ["appearance", InterfaceLanguage.preferenceKey, "system:loginItem"]),
       .init(id: "audio", title: String(localized: "音频设备"), keys: ["inputDevice", "outputDevice"]),
       .init(id: "about"),
       .init(id: "more", keys: [SettingsLayout.guideSeenKey]),
@@ -75,7 +75,7 @@ struct SettingsCategory: Identifiable {
       .init(
         id: "recognition", title: String(localized: "识别"), note: String(localized: "听写不保留按下快捷键之前的声音，空闲时不打开麦克风。"),
         more: String(localized: "使用 Fn 听写时，只用这一次的语音和热词，不读取之前的文字。“快速完成”在 Mac 不忙时最多再等约 3 秒，个别错词可能来不及修正；“完整复核”更有助于修正错词，长段语音要多等一会儿。Mac 繁忙时，两种方式都会直接给出已经识别好的完整文字。热词只填常用的人名或专有名词，也可以留空。"),
-        keys: ["insertionMode", "readContext", "twoPass", "fullRefinement", "hotwords"]),
+        keys: ["engine:config.asr_language", "insertionMode", "readContext", "twoPass", "fullRefinement", "hotwords"]),
       .init(
         id: "history", title: String(localized: "历史"), note: String(localized: "听写历史只保存在这台 Mac 上。"),
         keys: ["saveHistory", "engine:config.history_enabled", "engine:config.history_days"]),

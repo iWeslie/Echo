@@ -27,7 +27,7 @@ struct StudioShortcut: Identifiable, Equatable, Sendable {
 
   var id: String { context.rawValue + " " + key }
   /// Tooltip for the control this key drives.
-  var hint: String { "\(action)（\(key)）" }
+  var hint: String { String(localized: "\(action)（\(key)）") }
 
   // Timeline keys: StudioTimelineInputView.keyCommand. They are ignored while a text field has focus.
   static let playPause = StudioShortcut(context: .timeline, key: String(localized: "空格"), action: String(localized: "播放或暂停"), keyCodes: [49])

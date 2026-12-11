@@ -390,6 +390,17 @@ enum BreezeExpression {
     let id, name, emotion, instruction: String
     let chips: [String]
     let lines: [Line]
+
+    /// The group name follows the interface language; the chips and lines are what the voice says.
+    init(from decoder: Decoder) throws {
+      let fields = try decoder.dataFile()
+      id = try fields.decode(String.self, forKey: DataFileKey("id"))
+      name = try decoder.localizedText("name")
+      emotion = try fields.decode(String.self, forKey: DataFileKey("emotion"))
+      instruction = try fields.decode(String.self, forKey: DataFileKey("instruction"))
+      chips = try fields.decode([String].self, forKey: DataFileKey("chips"))
+      lines = try fields.decode([Line].self, forKey: DataFileKey("lines"))
+    }
   }
   private struct FillerFile: Codable { let groups: [FillerGroup] }
   static let allFillerGroups: [FillerGroup] = {

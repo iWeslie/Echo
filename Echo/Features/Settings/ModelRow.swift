@@ -59,6 +59,8 @@ struct ModelRow: View {
           "约 \(ByteCountFormatter.string(fromByteCount: Int64(model.size_gb * 1_000_000_000), countStyle: .file)) · \(ModelDownloads.stateName(model.state))"
         ).font(.caption)
           .foregroundStyle(.secondary)
+        let note = ASRModelSection.note(model.id)
+        if !note.isEmpty { Text(note).font(.caption).foregroundStyle(.secondary) }
       }
       Spacer()
       if ["downloading", "loading"].contains(model.state) {
@@ -90,11 +92,19 @@ struct ModelRow: View {
           }
         }.disabled(store.recording || store.synthesizing || store.conversing)
           .accessibilityLabel(
-            (model.state == "loaded"
-              ? String(localized: "卸载") : model.state == "installed" ? String(localized: "加载") : model.state == "error" ? String(localized: "重试下载") : String(localized: "下载"))
-              + (title ?? model.name))
+            ModelRow.actionLabel(state: model.state, name: title ?? model.name))
       }
     }.padding(.vertical, 4)
+  }
+
+  /// What the row's button does, with the model it does it to, for VoiceOver.
+  static func actionLabel(state: String, name: String) -> String {
+    switch state {
+    case "loaded": String(localized: "卸载\(name)")
+    case "installed": String(localized: "加载\(name)")
+    case "error": String(localized: "重试下载\(name)")
+    default: String(localized: "下载\(name)")
+    }
   }
 }
 

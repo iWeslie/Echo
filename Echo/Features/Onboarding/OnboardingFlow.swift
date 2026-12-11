@@ -47,8 +47,9 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
   /// How to dictate with the shortcut the person has set.
   static func tryInstruction(shortcut: String, toggles: Bool) -> String {
     // A space only where the name meets the sentence with a Latin letter.
-    let lead = shortcut.unicodeScalars.first?.isASCII == true ? " " : ""
-    let trail = shortcut.unicodeScalars.last?.isASCII == true ? " " : ""
+    let english = InterfaceLanguage.isEnglish
+    let lead = english || shortcut.unicodeScalars.first?.isASCII == true ? " " : ""
+    let trail = english || shortcut.unicodeScalars.last?.isASCII == true ? " " : ""
     return toggles
       ? String(localized: "按一下\(lead)\(shortcut)\(trail)开始说话，再按一下结束。") : String(localized: "按住\(lead)\(shortcut)\(trail)说话，松开结束。")
   }
@@ -210,9 +211,9 @@ enum OnboardingReadiness {
   /// What still stands between the person and a first dictation, as one sentence;
   /// nil when nothing does.
   static func missing(granted: Set<OnboardingPermission>, recognitionReady: Bool) -> String? {
-    var parts = OnboardingPermission.allCases.filter { !granted.contains($0) }.map { $0.title + String(localized: "权限") }
+    var parts = OnboardingPermission.allCases.filter { !granted.contains($0) }.map { String(localized: "\($0.title)权限") }
     if !recognitionReady { parts.append(String(localized: "语音识别模型")) }
-    return parts.isEmpty ? nil : String(localized: "现在还不能听写，缺少：") + parts.joined(separator: "、") + "。"
+    return parts.isEmpty ? nil : String(localized: "现在还不能听写，缺少：\(InterfaceLanguage.series(parts))。")
   }
 
   /// The models step waits with a spinner only while the engine can still answer:

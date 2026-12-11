@@ -63,10 +63,10 @@ struct DictationView: View {
             "输入方式",
             value: ["stream": String(localized: "边说边输入"), "final": String(localized: "完成后输入"), "sentence": String(localized: "按句输入")][store.insertionMode]
               ?? store.insertionMode)
-          LabeledContent("第二遍识别", value: store.twoPass ? String(localized: "开启") : String(localized: "关闭"))
+          LabeledContent("第二遍识别", value: store.twoPass ? String(localized: "开启") : String(localized: "关闭（状态）", defaultValue: "关闭"))
           LabeledContent("实时纠错", value: store.contextCorrectionStatus(engine.health))
             .id(store.contextCorrectionStatus(engine.health))
-          LabeledContent("上下文", value: store.readContext ? String(localized: "开启") : String(localized: "关闭"))
+          LabeledContent("上下文", value: store.readContext ? String(localized: "开启") : String(localized: "关闭（状态）", defaultValue: "关闭"))
           SettingsButton(String(localized: "打开设置…"), pane: "dictation")
         }
         Section("热词") { Text(store.hotwords).textSelection(.enabled) }

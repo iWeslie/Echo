@@ -263,7 +263,7 @@ func emotionName(_ value: String) -> String {
 /// One line describing where an assembled reference came from, e.g. "由 2 段确认原声合成：s0003、s0004 · 2026-11-03".
 func referenceProvenance(_ reference: Voice.Reference) -> String? {
   guard let sources = reference.sources, !sources.clips.isEmpty else { return nil }
-  let files = sources.clips.map { $0.file.replacingOccurrences(of: ".wav", with: "") }.joined(separator: "、")
+  let files = InterfaceLanguage.series(sources.clips.map { $0.file.replacingOccurrences(of: ".wav", with: "") })
   let date = sources.created_at.map { " · " + String($0.prefix(10)) } ?? ""
   return String(localized: "由 \(sources.clips.count) 段确认原声合成：\(files)\(date)")
 }

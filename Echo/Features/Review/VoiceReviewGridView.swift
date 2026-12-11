@@ -29,13 +29,13 @@ struct VoiceReviewGridDetail: View {
       if sections.isEmpty {
         ContentUnavailableView {
           Label(
-            run.sentences.isEmpty ? "没有片段" : "片段都\(VoiceReviewAction.reject.appliedTitle)",
+            run.sentences.isEmpty ? "没有片段" : "片段都已剔除",
             systemImage: "square.grid.3x3")
         } description: {
           Text(
             run.sentences.isEmpty
               ? "这次复核里没有可试听的片段。"
-              : "打开“显示\(VoiceReviewAction.reject.appliedTitle)”可以查看，也可以\(VoiceReviewAction.reject.title(active: true))。")
+              : "打开“显示已剔除”可以查看，也可以取消剔除。")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
@@ -109,10 +109,10 @@ struct VoiceReviewGridDetail: View {
           .font(.callout).foregroundStyle(Color.accentColor).lineLimit(1)
       }
       Spacer()
-      Toggle("显示\(VoiceReviewAction.reject.appliedTitle)（\(counts.rejects)）", isOn: $showRejected)
+      Toggle("显示已剔除（\(counts.rejects)）", isOn: $showRejected)
         .toggleStyle(.checkbox)
         .disabled(counts.rejects == 0 && !showRejected)
-        .help("淡显\(VoiceReviewAction.reject.appliedTitle)的片段，可以\(VoiceReviewAction.reject.title(active: true))")
+        .help("淡显已剔除的片段，可以取消剔除")
       Text("空格 播放或暂停").font(.caption).foregroundStyle(.tertiary)
     }
     .controlSize(.regular)
@@ -204,7 +204,7 @@ private struct VoiceReviewGridCell: View {
     var parts = (details.reasons ?? []).map { VoiceReviewReasons.shared.name($0) }
     if !details.note.isEmpty { parts.append(details.note) }
     if let severity = details.severity { parts.insert(String(localized: "严重程度 \(severity)"), at: 0) }
-    return parts.joined(separator: "、")
+    return InterfaceLanguage.series(parts)
   }
 
   var body: some View {
@@ -256,9 +256,9 @@ private struct VoiceReviewGridCell: View {
 
   private var accessibilityText: String {
     var text = sentence.text
-    if liked { text += "，" + VoiceReviewAction.like.appliedTitle }
-    if rejected { text += "，" + VoiceReviewAction.reject.appliedTitle }
-    if !reasonSummary.isEmpty { text += String(localized: "，\(VoiceReviewAction.reject.title)原因：") + reasonSummary }
+    if liked { text += InterfaceLanguage.comma() + VoiceReviewAction.like.appliedTitle }
+    if rejected { text += InterfaceLanguage.comma() + VoiceReviewAction.reject.appliedTitle }
+    if !reasonSummary.isEmpty { text = String(localized: "\(text)，剔除原因：\(reasonSummary)") }
     return text
   }
 
@@ -269,7 +269,7 @@ private struct VoiceReviewGridCell: View {
       .onHover { hovering = $0 }
       .help(
         reasonSummary.isEmpty
-          ? sentence.text : sentence.text + String(localized: "\n\(VoiceReviewAction.reject.title)原因：") + reasonSummary)
+          ? sentence.text : String(localized: "\(sentence.text)\n剔除原因：\(reasonSummary)"))
       .contextMenu { menu }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(accessibilityText)
@@ -315,7 +315,7 @@ private struct VoiceReviewGridCell: View {
           .foregroundStyle(.secondary)
           .frame(width: 20, height: 20)
       }
-      .help(rejected ? VoiceReviewAction.reject.title(active: true) : VoiceReviewAction.reject.title + String(localized: "，并写下原因"))
+      .help(rejected ? VoiceReviewAction.reject.title(active: true) : String(localized: "剔除，并写下原因"))
       .accessibilityLabel(VoiceReviewAction.reject.title(active: rejected))
     }
     .buttonStyle(.plain)

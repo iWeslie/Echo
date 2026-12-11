@@ -42,8 +42,10 @@ struct SettingsPaneHeading: View {
       SettingsSymbol(name:icon,color:color,size:44)
       VStack(alignment:.leading,spacing:5) {
         Text(title).font(.title2.weight(.semibold))
+        // Wraps when the page is narrow. Its height is not forced: a forced height is
+        // measured at the page's narrowest width, where a long English sentence is many
+        // lines tall, and that made the whole page taller than its window.
         Text(subtitle).font(.callout).foregroundStyle(.secondary)
-          .fixedSize(horizontal:false,vertical:true)
       }
       Spacer(minLength:0)
     }.padding(.horizontal,28).padding(.top,27).padding(.bottom,8)

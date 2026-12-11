@@ -205,7 +205,7 @@ struct VoiceLibraryView: View {
         .help("用 Breeze 朗读时，可以在声音设置里对比微调和参考录音的效果；像不像本人，以试听为准。")
       LabeledContent(
         "训练素材", value: String(format: String(localized: "%d 段 · %.1f 秒"), tuning.training_clips, tuning.reviewed_seconds))
-      LabeledContent("独立验证", value: String(localized: "\(tuning.validation_clips) 段"))
+      LabeledContent("独立验证", value: String(localized: "%lld 段（素材）", defaultValue: "\(tuning.validation_clips) 段"))
     } else {
       Label("还没有微调", systemImage: "circle.dashed").foregroundStyle(.secondary)
         .help("现在 Breeze 直接使用参考录音。")

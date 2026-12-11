@@ -573,7 +573,7 @@ import SwiftUI
     guard !text.isEmpty else { return }
     if !unwrittenDictation.isEmpty { unwrittenDictation += "\n\n" }
     unwrittenDictation += text
-    dictationQueueNotice = issue + String(localized: "，完整结果留在听写页，剪贴板没有改动。")
+    dictationQueueNotice = String(localized: "\(issue)，完整结果留在听写页，剪贴板没有改动。")
     finishDictationHUD(String(localized: "完整结果留在听写页"), error: true)
   }
   func beginTestDictation() async {

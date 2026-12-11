@@ -21,10 +21,8 @@ enum DictationPage {
       (microphone, String(localized: "麦克风"), "Microphone"), (monitoring, String(localized: "输入监控"), "ListenEvent"),
       (accessibility, String(localized: "辅助功能"), "Accessibility"),
     ].filter { !$0.0 }
-    guard let first = missing.first, let last = missing.last else { return nil }
-    let names =
-      missing.count == 1
-      ? first.1 : missing.dropLast().map(\.1).joined(separator: "、") + String(localized: "和") + last.1
+    guard let first = missing.first else { return nil }
+    let names = InterfaceLanguage.sentenceList(missing.map(\.1))
     return PermissionNotice(message: String(localized: "听写还需要\(names)权限，请在系统设置里允许。"), pane: first.2)
   }
 
@@ -32,7 +30,6 @@ enum DictationPage {
   /// Latin letter or a digit is set off from the Chinese before it by a space.
   static func emptyStateSentence(shortcut: String) -> String {
     let name = shortcut.trimmingCharacters(in: .whitespaces)
-    let latin = name.first.map { $0.isASCII && ($0.isLetter || $0.isNumber) } ?? false
-    return String(localized: "按住\(latin ? " " : "")\(name)，开始说话。文字会出现在光标所在的位置。")
+    return String(localized: "按住\(InterfaceLanguage.gap(beside: name.first))\(name)，开始说话。文字会出现在光标所在的位置。")
   }
 }

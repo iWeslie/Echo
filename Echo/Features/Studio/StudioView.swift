@@ -568,7 +568,7 @@ struct StudioProjectView: View {
               .font(.caption).lineLimit(1)
           }.tint(clip.id == selectedClip ? Color.accentColor : !(clip.quality_issues ?? []).isEmpty ? .gray : .secondary)
             .id(clip.id)
-            .help("\(timecode(Double(clip.start_ms)/1000)) · \((clip.quality_issues ?? []).joined(separator:"、"))")
+            .help("\(timecode(Double(clip.start_ms)/1000)) · \(InterfaceLanguage.series(clip.quality_issues ?? []))")
         }
       }.padding(.horizontal,16).padding(.vertical,8)
     }.frame(height:44)

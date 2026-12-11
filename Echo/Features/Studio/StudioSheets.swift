@@ -180,7 +180,7 @@ struct ClipEditorSheet: View {
             }
           }
         }
-        Section("标记") {
+        Section(String(localized: "标记（分组）", defaultValue: "标记")) {
           Picker("情绪", selection: $emotion) {
             Text("未标注").tag("")
             Text("平静").tag("calm")
