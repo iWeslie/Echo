@@ -1,9 +1,12 @@
 """Recognition models that load through mlx-audio: Parakeet and Whisper.
 
 Qwen3-ASR decodes a live stream itself (`asr.Decoder`). These models read a finished
-piece of audio, so live dictation reads the current phrase again as it grows and keeps
-the words two readings in a row agree on. The last reading, of the whole phrase, is the
-result; nothing a partial reading showed is kept unless that reading repeats it.
+piece of audio, so live dictation reads the current phrase again as it grows and shows
+each reading. None of that text is reported as settled: every reading starts from the
+beginning and may change an earlier word, capital or comma, and the app types settled
+text where it cannot take it back. The last reading, of the whole phrase, is the result.
+(On real speech, a prefix two readings agreed on was changed by a later one in about
+one phrase in three.)
 """
 import time
 
@@ -52,21 +55,12 @@ class GeneralASRModel:
         return " ".join(str(getattr(result, "text", "") or "").split())
 
 
-def agreed_prefix(previous, current):
-    """The whole words both readings start with, as a length of `current`."""
-    length = 0
-    for old, new in zip(previous.split(), current.split()):
-        if old != new:
-            break
-        length = current.index(new, length) + len(new)
-    return length
-
-
 class WindowDecoder:
     """The live side of a dictation phrase for a model without a streaming decoder.
 
     It offers the same calls as `asr.Decoder`: `feed` returns the text so far and the part
-    that will not change, `finish` returns the final text and its measurements.
+    that will not change, which stays empty here; `finish` returns the final text and its
+    measurements.
     """
 
     def __init__(self, model, hint="", english=True):
@@ -110,11 +104,9 @@ class WindowDecoder:
             # final reading replaces it.
             self.read_samples = len(self.audio)
             return self.text, self.stable
-        text = self._read()
-        self.stable = text[:agreed_prefix(self.text, text)]
-        self.text = text
+        self.text = self._read()
         if self.partial_callback:
-            self.partial_callback(self.text, len(self.stable))
+            self.partial_callback(self.text, 0)
         return self.text, self.stable
 
     def finish(self):

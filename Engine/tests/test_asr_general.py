@@ -95,6 +95,7 @@ def test_a_downloaded_english_model_is_found_again_after_a_restart(monkeypatch, 
     monkeypatch.setattr(asr_general, "load", lambda path, backend: SimpleNamespace(backend=backend, path=str(path)))
     monkeypatch.setattr("echo.memory_usage.configure_cache", lambda: None)
     models = Models()  # A new engine process: no path remembered from the download.
+    monkeypatch.setattr(models, "catalog", lambda: [dict(models.entry("asr-parakeet-en"), state="installed")])
     models.load("asr-parakeet-en")
     assert seen["local_files_only"] is True
     assert seen["allow_patterns"] == asr_general.DOWNLOAD_PATTERNS
@@ -145,14 +146,7 @@ def test_the_installed_models_take_the_arguments_this_code_passes():
     assert MODEL_REMAPPING["parakeet"] == "parakeet"
 
 
-def test_words_two_readings_agree_on_are_the_stable_part():
-    assert asr_general.agreed_prefix("", "the quick") == 0
-    assert asr_general.agreed_prefix("the quick brown", "the quick brow fox") == len("the quick")
-    assert asr_general.agreed_prefix("the quick", "the quick brown") == len("the quick")
-    assert asr_general.agreed_prefix("a b", "c d") == 0
-
-
-def test_live_text_grows_and_only_repeated_words_become_stable():
+def test_live_text_grows_and_none_of_it_is_settled_before_the_final_reading():
     model = Spoken("the quick brown fox jumps", flicker={2: "quack"})
     decoder = asr_general.WindowDecoder(model, "hint", english=True)
     partials = []
@@ -161,13 +155,15 @@ def test_live_text_grows_and_only_repeated_words_become_stable():
     assert decoder.feed(seconds(0.4)) == ("", "")
     assert decoder.pending_samples == int(0.4 * RATE) and model.calls == []
     assert decoder.feed(seconds(0.6)) == ("the", "")
-    assert decoder.feed(seconds(1)) == ("the quack", "the")       # A wrong last word is shown, not kept.
-    assert decoder.feed(seconds(1)) == ("the quick brown", "the")  # The correction is not stable until repeated.
-    assert decoder.feed(seconds(1)) == ("the quick brown fox", "the quick brown")
-    assert partials[-1] == ("the quick brown fox", len("the quick brown"))
+    assert decoder.feed(seconds(1)) == ("the quack", "")  # A wrong last word is shown, not kept.
+    assert decoder.feed(seconds(1)) == ("the quick brown", "")
+    # Repeated words are still not settled: a later reading may change them, and the app
+    # types settled text where it cannot take it back.
+    assert decoder.feed(seconds(1)) == ("the quick brown fox", "")
+    assert partials[-1] == ("the quick brown fox", 0)
     assert all(call[1:] == ("hint", True) for call in model.calls)
     text, metrics = decoder.finish()
-    assert text == "the quick brown fox"
+    assert text == "the quick brown fox" and decoder.stable == text
     assert metrics["backend"] == "parakeet" and metrics["window_readings"] == 5 and metrics["audio_ms"] == 4000
 
 

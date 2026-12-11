@@ -327,6 +327,13 @@
  },
  "patterns": [
   {
+   "pattern": "^还没有下载模型“(?P<name>.+)”，请在“设置 > 模型”里下载。$",
+   "template": "The model “{name}” hasn’t been downloaded. Download it in Settings > Models.",
+   "translate": [
+    "name"
+   ]
+  },
+  {
    "pattern": "^S(?P<stage>-?\\d+) (?P<label>.+)$",
    "template": "S{stage} {label}",
    "translate": [
