@@ -1,0 +1,70 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:0.40000,0.50196,1.00000,1.00000",
+      "extended-srgb:0.30196,0.20784,0.87843,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.5,
+        "y": 0
+      },
+      "stop": {
+        "x": 0.5,
+        "y": 0.7
+      }
+    }
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:1.00000,1.00000,1.00000,1.00000",
+              "extended-srgb:0.86275,0.90980,1.00000,1.00000"
+            ]
+          },
+          "glass": true,
+          "image-name": "waveform.svg",
+          "name": "Waveform"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.32
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.12
+      }
+    },
+    {
+      "layers": [
+        {
+          "fill": {
+            "solid": "extended-srgb:1.00000,1.00000,1.00000,0.85000"
+          },
+          "glass": true,
+          "image-name": "stand.svg",
+          "name": "Cradle"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.24
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.35
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

@@ -79,9 +79,7 @@ import SwiftUI
         store.permissions
       ).preferredColorScheme(colorScheme)
     }
-    MenuBarExtra(
-      "VoiceDock", systemImage: store.capturingDictation ? "waveform.circle.fill" : "waveform.circle"
-    ) {
+    MenuBarExtra {
       Text(store.engine.state)
       Text("听写快捷键：" + shortcutName)
       Button(store.capturingDictation ? "结束听写" : store.recording ? "正在完成识别…" : "开始听写") {
@@ -109,6 +107,11 @@ import SwiftUI
         store.engine.stop()
         NSApp.terminate(nil)
       }.keyboardShortcut("q")
+    } label: {
+      // Template glyphs cut from the app icon's three peaks; the filled badge marks live dictation.
+      Image(store.capturingDictation ? "MenuBarWaveActive" : "MenuBarWave")
+        .renderingMode(.template)
+        .accessibilityLabel("VoiceDock")
     }
   }
 }
