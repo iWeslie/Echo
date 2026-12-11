@@ -1,6 +1,7 @@
 // 「SiriGlass 光效调试」窗口：
 // - 左侧舞台完全透明：直接看到 SiriGlass 叠在你桌面上任意内容上方时的光效与模糊。
 //   虚线框就是光效面板，拖四角 / 四边改尺寸；可以放大缩小。
+//   舞台上其余任何位置（包括虚线框里面）按住拖动，移动的是整个窗口。
 // - 右侧编辑区：模糊衰减曲线（可加点、拖拽）、过渡带 / 半径 / 辉光参数。
 // - 「刷新预览」把编辑中的参数应用到左侧；满意后「提交」，保存为全局参数，
 //   听写 HUD（包括另一个正在运行的 Echo）立即换上新效果。
@@ -30,6 +31,9 @@ import os
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
+        // 透明的舞台也要接收鼠标，按住它任意位置才能拖动窗口。带标题栏的透明窗口本来就接收；
+        // 写明是为了以后窗口样式改动时，按下不会漏到后面的 App
+        window.ignoresMouseEvents = false
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 900, height: 560)
         window.collectionBehavior = [.fullScreenAuxiliary]
@@ -168,6 +172,8 @@ struct SiriGlassStage: View {
             let shown = CGSize(width: model.panelSize.width * model.zoom, height: model.panelSize.height * model.zoom)
             let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
             ZStack {
+                // 垫在最底下：没有被手柄接住的按下都落到这里，拖动整个窗口
+                WindowDragArea()
                 SiriGlassPreviewView(tuning: model.previewed, zoom: model.zoom, levelSource: model.levelSource)
                     .frame(width: shown.width, height: shown.height)
                     .position(center)
@@ -186,6 +192,7 @@ struct SiriGlassStage: View {
                         .background(.ultraThinMaterial, in: Capsule())
                         .padding(.bottom, 18)
                 }
+                .allowsHitTesting(false)
             }
         }
     }
@@ -228,6 +235,22 @@ struct SiriGlassStage: View {
             }
         }
     }
+}
+
+/// 按住就拖动所在窗口的一块区域。画面上什么都不画；盖在它上面的控件和手势照常先响应。
+struct WindowDragArea: NSViewRepresentable {
+    final class DragView: NSView {
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+        // 窗口浮在别的 App 上方时常常不是当前窗口：第一下按住就能拖，不用先点一下激活
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    }
+    func makeNSView(context: Context) -> DragView { DragView() }
+    func updateNSView(_ nsView: DragView, context: Context) {}
+}
+
+private extension View {
+    /// 纯文字不接鼠标：按在上面等于按在它后面的 WindowDragArea 上，拖动窗口
+    func passesPressToWindow() -> some View { allowsHitTesting(false) }
 }
 
 /// 真正的 SiriGlass 渲染器（与听写 HUD 同一套 Metal 着色器与可变模糊），只是喂的是草稿参数与合成音量
@@ -283,29 +306,38 @@ struct SiriGlassInspector: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    header
-                    curveSection
-                    parameterSection
-                    previewSection
+            GeometryReader { viewport in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        header
+                        curveSection
+                        parameterSection
+                        previewSection
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 40)
+                    .padding(.bottom, 16)
+                    // 窗口拉高后内容撑满可见区域，下方多出来的空白也在拖动区域里
+                    .frame(minHeight: viewport.size.height, alignment: .top)
+                    // 留白处按住同样拖动窗口。说明文字和标签用 passesPressToWindow() 让按下穿过去，
+                    // 所以按在文字上也一样；滑块、按钮、曲线照常操作
+                    .background(WindowDragArea())
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 40)
-                .padding(.bottom, 16)
             }
             Divider()
             footer
+                .background(WindowDragArea())
         }
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("光效调试").font(.title3.weight(.semibold))
-            Text("左侧是透明预览。把窗口拖到文字或图片上方，观察光效和模糊。")
+            Text("左侧是透明预览。按住窗口上任意空白处，把它拖到文字或图片上方，观察光效和模糊。")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .passesPressToWindow()
     }
 
     private var curveSection: some View {
@@ -323,6 +355,7 @@ struct SiriGlassInspector: View {
             Text("横轴：离光效轮廓的距离；纵轴：模糊强度（100% = 最大模糊半径）。虚线是原版。")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .passesPressToWindow()
             BlurCurveEditor(tuning: $model.draft)
         }
     }
@@ -345,7 +378,7 @@ struct SiriGlassInspector: View {
         VStack(alignment: .leading, spacing: 10) {
             sectionTitle(String(localized: "预览"))
             HStack(spacing: 8) {
-                Text("缩放").frame(width: 78, alignment: .leading)
+                Text("缩放").frame(width: 78, alignment: .leading).passesPressToWindow()
                 Button("缩小", systemImage: "minus.magnifyingglass") { model.setZoom(model.zoom - 0.25) }
                     .labelStyle(.iconOnly).buttonStyle(.borderless).help("缩小（⌘−）")
                 Slider(value: Binding(get: { model.zoom }, set: { model.setZoom($0) }), in: 0.5...4)
@@ -355,15 +388,15 @@ struct SiriGlassInspector: View {
                     .buttonStyle(.borderless).monospacedDigit().frame(width: 44).help("恢复 100%（⌘0）")
             }
             HStack(spacing: 8) {
-                Text("面板尺寸").frame(width: 78, alignment: .leading)
-                Text("\(Int(model.panelSize.width)) × \(Int(model.panelSize.height)) pt").monospacedDigit()
+                Text("面板尺寸").frame(width: 78, alignment: .leading).passesPressToWindow()
+                Text("\(Int(model.panelSize.width)) × \(Int(model.panelSize.height)) pt").monospacedDigit().passesPressToWindow()
                 Spacer()
                 Button("恢复听写条尺寸") { model.panelSize = SiriGlassTunerModel.hudSize }
                     .controlSize(.small)
                     .disabled(model.panelSize == SiriGlassTunerModel.hudSize)
             }
             HStack(spacing: 8) {
-                Text("音量").frame(width: 78, alignment: .leading)
+                Text("音量").frame(width: 78, alignment: .leading).passesPressToWindow()
                 Picker("音量", selection: $model.autoLevel) {
                     Text("模拟说话").tag(true)
                     Text("固定").tag(false)
@@ -387,6 +420,7 @@ struct SiriGlassInspector: View {
                     .lineLimit(1)
                 Spacer()
             }
+            .passesPressToWindow()
             HStack(spacing: 8) {
                 Menu("还原") {
                     Button("还原为当前生效的参数") { model.revertToCommitted() }
@@ -418,15 +452,15 @@ struct SiriGlassInspector: View {
     }
 
     private func sectionTitle(_ text: String) -> some View {
-        Text(text).font(.headline)
+        Text(text).font(.headline).passesPressToWindow()
     }
 
     private func slider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double,
                         text: String, help: String) -> some View {
         HStack(spacing: 8) {
-            Text(title).frame(width: 78, alignment: .leading)
+            Text(title).frame(width: 78, alignment: .leading).passesPressToWindow()
             Slider(value: value, in: range, step: step)
-            Text(text).monospacedDigit().foregroundStyle(.secondary).frame(width: 56, alignment: .trailing)
+            Text(text).monospacedDigit().foregroundStyle(.secondary).frame(width: 56, alignment: .trailing).passesPressToWindow()
         }
         .help(help)
     }
