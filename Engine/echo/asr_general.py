@@ -17,8 +17,12 @@ SAMPLE_RATE = 16000
 MODEL_TYPES = {"parakeet": "parakeet", "whisper": "whisper"}
 # Only weights, configuration and tokenizer files are fetched; a repository's scripts are not.
 DOWNLOAD_PATTERNS = ["*.json", "*.safetensors", "*.model", "*.vocab", "*.txt"]
-# A live reading covers at most this much audio. For a final reading of longer audio both
-# models split it themselves.
+# Whisper writes in the style of the text before it. With nothing before it, it wrote 20 of
+# 73 read sentences in lower case with no punctuation; after this sentence, 1 of 73.
+WHISPER_ENGLISH_STYLE = "Hello. This is a dictated note, written with capital letters and punctuation."
+# One reading covers at most this much audio. Longer audio is cut at pauses first: left to
+# split it themselves, Parakeet and Whisper Large v3 each lost most of a window of a
+# 200 s recording (26% and 20% of its words wrong, against 3% to 5% for single sentences).
 WINDOW_SECONDS = 30
 # The live phrase is read again after this much new audio, and no more often than the
 # previous reading took.
@@ -31,6 +35,24 @@ def load(path, backend):
     return GeneralASRModel(load_model(str(path), model_type=MODEL_TYPES[backend]), backend)
 
 
+def split_at_pauses(audio, limit=None, search=10):
+    """Pieces no longer than `limit` seconds, each cut at the quietest 0.3 s of its last
+    `search` seconds, so that a cut falls between words."""
+    limit = limit or WINDOW_SECONDS
+    full, frame, width = limit * SAMPLE_RATE, SAMPLE_RATE // 50, 15
+    pieces, start = [], 0
+    while len(audio) - start > full:
+        low = start + (limit - search) * SAMPLE_RATE
+        frames = audio[low:start + full]
+        frames = frames[:len(frames) // frame * frame].reshape(-1, frame)
+        quiet = np.convolve((frames ** 2).mean(axis=1), np.ones(width) / width, mode="valid")
+        cut = low + (int(np.argmin(quiet)) + width // 2) * frame
+        pieces.append(audio[start:cut])
+        start = cut
+    pieces.append(audio[start:])
+    return pieces
+
+
 class GeneralASRModel:
     """One loaded model with a single way to turn 16 kHz mono samples into text."""
 
@@ -41,17 +63,21 @@ class GeneralASRModel:
         audio = np.ascontiguousarray(np.asarray(audio, dtype=np.float32).reshape(-1))
         if len(audio) < SAMPLE_RATE // 10:
             return ""
-        return self._read(audio, hint, english)
+        parts = [self._read(piece, hint, english) for piece in split_at_pauses(audio)]
+        return " ".join(part for part in parts if part)
 
     def _read(self, audio, hint, english):
         if self.backend == "parakeet":
             import mlx.core as mx
 
-            options = {"chunk_duration": float(WINDOW_SECONDS)} if len(audio) > WINDOW_SECONDS * SAMPLE_RATE else {}
-            result = self.model.generate(mx.array(audio), **options)
+            result = self.model.generate(mx.array(audio))
         else:
-            result = self.model.generate(audio, verbose=False, language="en" if english else None,
-                                         initial_prompt=hint or None, word_timestamps=False)
+            # Without timestamps: with them Large v3 Turbo sometimes writes a sentence in
+            # lower case with no punctuation. `verbose=None` is the only silent setting;
+            # False still draws a progress bar.
+            prompt = " ".join(part for part in (WHISPER_ENGLISH_STYLE if english else "", hint) if part)
+            result = self.model.generate(audio, verbose=None, language="en" if english else None,
+                                         initial_prompt=prompt or None, return_timestamps=False)
         return " ".join(str(getattr(result, "text", "") or "").split())
 
 

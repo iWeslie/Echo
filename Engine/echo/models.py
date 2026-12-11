@@ -50,6 +50,11 @@ CATALOG = [
         size_gb=1.62, languages=["en", "multilingual"],
     ),
     dict(
+        id="asr-whisper-large", name="Whisper · Large v3", role="asr", backend="whisper",
+        repo="mlx-community/whisper-large-v3-asr-fp16", revision="f4b9d561e7f1a5c0587726ff7ff03da2cc80fcf9",
+        size_gb=3.09, languages=["en", "multilingual"],
+    ),
+    dict(
         id="tts-standard",
         name="Qwen3 TTS · 0.6B",
         role="tts",

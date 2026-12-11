@@ -33,8 +33,8 @@ def seconds(count):
     return np.zeros(int(count * RATE), dtype=np.float32)
 
 
-def test_two_english_models_are_offered_and_pinned():
-    assert [item["id"] for item in ENGLISH] == ["asr-parakeet-en", "asr-whisper-turbo"]
+def test_the_english_models_are_offered_and_pinned():
+    assert [item["id"] for item in ENGLISH] == ["asr-parakeet-en", "asr-whisper-turbo", "asr-whisper-large"]
     for item in ENGLISH:
         assert item["role"] == "asr"
         assert item["backend"] in asr_general.MODEL_TYPES
@@ -122,16 +122,36 @@ def test_each_family_is_called_the_way_its_generate_expects():
     raw = SimpleNamespace(generate=generate)
     assert asr_general.GeneralASRModel(raw, "parakeet").transcribe(seconds(2)) == "hello world"
     assert seen[-1] == (mx.array, {})
-    asr_general.GeneralASRModel(raw, "parakeet").transcribe(seconds(31))
-    assert seen[-1][1] == {"chunk_duration": 30.0}
+    # Longer than one window: read in pieces, none longer than the window, joined in order.
+    before = len(seen)
+    assert asr_general.GeneralASRModel(raw, "parakeet").transcribe(seconds(65)) == "hello world hello world hello world"
+    assert len(seen) - before == 3 and seen[-1] == (mx.array, {})
+    style = asr_general.WHISPER_ENGLISH_STYLE
     asr_general.GeneralASRModel(raw, "whisper").transcribe(seconds(2), "Echo Qwen", english=True)
-    assert seen[-1] == (np.ndarray, dict(verbose=False, language="en", initial_prompt="Echo Qwen", word_timestamps=False))
+    assert seen[-1] == (np.ndarray, dict(verbose=None, language="en", initial_prompt=style + " Echo Qwen", return_timestamps=False))
+    asr_general.GeneralASRModel(raw, "whisper").transcribe(seconds(2), "", english=True)
+    assert seen[-1][1]["initial_prompt"] == style
+    # Another language: no English sentence in front, which would pull the text to English.
     asr_general.GeneralASRModel(raw, "whisper").transcribe(seconds(2), "", english=False)
     assert seen[-1][1]["language"] is None and seen[-1][1]["initial_prompt"] is None
+    asr_general.GeneralASRModel(raw, "whisper").transcribe(seconds(2), "回声", english=False)
+    assert seen[-1][1]["initial_prompt"] == "回声"
     before = len(seen)
     # Nothing worth reading: no model call at all.
     assert asr_general.GeneralASRModel(raw, "whisper").transcribe(seconds(0.05)) == ""
     assert len(seen) == before
+
+
+def test_long_audio_is_cut_at_a_pause_and_nothing_is_dropped():
+    rng = np.random.default_rng(0)
+    audio = (rng.standard_normal(70 * RATE) * 0.1).astype(np.float32)
+    audio[int(24.0 * RATE):int(24.5 * RATE)] = 0  # A pause inside the last ten seconds of the first window.
+    pieces = asr_general.split_at_pauses(audio)
+    assert len(pieces) == 3 and all(len(piece) <= 30 * RATE for piece in pieces)
+    assert 24.0 * RATE <= len(pieces[0]) <= 24.5 * RATE
+    assert np.array_equal(np.concatenate(pieces), audio)
+    short = audio[:30 * RATE]
+    assert [len(piece) for piece in asr_general.split_at_pauses(short)] == [len(short)]
 
 
 def test_the_installed_models_take_the_arguments_this_code_passes():
@@ -140,9 +160,9 @@ def test_the_installed_models_take_the_arguments_this_code_passes():
     from mlx_audio.stt.models.parakeet.parakeet import Model as Parakeet
     from mlx_audio.stt.models.whisper.whisper import Model as Whisper
     from mlx_audio.stt.utils import MODEL_REMAPPING
-    assert "chunk_duration" in inspect.signature(Parakeet.generate).parameters
+    assert "audio" in inspect.signature(Parakeet.generate).parameters
     whisper = inspect.signature(Whisper.generate).parameters
-    assert {"language", "initial_prompt", "word_timestamps", "verbose"} <= set(whisper)
+    assert {"language", "initial_prompt", "return_timestamps", "verbose"} <= set(whisper)
     assert MODEL_REMAPPING["parakeet"] == "parakeet"
 
 

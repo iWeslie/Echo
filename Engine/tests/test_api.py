@@ -1021,7 +1021,7 @@ def test_recognition_language_is_saved_and_applied():
 
 def test_health_lists_the_english_recognition_models_as_not_downloaded():
     listed = {item['id']: item for item in client.get('/v1/health').json()['models']}
-    for mid in ['asr-parakeet-en', 'asr-whisper-turbo']:
+    for mid in ['asr-parakeet-en', 'asr-whisper-turbo', 'asr-whisper-large']:
         assert listed[mid]['role'] == 'asr' and listed[mid]['state'] == 'missing'
         assert client.post('/v1/config', json={'asr_model': mid}).status_code == 200
     assert client.post('/v1/config', json={'asr_model': 'asr-standard'}).status_code == 200
