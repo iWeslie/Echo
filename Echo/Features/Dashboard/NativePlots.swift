@@ -70,6 +70,8 @@ struct PlotStage: Identifiable {
 struct NativeStagePlot: View {
   let stages: [PlotStage]
   let phases: [String]
+  /// Hover text for a phase in the legend, keyed by the phase name.
+  var phaseHelp: [String: String] = [:]
   private let colors: [Color] = [.blue, .purple, .indigo, .teal, .orange]
   private var turns: [String] {
     Array(Set(stages.map(\.turn))).sorted { (Int($0) ?? 0) < (Int($1) ?? 0) }
@@ -112,7 +114,7 @@ struct NativeStagePlot: View {
             Text(phase).font(.caption2)
           } icon: {
             Circle().fill(colors[index % colors.count]).frame(width: 6, height: 6)
-          }
+          }.help(phaseHelp[phase] ?? "")
         }
       }
     }.padding(12).frame(maxWidth: .infinity)

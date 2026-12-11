@@ -49,69 +49,66 @@ struct MemoryHistorySheet: View {
   @State private var failure = false
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
-      HStack {
-        VStack(alignment: .leading, spacing: 5) {
-          Text("内存记录").font(.title2.bold())
-          Text("从此版本起每 10 秒记录，保留最近 24 小时。不包含听写内容。")
-            .font(.callout).foregroundStyle(.secondary)
-        }
-        Spacer()
-        Picker("时间范围", selection: $hours) {
-          Text("最近 2 小时").tag(2)
-          Text("最近 24 小时").tag(24)
-        }.labelsHidden().frame(width: 130)
-      }
+    VStack(spacing: 0) {
+      SheetHeader(title: "内存记录", subtitle: "每 10 秒记录一次内存占用，保留最近 24 小时，不包含听写内容。")
       if let report {
-        HStack(spacing: 48) {
-          metric("当前总占用", report.current?.total_mb ?? 0)
-          metric("24 小时记录峰值", report.peak_mb)
-        }
-        Chart(report.plotted) { point in
-          AreaMark(x: .value("时间", point.date), y: .value("总内存", point.total_mb / 1024))
-            .foregroundStyle(.tint.opacity(0.12))
-          LineMark(x: .value("时间", point.date), y: .value("总内存", point.total_mb / 1024))
-            .foregroundStyle(.tint)
-          PointMark(x: .value("时间", point.date), y: .value("总内存", point.total_mb / 1024))
-            .symbolSize(report.points.count < 3 ? 24 : 0)
-        }
-        .chartYAxisLabel("GB")
-        .chartYScale(domain: .automatic(includesZero: true))
-        .chartXAxis {
-          AxisMarks(values: .automatic(desiredCount: 5)) { _ in
-            AxisGridLine()
-            AxisValueLabel(format: .dateTime.hour().minute())
+        Form {
+          Section {
+            row(.memoryNow, report.current?.total_mb ?? 0)
+            row(.memoryPeak, report.peak_mb)
           }
-        }
-        .frame(height: 195)
-        .accessibilityLabel("应用内存历史")
-        .accessibilityValue("当前 \(MemoryHistoryReport.size(report.current?.total_mb ?? 0))，记录峰值 \(MemoryHistoryReport.size(report.peak_mb))")
-        GroupBox("当前各进程") {
-          VStack(spacing: 10) {
-            ForEach(report.current?.processes ?? []) { process in
-              HStack {
-                Text(process.name)
-                Spacer()
-                Text(MemoryHistoryReport.size(process.footprint_mb)).monospacedDigit()
-                Text("本次峰值 \(MemoryHistoryReport.size(process.peak_mb))")
-                  .font(.caption).foregroundStyle(.secondary).frame(width: 135, alignment: .trailing)
-              }.accessibilityElement(children: .combine)
+          Section {
+            Picker("时间范围", selection: $hours) {
+              Text("最近 2 小时").tag(2)
+              Text("最近 24 小时").tag(24)
             }
-          }.padding(8)
-        }
-        Text("总占用包含界面和本地模型，包含系统计入的压缩内存。各进程的本次峰值可能出现在不同时间。")
-          .font(.caption).foregroundStyle(.secondary)
+            Chart(report.plotted) { point in
+              AreaMark(x: .value("时间", point.date), y: .value("总内存", point.total_mb / 1024))
+                .foregroundStyle(.tint.opacity(0.12))
+              LineMark(x: .value("时间", point.date), y: .value("总内存", point.total_mb / 1024))
+                .foregroundStyle(.tint)
+              PointMark(x: .value("时间", point.date), y: .value("总内存", point.total_mb / 1024))
+                .symbolSize(report.points.count < 3 ? 24 : 0)
+            }
+            .chartYAxisLabel("GB")
+            .chartYScale(domain: .automatic(includesZero: true))
+            .chartXAxis {
+              AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                AxisGridLine()
+                AxisValueLabel(format: .dateTime.hour().minute())
+              }
+            }
+            .frame(height: 195).padding(.vertical, 6)
+            .accessibilityLabel("应用内存历史")
+            .accessibilityValue("当前 \(MemoryHistoryReport.size(report.current?.total_mb ?? 0))，记录峰值 \(MemoryHistoryReport.size(report.peak_mb))")
+          } footer: {
+            Text("总占用包含界面和本地模型，也包含系统计入的压缩内存。")
+          }
+          Section("各部分现在的占用") {
+            ForEach(report.current?.processes ?? []) { process in
+              LabeledContent(process.name) {
+                VStack(alignment: .trailing, spacing: 2) {
+                  Text(MemoryHistoryReport.size(process.footprint_mb)).monospacedDigit()
+                  Text("\(MetricName.processPeak.plain) \(MemoryHistoryReport.size(process.peak_mb))")
+                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+              }
+              .help(MetricName.processPeak.term)
+              .accessibilityElement(children: .combine)
+            }
+          }
+        }.formStyle(.grouped)
       } else {
         ContentUnavailableView(failure ? "暂时无法读取记录" : "正在读取记录", systemImage: "chart.xyaxis.line")
-          .frame(maxWidth: .infinity, minHeight: 320)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
-      HStack {
+      BottomBar {
         if failure { Label(report == nil ? "稍后会自动重试" : "暂时无法更新，保留上次记录", systemImage: "exclamationmark.circle").foregroundStyle(.secondary) }
         Spacer()
         Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
       }
     }
-    .padding(24).frame(width: 700)
+    .frame(width: 700, height: 660)
     .task(id: hours) {
       while !Task.isCancelled {
         do {
@@ -122,10 +119,8 @@ struct MemoryHistorySheet: View {
       }
     }
   }
-  private func metric(_ name: String, _ value: Double) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(name).font(.callout).foregroundStyle(.secondary)
-      Text(MemoryHistoryReport.size(value)).font(.title2.monospacedDigit())
-    }.accessibilityElement(children: .combine)
+  private func row(_ metric: MetricName, _ value: Double) -> some View {
+    LabeledContent(metric.plain) { Text(MemoryHistoryReport.size(value)).monospacedDigit() }
+      .help(metric.term).accessibilityElement(children: .combine).accessibilityHint(metric.term)
   }
 }

@@ -12,7 +12,8 @@ struct DashboardView: View {
     records.compactMap { measurement == "audible" ? $0.audible_response_ms : $0.response_ms }
       .sorted()
   }
-  private var phases: [String] { ["语音识别", "模型首字", "句子完成", "语音合成", "音频播放"] }
+  private var phases: [String] { MetricName.stages.map(\.plain) }
+  private var measured: MetricName { measurement == "audible" ? .audibleResponse : .firstAudio }
   private var stages: [PlotStage] {
     var result: [PlotStage] = []
     for (index, metric) in records.prefix(12).reversed().enumerated() {
@@ -42,10 +43,14 @@ struct DashboardView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 22) {
         HStack {
-          Picker("延迟测量", selection: $measurement) {
-            Text("说完到出声").tag("audible")
-            Text("说完到首包").tag("packet")
-          }.pickerStyle(.segmented).frame(width: 260)
+          Picker("测量方式", selection: $measurement) {
+            Text(MetricName.audibleResponse.plain).tag("audible")
+            Text(MetricName.firstAudio.plain).tag("packet")
+          }.pickerStyle(.segmented).labelsHidden().fixedSize()
+            // A segment cannot carry its own tooltip, so the control explains both.
+            .help(
+              [MetricName.audibleResponse, .firstAudio].map { "\($0.plain)：\($0.term)" }
+                .joined(separator: "\n"))
           Picker("输入来源", selection: $inputKind) {
             Text("全部来源").tag("all")
             Text("语音输入").tag("voice")
@@ -55,30 +60,38 @@ struct DashboardView: View {
           Text("\(values.count) 轮有测量结果").font(.callout).foregroundStyle(.secondary)
         }
         InsetPanel {
-          HStack(spacing: 24) {
-            statistic("中位数", value: percentile(0.5), unit: "ms")
+          VStack(spacing: 0) {
+            MetricRow(metric: .typical, value: percentile(0.5), unit: "ms")
             Divider()
-            statistic("P90", value: percentile(0.9), unit: "ms")
+            MetricRow(metric: .slow, value: percentile(0.9), unit: "ms")
             Divider()
-            statistic("对话记录", value: "\(records.count)", unit: "轮")
-          }.padding(12)
+            MetricRow(metric: .turns, value: "\(records.count)", unit: "轮")
+          }
+        } label: {
+          Text(measured.plain).help(measured.term)
         }
         InsetPanel {
           if stages.isEmpty {
             ContentUnavailableView(
-              "暂无对话测量", systemImage: "chart.bar.xaxis", description: Text("完成一次对话后，即可查看各阶段耗时。"))
+              "暂无对话测量", systemImage: "chart.bar.xaxis", description: Text("完成一次对话后，就能看到各步用时。"))
           } else {
-            NativeStagePlot(stages: stages, phases: phases)
+            NativeStagePlot(
+              stages: stages, phases: phases,
+              phaseHelp: Dictionary(uniqueKeysWithValues: MetricName.stages.map { ($0.plain, $0.term) }))
           }
         } label: {
-          Text("阶段耗时").font(.headline)
+          Text(MetricName.stageTimes.plain).help(MetricName.stageTimes.term)
         }
         Text(
           measurement == "audible"
-            ? "出声时间来自 Mac 音频播放回调；缺少回调的轮次不计入统计。评估完整语音延迟时请选择“语音输入”。虚线为 1.8 秒目标。"
-            : "首包时间指本地引擎生成第一段音频的时间。虚线为 1.8 秒目标。"
+            ? "从你说完到 Mac 开始播放声音的时间，虚线是 1.8 秒的目标。"
+            : "从你说完到这台 Mac 生成出第一段声音的时间，虚线是 1.8 秒的目标。"
         )
         .font(.caption).foregroundStyle(.secondary)
+        .help(
+          measurement == "audible"
+            ? "出声时间来自 Mac 音频播放回调；缺少回调的轮次不计入统计。评估完整语音延迟时请选择“语音输入”。"
+            : "首包时间指本地引擎生成第一段音频的时间。")
         InsetPanel {
           if values.isEmpty {
             Text("暂无数据").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(35)
@@ -92,7 +105,7 @@ struct DashboardView: View {
             ).frame(height: 180).padding(12)
           }
         } label: {
-          Text("延迟分布").font(.headline)
+          Text(MetricName.distribution.plain).help(MetricName.distribution.term)
         }
         if !records.isEmpty {
           InsetPanel {
@@ -104,33 +117,36 @@ struct DashboardView: View {
                 Text(
                   metric.input_kind == "voice" ? "语音" : metric.input_kind == "text" ? "文字" : "未标注")
               }.width(50)
-              TableColumn("识别") { metric in Text(interval(metric.user_end, metric.asr_final)) }
-              TableColumn("模型首字") { metric in
-                Text(interval(metric.asr_final ?? metric.user_end, metric.llm_first_token))
+              // A column header takes no tooltip; each cell carries its column's term instead.
+              TableColumn(MetricName.recognition.plain) { metric in
+                cell(interval(metric.user_end, metric.asr_final), .recognition)
               }
-              TableColumn("成句") { metric in
-                Text(interval(metric.llm_first_token, metric.first_sentence))
+              TableColumn(MetricName.firstToken.plain) { metric in
+                cell(interval(metric.asr_final ?? metric.user_end, metric.llm_first_token), .firstToken)
               }
-              TableColumn("语音合成") { metric in
-                Text(interval(metric.first_sentence, metric.tts_first_audio))
+              TableColumn(MetricName.firstSentence.plain) { metric in
+                cell(interval(metric.llm_first_token, metric.first_sentence), .firstSentence)
               }
-              TableColumn("播放") { metric in
-                Text(interval(metric.tts_first_audio, metric.playback_started))
+              TableColumn(MetricName.synthesis.plain) { metric in
+                cell(interval(metric.first_sentence, metric.tts_first_audio), .synthesis)
               }
-              TableColumn("总延迟") { metric in
-                Text(
+              TableColumn(MetricName.playback.plain) { metric in
+                cell(interval(metric.tts_first_audio, metric.playback_started), .playback)
+              }
+              TableColumn(MetricName.total.plain) { metric in
+                cell(
                   (measurement == "audible" ? metric.audible_response_ms : metric.response_ms).map {
                     String(format: "%.0f", $0)
-                  } ?? "—")
+                  } ?? "—", .total)
               }
             }.tableStyle(.inset).frame(height: min(360, Double(records.count * 27 + 36)))
           } label: {
-            Text("逐轮明细 · 毫秒").font(.headline)
+            Text("每轮用时 · 毫秒")
           }
         }
       }.padding(24).frame(maxWidth: 1100).frame(maxWidth: .infinity)
     }
-    .navigationSubtitle("本机对话的响应时间与处理情况")
+    .navigationSubtitle("对话在这台 Mac 上的响应用时")
     .toolbar {
       ToolbarItemGroup {
         Button("刷新", systemImage: "arrow.clockwise") { Task { await store.refresh() } }.help("刷新记录")
@@ -148,14 +164,9 @@ struct DashboardView: View {
     guard let start, let end else { return "—" }
     return String(format: "%.0f", max(0, end - start))
   }
-  private func statistic(_ label: String, value: String, unit: String) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text(label).font(.callout).foregroundStyle(.secondary)
-      HStack(alignment: .firstTextBaseline, spacing: 5) {
-        Text(value).font(.title.weight(.medium)).monospacedDigit()
-        Text(unit).foregroundStyle(.secondary)
-      }
-    }.frame(maxWidth: .infinity, alignment: .leading)
+  private func cell(_ value: String, _ metric: MetricName) -> some View {
+    Text(value).monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
+      .help("\(metric.plain)：\(metric.term)")
   }
   private func export() {
     Task {
@@ -170,6 +181,38 @@ struct DashboardView: View {
         if panel.runModal() == .OK, let url = panel.url { try data.write(to: url) }
       }
     }
+  }
+}
+
+/// One measurement as a grouped-form row: the plain name, the number and its unit, and
+/// the engineering term on hover.
+struct MetricRow: View {
+  let metric: MetricName
+  let value: String
+  var unit = ""
+  var body: some View {
+    LabeledContent {
+      HStack(alignment: .firstTextBaseline, spacing: 4) {
+        Text(value).monospacedDigit()
+        if !unit.isEmpty { Text(unit).foregroundStyle(.secondary) }
+      }
+    } label: {
+      Text(metric.plain)
+    }
+    .labeledContentStyle(InsetRowStyle())
+    .help(metric.term)
+    .accessibilityElement(children: .combine).accessibilityHint(metric.term)
+  }
+}
+
+/// A grouped form's row inside an `InsetPanel`: name leading, value trailing.
+struct InsetRowStyle: LabeledContentStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    HStack(alignment: .firstTextBaseline) {
+      configuration.label
+      Spacer(minLength: 12)
+      configuration.content
+    }.padding(.vertical, 8).contentShape(Rectangle())
   }
 }
 
@@ -206,11 +249,11 @@ struct BenchmarkResultsView: View {
   }
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "基准报告", subtitle: filename.isEmpty ? "导入本机识别或合成测试产生的 JSON 报告。" : filename)
+      SheetHeader(title: "基准报告", subtitle: filename.isEmpty ? "导入这台 Mac 上识别或合成测试生成的 JSON 报告。" : filename)
       if records.isEmpty {
         ContentUnavailableView(
           "尚未导入报告", systemImage: "chart.bar.doc.horizontal",
-          description: Text("支持 ASR 准确率与 TTS 首包、实时系数报告。")
+          description: Text("支持识别准确率、开始出声用时和生成速度的报告。")
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
@@ -219,13 +262,13 @@ struct BenchmarkResultsView: View {
             Toggle("包含冷启动测试", isOn: $includeCold)
             ForEach(
               [
-                ("cer", "中文字错误率", "%"), ("wer", "英文词错误率", "%"), ("first_ms", "语音合成首包", "ms"),
-                ("rtf", "语音合成实时系数", ""),
+                ("cer", MetricName.characterErrors, "%"), ("wer", .wordErrors, "%"),
+                ("first_ms", .firstAudio, "ms"), ("rtf", .generationSpeed, ""),
               ], id: \.0
-            ) { key, title, unit in
+            ) { key, metric, unit in
               let points = values(key)
               if !points.isEmpty {
-                InsetPanel(title) {
+                InsetPanel {
                   NativeBarPlot(
                     values: points.map { point in
                       PlotValue(
@@ -233,12 +276,17 @@ struct BenchmarkResultsView: View {
                         value: point.value * (unit == "%" ? 100 : 1))
                     }, unit: unit
                   ).frame(height: 180).padding(12)
-                  ForEach(points) { point in
-                    LabeledContent(
-                      point.model,
-                      value: String(format: "%.2f %@", point.value * (unit == "%" ? 100 : 1), unit)
-                    ).font(.callout)
+                  VStack(spacing: 0) {
+                    ForEach(points) { point in
+                      if point.id != points.first?.id { Divider() }
+                      LabeledContent(
+                        point.model,
+                        value: String(format: "%.2f %@", point.value * (unit == "%" ? 100 : 1), unit)
+                      ).labeledContentStyle(InsetRowStyle()).monospacedDigit()
+                    }
                   }
+                } label: {
+                  Text(metric.plain).help(metric.term)
                 }
               }
             }
