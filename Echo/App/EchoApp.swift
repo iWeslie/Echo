@@ -12,14 +12,7 @@ import SwiftUI
   private var colorScheme: ColorScheme? {
     appearance == "dark" ? .dark : appearance == "light" ? .light : nil
   }
-  private var shortcutName: String {
-    switch UserDefaults.standard.string(forKey: "shortcut") ?? "fn" {
-    case "option": "右 Option"
-    case "command": "右 Command"
-    case "custom": "自定义快捷键"
-    default: "Fn / 地球键"
-    }
-  }
+  private var shortcutName: String { DictationShortcut.name() }
   var body: some Scene {
     Window("Echo", id: "main") {
       RootView().environmentObject(store).environmentObject(store.engine).environmentObject(
@@ -73,7 +66,7 @@ import SwiftUI
           id: \.element.id
         ) {
           index, page in
-          Button(page.title) { store.page = page }.keyboardShortcut(
+          Button(page.title) { store.go(to: page) }.keyboardShortcut(
             KeyEquivalent(Character("\(index + 1)")))
         }
       }

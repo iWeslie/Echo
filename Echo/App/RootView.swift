@@ -47,13 +47,16 @@ struct RootView: View {
     }
     .sheet(isPresented: $store.benchmarkRequested) { BenchmarkResultsView() }
     .sheet(isPresented: Binding(get: { !welcomed }, set: { welcomed = !$0 })) { WelcomeView() }
-    .alert(
-      "Echo",
-      isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })
-    ) {
-      Button("好", role: .cancel) { store.error = nil }
-    } message: {
-      Text(store.error ?? "")
+    .errorAlert($store.error, engineReady: engine.health != nil || engine.state == "正在启动") { recovery in
+      switch recovery {
+      case .none: break
+      case .reconnectEngine:
+        Task {
+          await engine.start()
+          await store.refresh()
+        }
+      case .openMicrophoneSettings: store.permissions.open("Microphone")
+      }
     }
   }
 
@@ -111,7 +114,11 @@ struct AppSidebar: View {
     .listStyle(.sidebar)
     .onChange(of: store.page, initial: true) { _, page in
       // A page reached from the 前往 menu must not be selected inside a collapsed group.
-      if page == .review || page == .dashboard { labExpanded = true }
+      if page.isLab { labExpanded = true }
+    }
+    .onChange(of: store.navigationRequests) { _, _ in
+      // Choosing the lab page that is already shown reopens a group collapsed by hand.
+      if store.page.isLab { labExpanded = true }
     }
     .navigationTitle("Echo")
     .navigationSplitViewColumnWidth(min: 175, ideal: 195, max: 240)
@@ -141,6 +148,12 @@ struct EngineStatusButton: View {
   @Environment(\.appearsActive) private var appearsActive
   @State private var showing = false
   private var running: Bool { store.activeJob?.state == "running" }
+  /// Two or three characters beside the dot; the full state is in the tooltip and the popover.
+  static func label(running: Bool, ready: Bool, state: String) -> String {
+    if running { return "处理中" }
+    if ready { return "已就绪" }
+    return state.contains("启动") ? "启动中" : "未连接"
+  }
   var body: some View {
     Button { showing.toggle() } label: {
       HStack(spacing: 7) {
@@ -150,13 +163,15 @@ struct EngineStatusButton: View {
           Circle().fill(engine.health == nil ? Color.secondary.opacity(0.5) : Color.green)
             .frame(width: 7, height: 7)
         }
-        Text(running ? (store.activeJob?.message ?? "后台任务") : engine.health == nil ? engine.state : "已就绪")
+        Text(Self.label(running: running, ready: engine.health != nil, state: engine.state))
           .font(.caption).foregroundStyle(.secondary).lineLimit(1)
       }.contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .opacity(appearsActive ? 1 : 0.5)
-    .help("本地引擎状态").accessibilityLabel("本地引擎状态")
+    .help(running ? (store.activeJob?.message ?? "正在处理后台任务") : engine.state)
+    .accessibilityLabel("语音引擎状态")
+    .accessibilityValue(Self.label(running: running, ready: engine.health != nil, state: engine.state))
     .popover(isPresented: $showing, arrowEdge: .top) {
       VStack(alignment: .leading, spacing: 14) {
         Label(engine.state, systemImage: "cpu").font(.headline)
@@ -268,17 +283,8 @@ func withLocalError(_ failure: Binding<String?>, operation: () async throws -> V
   catch { if !AppState.isCancellation(error) { failure.wrappedValue = error.localizedDescription } }
 }
 extension View {
-  func localFailure(_ failure: Binding<String?>) -> some View {
-    alert(
-      "无法完成操作",
-      isPresented: Binding(
-        get: { failure.wrappedValue != nil }, set: { if !$0 { failure.wrappedValue = nil } })
-    ) {
-      Button("好", role: .cancel) { failure.wrappedValue = nil }
-    } message: {
-      Text(failure.wrappedValue ?? "")
-    }
-  }
+  /// Failures inside a sheet or a pane use the same wording as the app-wide alert.
+  func localFailure(_ failure: Binding<String?>) -> some View { errorAlert(failure) }
 }
 
 func speakerTitle(_ cluster: String) -> String {

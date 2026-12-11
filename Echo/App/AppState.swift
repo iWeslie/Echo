@@ -46,6 +46,13 @@ import SwiftUI
     busy: { [weak self] value in self?.studioEditing = value },
     failure: { [weak self] value in self?.error = value })
   @Published var page: Page = .dictation
+  /// Counts explicit navigation (menu, shortcut), including to the page already shown, so
+  /// the sidebar can reveal a page whose group was collapsed by hand.
+  @Published private(set) var navigationRequests = 0
+  func go(to page: Page) {
+    self.page = page
+    navigationRequests += 1
+  }
   @Published var newProjectRequested = false
   @Published var newVoiceRequested = false
   @Published var benchmarkRequested = false

@@ -200,6 +200,8 @@ struct Metric: Codable, Identifiable, Sendable {
 }
 
 enum Page: String, CaseIterable, Identifiable {
+  /// Development pages, kept in the sidebar's collapsible 实验室 group.
+  var isLab: Bool { self == .review || self == .dashboard }
   // Raw values are identifiers (layout evidence names, saved state); the visible name is `title`.
   case dictation = "听写"
   case studio = "音色工作室"
@@ -245,6 +247,10 @@ enum ReadAloudModel: String, CaseIterable, Identifiable {
   /// The one-word character of the model, shown beside its name.
   var tier: String { self == .qwen ? "标准" : "表现力" }
   var detail: String { self == .qwen ? "边生成边播放" : "可调情绪和语气，逐句播放" }
+  /// Why the model cannot be switched right now, if it cannot.
+  static func switchBlockedReason(synthesizing: Bool) -> String? {
+    synthesizing ? "正在朗读。结束后才能切换语音模型。" : nil
+  }
 }
 
 struct StableText {

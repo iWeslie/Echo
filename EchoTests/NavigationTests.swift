@@ -63,6 +63,47 @@ final class NavigationTests: XCTestCase {
       XCTAssertTrue(expanded.contains(visible), "Opening a lab page must reveal \(visible); read \(expanded)")
     }
     XCTAssertTrue(defaults.bool(forKey: "sidebarLabExpanded"), "The expanded state is remembered")
+
+    // Collapsed by hand while a lab page is showing, then the same page chosen again from the menu.
+    defaults.set(false, forKey: "sidebarLabExpanded")
+    let hidden = try await Self.visibleText(in: view)
+    XCTAssertFalse(hidden.contains("听感复核"), "Collapsing by hand hides the lab rows; read \(hidden)")
+    store.go(to: .dashboard)
+    let reopened = try await Self.visibleText(in: view)
+    XCTAssertTrue(reopened.contains("听感复核"), "Choosing the lab page again reopens the group; read \(reopened)")
+    XCTAssertTrue(defaults.bool(forKey: "sidebarLabExpanded"))
+  }
+
+  func testOnlyTheTwoDevelopmentPagesAreLabPages() {
+    XCTAssertEqual(Page.allCases.filter(\.isLab), [.review, .dashboard])
+  }
+
+  func testSpeechModelCannotBeSwitchedWhileReadingAloud() {
+    XCTAssertNil(ReadAloudModel.switchBlockedReason(synthesizing: false))
+    XCTAssertEqual(ReadAloudModel.switchBlockedReason(synthesizing: true), "正在朗读。结束后才能切换语音模型。")
+  }
+
+  func testEngineStatusBesideTheDotIsAtMostThreeCharacters() {
+    XCTAssertEqual(EngineStatusButton.label(running: true, ready: true, state: "本地引擎已连接"), "处理中")
+    XCTAssertEqual(EngineStatusButton.label(running: false, ready: true, state: "本地引擎已连接"), "已就绪")
+    XCTAssertEqual(EngineStatusButton.label(running: false, ready: false, state: "正在启动"), "启动中")
+    XCTAssertEqual(EngineStatusButton.label(running: false, ready: false, state: "引擎意外退出"), "未连接")
+    XCTAssertEqual(EngineStatusButton.label(running: false, ready: false, state: "已停止"), "未连接")
+  }
+
+  func testDictationShortcutIsNamedAsThePersonSetIt() throws {
+    let suite = "Echo.navigation." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(defaults, suite: suite) }
+    XCTAssertEqual(DictationShortcut.name(defaults), "Fn / 地球键")
+    XCTAssertEqual(DictationShortcut.keycap(defaults), "Fn")
+    defaults.set("option", forKey: "shortcut")
+    XCTAssertEqual(DictationShortcut.name(defaults), "右 Option")
+    XCTAssertEqual(DictationShortcut.keycap(defaults), "右 ⌥")
+    defaults.set("command", forKey: "shortcut")
+    XCTAssertEqual(DictationShortcut.keycap(defaults), "右 ⌘")
+    defaults.set("custom", forKey: "shortcut")
+    XCTAssertEqual(DictationShortcut.name(defaults), "自定义快捷键")
   }
 
   @MainActor private static func visibleText(in view: NSView) async throws -> String {
