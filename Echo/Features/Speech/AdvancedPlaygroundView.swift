@@ -47,14 +47,14 @@ struct AdvancedPlaygroundView: View {
             .controlSize(.large)
             .help("从头播放最近一次生成的结果")
             .disabled(store.lastBufferedTake == nil || store.synthesizing || store.conversing)
-          Button(store.synthesizing ? "停止" : "生成并播放",
-                 systemImage: store.synthesizing ? "stop.fill" : "play.fill") {
+          Button(ReadAloudAction.title(reading: store.synthesizing),
+                 systemImage: ReadAloudAction.symbol(reading: store.synthesizing)) {
             if store.synthesizing { store.cancelSpeech() }
             else { Task { await store.synthesizeBySentence(text, volume: volume) } }
           }
           .buttonStyle(.borderedProminent).controlSize(.large)
           .keyboardShortcut(.return, modifiers: .command)
-          .help(generating ? "停止生成和播放" : store.synthesizing ? "停止播放" : "每句完整生成后依次播放（⌘↩）")
+          .help(ReadAloudAction.help(model: .breeze, reading: store.synthesizing, generating: generating))
           .disabled(!onBreeze || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || store.conversing || store.switchingSpeechModel || store.trainingBreeze
             || (store.selectedVoice.isEmpty && !store.designingVoice))
@@ -101,7 +101,8 @@ struct AdvancedPlaygroundView: View {
         Text("\(text.count) 字").monospacedDigit()
         Spacer()
         if store.duration > 0 {
-          Text("上次生成 \(store.duration, specifier: "%.1f") 秒").monospacedDigit()
+          Text("\(SpeechMetric.audioLength.name) \(SpeechMetric.audioLength.value(store.duration))").monospacedDigit()
+            .help(SpeechMetric.audioLength.help)
         }
       }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 28).padding(.vertical, 10)
     }
@@ -173,11 +174,7 @@ struct BreezeStudioPanel: View {
       if store.breezeOptions.mode != "clone" { emotionSection }
       insertSection
       variationSection
-      Section("本次合成") {
-        LabeledContent("首包延迟", value: store.firstAudio > 0 ? String(format: "%.0f ms", store.firstAudio) : "—")
-        LabeledContent("实时系数", value: store.rtf > 0 ? String(format: "%.2f", store.rtf) : "—")
-        LabeledContent("生成时长", value: store.duration > 0 ? String(format: "%.1f 秒", store.duration) : "—")
-      }
+      SpeechMetricsSection()
     }
     .formStyle(.grouped)
     .disabled(store.synthesizing || store.conversing)

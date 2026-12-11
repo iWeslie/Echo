@@ -54,7 +54,8 @@ struct PlaygroundView: View {
           Text("\(text.count) 字").monospacedDigit()
           Spacer()
           if store.duration > 0 {
-            Text("上次生成 \(store.duration, specifier: "%.1f") 秒").monospacedDigit()
+            Text("\(SpeechMetric.audioLength.name) \(SpeechMetric.audioLength.value(store.duration))").monospacedDigit()
+              .help(SpeechMetric.audioLength.help)
           }
         }.font(.caption).foregroundStyle(.secondary).padding(.horizontal,28).padding(.vertical,10)
       }.frame(minHeight: 180, idealHeight: 310, maxHeight: .infinity)
@@ -102,12 +103,12 @@ struct PlaygroundView: View {
           Text("\(store.segments.count) 段").monospacedDigit().foregroundStyle(.secondary)
         }
         Spacer()
-        Button(store.synthesizing ? "停止" : "生成并播放",systemImage:store.synthesizing ? "stop.fill" : "play.fill") {
+        Button(ReadAloudAction.title(reading: store.synthesizing), systemImage: ReadAloudAction.symbol(reading: store.synthesizing)) {
           if store.synthesizing { store.cancelSpeech() }
           else { Task { await store.synthesize(text,speed:speed,volume:volume) } }
         }.buttonStyle(.borderedProminent).controlSize(.large)
           .keyboardShortcut(.return, modifiers: .command)
-          .help(store.synthesizing ? "停止播放" : "生成并播放（⌘↩）")
+          .help(ReadAloudAction.help(model: .qwen, reading: store.synthesizing))
           .disabled(text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || store.conversing || store.switchingSpeechModel || store.trainingBreeze)
       }
     }
@@ -175,6 +176,21 @@ struct PlaygroundView: View {
   }
 }
 
+/// The last take's figures, shared by both 朗读 workbenches.
+struct SpeechMetricsSection: View {
+  @EnvironmentObject private var store: AppState
+  var body: some View {
+    Section("本次合成") {
+      row(.firstSound, store.firstAudio)
+      row(.speed, store.rtf)
+      row(.audioLength, store.duration)
+    }
+  }
+  private func row(_ metric: SpeechMetric, _ raw: Double) -> some View {
+    LabeledContent(metric.name, value: metric.value(raw)).help(metric.help)
+  }
+}
+
 private struct PlaygroundInspector: View {
   @EnvironmentObject private var store: AppState
   @Binding var text: String
@@ -208,13 +224,7 @@ private struct PlaygroundInspector: View {
         Text("情绪与腔调跟随所选参考录音。想细调情绪、语气词与声音动作，请把语音模型切换到 Breeze。")
           .font(.caption).foregroundStyle(.secondary)
       }
-      Section("本次合成") {
-        LabeledContent(
-          "首包延迟", value: store.firstAudio > 0 ? String(format: "%.0f ms", store.firstAudio) : "—")
-        LabeledContent("实时系数", value: store.rtf > 0 ? String(format: "%.2f", store.rtf) : "—")
-        LabeledContent(
-          "生成时长", value: store.duration > 0 ? String(format: "%.1f 秒", store.duration) : "—")
-      }
+      SpeechMetricsSection()
       Section {
         Button("A/B 盲听对比…") { comparing = true }.disabled(
           store.voices.count < 2 || store.synthesizing || store.conversing)
