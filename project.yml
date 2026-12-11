@@ -3,7 +3,7 @@ name: VoiceDock
 options:
   bundleIdPrefix: com.weslie
   deploymentTarget:
-    macOS: '26.0'
+    macOS: '27.0'
   developmentLanguage: zh-Hans
   createIntermediateGroups: true
   groupSortPosition: top
@@ -13,7 +13,7 @@ fileGroups:
 settings:
   base:
     SWIFT_VERSION: '6.0'
-    MACOSX_DEPLOYMENT_TARGET: '26.0'
+    MACOSX_DEPLOYMENT_TARGET: '27.0'
     ARCHS: arm64
     CODE_SIGN_IDENTITY: '-'
     CODE_SIGN_STYLE: Manual
