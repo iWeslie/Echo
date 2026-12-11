@@ -12,6 +12,8 @@ import numpy as np
 from .store import ROOT
 
 os.environ.setdefault("HF_HOME", str(ROOT / "models" / "huggingface"))
+# size_gb is what the pinned revision downloads, in decimal gigabytes: the first-run guide
+# adds these up to say how much is still to come.
 CATALOG = [
     dict(id="separator", name="Mel-Band RoFormer · 人声分离", role="separation", repo="Pragmaticl/music-source-separation-training-model", revision="194fa007221abd441c6cb3022ce3ae7bfb46d6a5", size_gb=1.01),
     dict(
@@ -19,42 +21,42 @@ CATALOG = [
         name="Qwen3 · 4B Instruct · 4bit",
         role="llm",
         repo="mlx-community/Qwen3-4B-Instruct-2507-4bit",
-        size_gb=2.3,
+        size_gb=2.28,
     ),
     dict(
         id="asr-standard",
         name="Qwen3 ASR · 1.7B",
         role="asr",
         repo="mlx-community/Qwen3-ASR-1.7B-8bit",
-        size_gb=1.9,
+        size_gb=2.47,
     ),
     dict(
         id="asr-light",
         name="Qwen3 ASR · 0.6B",
         role="asr",
         repo="mlx-community/Qwen3-ASR-0.6B-8bit",
-        size_gb=0.7,
+        size_gb=1.01,
     ),
     dict(
         id="tts-standard",
         name="Qwen3 TTS · 0.6B",
         role="tts",
         repo="mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit",
-        size_gb=1.9,
+        size_gb=1.99,
     ),
     dict(
         id="tts-light",
         name="Qwen3 TTS · 0.6B · 4bit",
         role="tts",
         repo="mlx-community/Qwen3-TTS-12Hz-0.6B-Base-4bit",
-        size_gb=1.2,
+        size_gb=1.71,
     ),
     dict(
         id="tts-quality",
         name="Qwen3 TTS · 1.7B",
         role="tts",
         repo="mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
-        size_gb=3.0,
+        size_gb=3.10,
     ),
     dict(
         id="tts-breeze", name="Breeze TTS 2 · 8bit", role="tts",
@@ -67,7 +69,7 @@ CATALOG = [
         name="Qwen3 · 词级对齐",
         role="aligner",
         repo="mlx-community/Qwen3-ForcedAligner-0.6B-8bit",
-        size_gb=0.7,
+        size_gb=1.28,
     ),
     dict(
         id="vad",
@@ -92,6 +94,9 @@ REVISIONS = {'mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit': 'e7dd0585652209fa0d7
 for item in CATALOG:
     if item["repo"] in REVISIONS: item["revision"] = REVISIONS[item["repo"]]
 
+# Each file is checked against AUXILIARY_SHA256, so each URL names an exact commit:
+# a branch name would break every new installation the day upstream replaces the file
+# (silero-vad's master did, with v6.3). silero_vad.onnx is the v6.2.1 file.
 AUXILIARY = {
     "overlap": (
         "segmentation-3.0.onnx",
@@ -99,11 +104,11 @@ AUXILIARY = {
     ),
     "vad": (
         "silero_vad.onnx",
-        "https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad.onnx",
+        "https://raw.githubusercontent.com/snakers4/silero-vad/7e30209a3e901f9842f81b225f3e93d8199902b1/src/silero_vad/data/silero_vad.onnx",
     ),
     "speaker": (
         "campplus.onnx",
-        "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/resolve/main/campplus.onnx",
+        "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/resolve/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/campplus.onnx",
     ),
 }
 AUXILIARY_SHA256 = {'silero_vad.onnx': '1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3', 'segmentation-3.0.onnx': '057ee564753071c0b09b5b611648b50ac188d50846bff5f01e9f7bbf1591ea25', 'campplus.onnx': 'a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73'}
@@ -227,8 +232,18 @@ class Models:
         owner = self
 
         class DownloadProgress(tqdm):
+            def __init__(self, *args, **kwargs):
+                # huggingface_hub lets tqdm switch itself off when stderr is not a terminal,
+                # and a bar that is off counts nothing. The engine never has a terminal, so
+                # the bytes are counted here. Of the hub's two byte bars only the one for
+                # bytes written to disk is reported; the network one runs beside it.
+                self.reports = kwargs.get("unit") in ("B", "iB") and not str(kwargs.get("name") or "").endswith(".transfer")
+                self.counted = int(kwargs.get("initial") or 0)
+                super().__init__(*args, **kwargs)
+
             def update(self, n=1):
                 result = super().update(n)
+                self.counted += int(n or 0)
                 self.report()
                 return result
 
@@ -238,9 +253,9 @@ class Models:
                 return result
 
             def report(self):
-                if getattr(self, "unit", "") not in ["B", "iB"]:
+                if not getattr(self, "reports", False):
                     return
-                data = dict(downloaded_bytes=int(self.n), total_bytes=int(self.total or 0))
+                data = dict(downloaded_bytes=self.counted, total_bytes=int(self.total or 0))
                 owner.progress[mid] = data
                 if progress:
                     progress(data)
@@ -290,6 +305,12 @@ class Models:
     def load(self, mid):
         if mid in self.loaded:
             return
+        if mid != 'separator' and mid not in self.paths:
+            # Loading never downloads. Without this the person reads the library's own
+            # sentence about cached snapshot folders, or a file path from ONNX Runtime.
+            item = next(x for x in self.catalog() if x['id'] == mid)
+            if item['state'] in ('missing', 'downloading'):
+                raise ValueError(f'还没有下载模型“{item["name"]}”，请在“设置 > 模型”里下载。')
         if mid not in AUXILIARY and mid != 'separator':
             from .memory_usage import configure_cache
             configure_cache()
