@@ -2,6 +2,10 @@ import SwiftUI
 
 @main struct EchoApp: App {
   static var isRunningUnitTests: Bool { NSClassFromString("XCTestCase") != nil }
+  init() {
+    // Before anything reads a setting: bring over what was stored under the former name.
+    if !Self.isRunningUnitTests { LegacyIdentity.adoptFormerSettings() }
+  }
   @StateObject private var store = AppState()
   @AppStorage("appearance") private var appearance = "system"
   @Environment(\.openWindow) private var openWindow
