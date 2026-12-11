@@ -99,3 +99,9 @@ Debug 构建的 Bundle ID 是 `com.weslie.echo.dev`，与已安装的 `/Applicat
 - 听写不借用剪贴板、不切换输入法、不检索外部输入框结构。
 - Breeze 保持原 8bit / 16 码本、原参考与 LoRA、原语速与流式输出；自动测试静音。
 - SiriGlass 保留原光效与模糊，不以降低视觉换帧率。
+
+## 许可
+
+Echo 自己的源码以 [MIT 许可](LICENSE) 发布。
+
+打包出来的 App 里还有别人的组件，下载的模型也各有许可，都不随 MIT 改变，清单见 [Docs/Licenses/THIRD_PARTY.md](Docs/Licenses/THIRD_PARTY.md)。其中两项不允许商用：Breeze TTS 的权重（BreezeBlue 研究与非商用许可）和人声分离用到的 diffq（CC BY-NC 4.0）。
