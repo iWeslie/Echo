@@ -18,11 +18,84 @@ struct DictationView: View {
   private var subtitle: String {
     var parts = ["\(entries.count) 条记录"]
     if store.pendingDictationCount > 0 { parts.append("\(store.pendingDictationCount) 段等待处理") }
-    parts.append(store.saveHistory ? "历史保存在本机" : "历史已关闭")
+    parts.append(store.saveHistory ? "历史保存在这台 Mac" : "历史已关闭")
     return parts.joined(separator: " · ")
+  }
+  private var permissionNotice: DictationPage.PermissionNotice? {
+    DictationPage.permissionNotice(
+      microphone: permissions.microphone, monitoring: permissions.monitoring,
+      accessibility: permissions.accessibility)
   }
 
   var body: some View {
+    VStack(spacing: 0) {
+      // Only reads the grant status and opens the matching Privacy pane; it never asks for,
+      // resets or works around a permission.
+      if let notice = permissionNotice {
+        PageBanner(message: notice.message, systemImage: "exclamationmark.triangle.fill", tint: .yellow) {
+          Button("打开系统设置…") { permissions.open(notice.pane) }
+        }
+        Divider()
+      }
+      if !store.unwrittenDictation.isEmpty {
+        PageBanner(message: DictationPage.unwrittenMessage, systemImage: "exclamationmark.circle") {
+          // The clipboard is written only by this click, through the same action as 拷贝文字.
+          Button("拷贝") { store.insertion.copyByUser(store.unwrittenDictation) }
+          Button("关闭") { store.unwrittenDictation = "" }.help("不再保留这段文字")
+        } detail: {
+          // Sized to the text up to a few lines, then scrolls, so the records stay in view.
+          ScrollView {
+            Text(store.unwrittenDictation).font(.body).lineSpacing(4).textSelection(.enabled)
+              .frame(maxWidth: .infinity, alignment: .leading)
+          }.frame(maxHeight: 132).fixedSize(horizontal: false, vertical: true)
+        }
+        Divider()
+      }
+      content
+    }
+    .onChange(of: store.compactNavigationExpanded, initial: true) { _, expanded in
+      if expanded { inspecting = false }
+    }
+    .inspector(isPresented: $inspecting) {
+      Form {
+        Section("听写") {
+          LabeledContent(
+            "输入方式",
+            value: ["stream": "边说边输入", "final": "完成后输入", "sentence": "按句输入"][store.insertionMode]
+              ?? store.insertionMode)
+          LabeledContent("第二遍识别", value: store.twoPass ? "开启" : "关闭")
+          LabeledContent("实时纠错", value: store.contextCorrectionStatus(engine.health))
+            .id(store.contextCorrectionStatus(engine.health))
+          LabeledContent("上下文", value: store.readContext ? "开启" : "关闭")
+          SettingsButton("打开设置…", pane: "dictation")
+        }
+        Section("热词") { Text(store.hotwords).textSelection(.enabled) }
+      }.formStyle(.grouped).inspectorColumnWidth(min: 230, ideal: 260, max: 320)
+    }
+    .navigationSubtitle(subtitle)
+    .toolbar {
+      ToolbarItem {
+        Button("测试听写", systemImage: "mic") { testing = true }.help("测试听写…")
+      }
+      ToolbarSpacer(.fixed)
+      ToolbarItemGroup {
+        // The record on screen comes first; the kept text has its own 拷贝 in the banner.
+        Button("拷贝文字", systemImage: "doc.on.doc") {
+          if let selected { store.insertion.copyByUser(selected.text) }
+          else if !store.unwrittenDictation.isEmpty { store.insertion.copyByUser(store.unwrittenDictation) }
+        }.disabled(selected == nil && store.unwrittenDictation.isEmpty).help("拷贝文字")
+        Button("检查器", systemImage: "sidebar.right") {
+          if !inspecting { store.inspectorSpaceRequested = UUID() }
+          inspecting.toggle()
+        }.help("显示听写信息")
+      }
+    }
+    .sheet(isPresented: $testing) { DictationTestSheet() }
+    .onAppear { if selection == nil { selection=entries.first?.id } }
+    .onChange(of: store.history.first?.id) { _, id in if selection == nil { selection = id } }
+  }
+
+  private var content: some View {
     HSplitView {
       List(selection: $selection) {
         ForEach(entries) { entry in
@@ -34,16 +107,20 @@ struct DictationView: View {
               Text(localTimestamp(entry.created_at))
             }.font(.caption).foregroundStyle(.secondary)
           }.padding(.vertical, 5).tag(entry.id)
-            .contextMenu { Button("复制") { store.insertion.copyByUser(entry.text) } }
+            .contextMenu { Button("拷贝") { store.insertion.copyByUser(entry.text) } }
         }
       }
       .listStyle(.inset(alternatesRowBackgrounds: false))
       .searchable(text: $query, prompt: "搜索听写记录")
       .overlay {
         if entries.isEmpty {
-          ContentUnavailableView(
-            query.isEmpty ? "没有听写记录" : "没有搜索结果", systemImage: "text.alignleft",
-            description: Text(query.isEmpty ? "按住听写快捷键开始说话。" : "试试其他关键词。"))
+          if query.isEmpty {
+            // The pane beside this one already says how to start.
+            Text("没有听写记录").foregroundStyle(.secondary)
+          } else {
+            ContentUnavailableView(
+              "没有搜索结果", systemImage: "text.alignleft", description: Text("试试其他关键词。"))
+          }
         }
       }
       .frame(minWidth:210,idealWidth:265,maxWidth:340)
@@ -59,19 +136,6 @@ struct DictationView: View {
           ScrollView {
             DictationTranscript(presentation: store.dictationPresentation, placeholder: "开始说话，文字会出现在这里。").font(.title3)
               .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(24)
-          }
-        } else if !store.unwrittenDictation.isEmpty {
-          ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-              HStack(alignment: .top) {
-                DetailHeading(title: "未写入的听写结果", subtitle: "完整结果暂留在这里，剪贴板未改动。")
-                Spacer()
-                Button("关闭") { store.unwrittenDictation = "" }
-              }
-              Text(store.unwrittenDictation).font(.title3).lineSpacing(6)
-                .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(minWidth: 0, maxWidth: 740, alignment: .leading).padding(32)
-              .frame(maxWidth: .infinity, alignment: .top)
           }
         } else if let selected {
           ScrollView {
@@ -92,16 +156,7 @@ struct DictationView: View {
               .frame(maxWidth:.infinity,alignment:.top)
           }
         } else {
-          ContentUnavailableView {
-            Label("全局听写", systemImage: "waveform")
-          } description: {
-            Text("在任意输入区按住听写快捷键，松开后完成。\n你也可以先在这里测试麦克风。")
-          } actions: {
-            Button("测试听写…") { testing = true }
-            if !permissions.microphone || !permissions.monitoring || !permissions.accessibility {
-              SettingsButton("设置权限…", pane: "privacy")
-            }
-          }.frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+          DictationEmptyState()
         }
         if let notice = store.dictationQueueNotice {
           Label(notice, systemImage: "exclamationmark.circle").font(.callout)
@@ -109,57 +164,58 @@ struct DictationView: View {
         }
       }.frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
     }
-    .onChange(of: store.compactNavigationExpanded, initial: true) { _, expanded in
-      if expanded { inspecting = false }
-    }
-    .inspector(isPresented: $inspecting) {
-      Form {
-        Section("听写") {
-          LabeledContent(
-            "上屏方式",
-            value: ["stream": "边说边上屏", "final": "完成后上屏", "sentence": "按句上屏"][store.insertionMode]
-              ?? store.insertionMode)
-          LabeledContent("第二遍识别", value: store.twoPass ? "开启" : "关闭")
-          LabeledContent("实时纠错", value: store.contextCorrectionStatus(engine.health))
-            .id(store.contextCorrectionStatus(engine.health))
-          LabeledContent("上下文", value: store.readContext ? "开启" : "关闭")
-        }
-        Section("热词") { Text(store.hotwords).textSelection(.enabled) }
-        Section("系统权限") {
-          permission("麦克风", granted: permissions.microphone)
-          permission("输入监控", granted: permissions.monitoring)
-          permission("辅助功能", granted: permissions.accessibility)
-          SettingsButton("打开设置…", pane: "dictation")
-        }
-      }.formStyle(.grouped).inspectorColumnWidth(min: 230, ideal: 260, max: 320)
-    }
-    .navigationSubtitle(subtitle)
-    .toolbar {
-      ToolbarItem {
-        Button("测试听写", systemImage: "mic") { testing = true }.help("测试听写…")
-      }
-      ToolbarSpacer(.fixed)
-      ToolbarItemGroup {
-        Button("复制文字", systemImage: "doc.on.doc") {
-          if !store.unwrittenDictation.isEmpty { store.insertion.copyByUser(store.unwrittenDictation) }
-          else if let selected { store.insertion.copyByUser(selected.text) }
-        }.disabled(selected == nil && store.unwrittenDictation.isEmpty)
-        Button("检查器", systemImage: "sidebar.right") {
-          if !inspecting { store.inspectorSpaceRequested = UUID() }
-          inspecting.toggle()
-        }.help("显示听写信息")
-      }
-    }
-    .sheet(isPresented: $testing) { DictationTestSheet() }
-    .onAppear { if selection == nil { selection=entries.first?.id } }
-    .onChange(of: store.history.first?.id) { _, id in if selection == nil { selection = id } }
   }
-  private func permission(_ title: String, granted: Bool) -> some View {
-    LabeledContent(title) {
-      Image(systemName: granted ? "checkmark.circle.fill" : "circle").foregroundStyle(
-        granted ? Color.green : .secondary
-      ).accessibilityLabel(granted ? "已授权" : "未授权")
+}
+
+/// One sentence and the key to hold, as the person set it.
+private struct DictationEmptyState: View {
+  @AppStorage("shortcut") private var shortcut = "fn"
+  var body: some View {
+    VStack(spacing: 18) {
+      KeyCap(label: DictationShortcut.keycap())
+      Text(DictationPage.emptyStateSentence(shortcut: DictationShortcut.name()))
+        .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
     }
+    // The helpers read the stored setting themselves; the identity redraws them when it changes.
+    .id(shortcut)
+    .padding(32).frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// A notice across the top of the page: what is wrong in one sentence, and what to do about it.
+private struct PageBanner<Actions: View, Detail: View>: View {
+  let message: String
+  let systemImage: String
+  var tint: Color = .secondary
+  @ViewBuilder var actions: Actions
+  @ViewBuilder var detail: Detail
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
+        Label {
+          Text(message).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+          Image(systemName: systemImage).foregroundStyle(tint)
+        }
+        Spacer(minLength: 12)
+        actions
+      }
+      detail
+    }
+    .padding(.horizontal, 16).padding(.vertical, 10)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(.quinary)
+    .accessibilityElement(children: .contain)
+  }
+}
+extension PageBanner where Detail == EmptyView {
+  init(
+    message: String, systemImage: String, tint: Color = .secondary,
+    @ViewBuilder actions: () -> Actions
+  ) {
+    self.init(message: message, systemImage: systemImage, tint: tint, actions: actions) { EmptyView() }
   }
 }
 

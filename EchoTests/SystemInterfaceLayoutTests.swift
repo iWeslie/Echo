@@ -125,7 +125,7 @@ final class SystemInterfaceLayoutTests: XCTestCase {
       let recoveryName = "dictation-unwritten-\(theme)"
       try await render(RootView(),store:store,defaults:defaults,
         size:CGSize(width:1180,height:760),dark:dark,
-        path:evidence.appendingPathComponent(recoveryName+".png"),expected:"未写入的听写结果")
+        path:evidence.appendingPathComponent(recoveryName+".png"),expected:"这段文字没能输入")
       images.append(recoveryName)
       store.unwrittenDictation = ""
       store.page = .studio
