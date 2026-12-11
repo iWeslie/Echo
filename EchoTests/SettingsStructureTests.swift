@@ -36,9 +36,11 @@ final class SettingsStructureTests: XCTestCase {
   }
 
   func testEveryFormerKeyIsStillReachableAndOnlyTheGuideFlagIsNew() {
-    XCTAssertEqual(SettingsLayout.keys.subtracting(formerKeys), ["welcomed"])
+    // Added since: the guide flag, the interface language and the recognition language.
+    let added: Set<String> = ["welcomed", "AppleLanguages", "engine:config.asr_language"]
+    XCTAssertEqual(SettingsLayout.keys.subtracting(formerKeys), added)
     XCTAssertEqual(formerKeys.subtracting(SettingsLayout.keys), [])
-    XCTAssertEqual(SettingsLayout.keys, formerKeys.union(["welcomed"]))
+    XCTAssertEqual(SettingsLayout.keys, formerKeys.union(added))
   }
 
   func testKeyConstantsStillSpellTheStoredNames() {

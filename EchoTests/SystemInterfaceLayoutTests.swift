@@ -7,9 +7,17 @@ import XCTest
 /// Production views rendered with isolated test data. These are content-layout images,
 /// not desktop screenshots, physical interaction tests, or proof of unlocked display timing.
 final class SystemInterfaceLayoutTests: XCTestCase {
+  /// Chinese that an English page may still show: what a voice says (filler chips and
+  /// lines, listening scripts) and fixture content named by a test.
+  @MainActor private var spokenContent: [String] = []
+  @MainActor private var bundledSpokenContent: [String] {
+    BreezeExpression.allFillerGroups.flatMap { $0.chips + $0.lines.flatMap { [$0.filler, $0.text] } }
+      + VoiceReviewScript.all.flatMap(\.sentences)
+  }
+
   @MainActor func testRenderDebugSettingsInBothAppearances() async throws {
     let root = TestPaths.repositoryRoot
-    let evidence = root.appendingPathComponent("Artifacts/qa/debug-mode-ui")
+    let evidence = root.appendingPathComponent("Artifacts/qa/" + TestLanguage.folder("debug-mode-ui"))
     try FileManager.default.createDirectory(at: evidence, withIntermediateDirectories: true)
     let suite = "Echo.debug-layout." + UUID().uuidString
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -23,19 +31,19 @@ final class SystemInterfaceLayoutTests: XCTestCase {
     for dark in [false, true] {
       try await render(SettingsView(loadsSettings: false), store: store, defaults: defaults,
         size: CGSize(width: 880, height: 680), dark: dark,
-        path: evidence.appendingPathComponent(dark ? "debug-dark.png" : "debug-light.png"), expected: "调试模式")
+        path: evidence.appendingPathComponent(dark ? "debug-dark.png" : "debug-light.png"), expected: TestLanguage.text("调试模式"))
     }
     defaults.set(false, forKey: DebugModePreferences.mode)
     try await render(SettingsView(loadsSettings: false), store: store, defaults: defaults,
       size: CGSize(width: 800, height: 570), dark: false,
-      path: evidence.appendingPathComponent("debug-disabled-minimum.png"), expected: "调试记录已暂停")
+      path: evidence.appendingPathComponent("debug-disabled-minimum.png"), expected: TestLanguage.text("调试记录已暂停"))
     await debug.flush()
     XCTAssertFalse(FileManager.default.fileExists(atPath: temporary.path), "Offscreen settings must not start debug writers")
   }
   /// The first-run guide, one image per step. Rendering only reads permission state; nothing
   /// here asks the system for a permission or starts a download.
   @MainActor func testRenderFirstRunGuideInBothAppearances() async throws {
-    let evidence = TestPaths.repositoryRoot.appendingPathComponent("Artifacts/qa/system-ui")
+    let evidence = TestPaths.repositoryRoot.appendingPathComponent("Artifacts/qa/" + TestLanguage.folder("system-ui"))
     try FileManager.default.createDirectory(at: evidence, withIntermediateDirectories: true)
     let suite = "Echo.guide-layout." + UUID().uuidString
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -59,7 +67,7 @@ final class SystemInterfaceLayoutTests: XCTestCase {
   }
   @MainActor func testRenderProductionPagesInBothAppearances() async throws {
     let root=TestPaths.repositoryRoot
-    let evidence=root.appendingPathComponent("Artifacts/qa/system-ui")
+    let evidence=root.appendingPathComponent("Artifacts/qa/"+TestLanguage.folder("system-ui"))
     try FileManager.default.createDirectory(at:evidence,withIntermediateDirectories:true)
     let source=root.appendingPathComponent("Artifacts/qa/video-studio-bundled-acceptance.json")
     guard FileManager.default.fileExists(atPath:source.path) else { throw XCTSkip("Generate the labelled video studio fixtures first") }
@@ -97,10 +105,11 @@ final class SystemInterfaceLayoutTests: XCTestCase {
     let actualVoice=try XCTUnwrap(report["voice"] as? [String:Any])
     var fixtureVoice=actualVoice
     if !store.selectedVoice.isEmpty { fixtureVoice["id"]=store.selectedVoice }
+    if TestLanguage.english { fixtureVoice["name"]="Video Acceptance · Local Zero-Shot Voice" }
     store.voices=[try JSONDecoder().decode(Voice.self,from:JSONSerialization.data(withJSONObject:fixtureVoice))]
     store.history=[
-      .init(id:"layout-1",text:"把想法自然地说出来，再把时间留给创作。这是一条用于检查文字排版的测试记录。",app:"备忘录",created_at:"2026-10-19T09:40:00Z",latency:420,raw_text:nil),
-      .init(id:"layout-2",text:"整理今天的视频素材，选取一段清晰的声音作为参考。",app:"TextEdit",created_at:"2026-10-19T09:20:00Z",latency:510,raw_text:nil),
+      .init(id:"layout-1",text:TestLanguage.pick("把想法自然地说出来，再把时间留给创作。这是一条用于检查文字排版的测试记录。","Say what you think the way you would say it, and keep the time for making things. This record is here to check how text is laid out."),app:TestLanguage.pick("备忘录","Notes"),created_at:"2026-10-19T09:40:00Z",latency:420,raw_text:nil),
+      .init(id:"layout-2",text:TestLanguage.pick("整理今天的视频素材，选取一段清晰的声音作为参考。","Sort today’s video media and pick a clear stretch of speech as the reference."),app:"TextEdit",created_at:"2026-10-19T09:20:00Z",latency:510,raw_text:nil),
     ]
     var images:[String]=[]
     for dark in [false,true] {
@@ -136,21 +145,21 @@ final class SystemInterfaceLayoutTests: XCTestCase {
         try await render(RootView(),store:store,defaults:defaults,
           size:CGSize(width:1180,height:760),dark:dark,path:evidence.appendingPathComponent(name+".png"),
           // Text only that model's page shows, so a switch that did not take cannot pass.
-          expected:model.map { $0 == .breeze ? "逐句播放" : "千问版本" })
+          expected:model.map { $0 == .breeze ? TestLanguage.pick("逐句播放","sentence by sentence") : TestLanguage.text("千问版本") })
         images.append(name)
       }
       // The Breeze panel is taller than the window; render it whole so every section is checked.
       store.selectedTTSModel=AppState.breezeTTSModel
       let panelName="advanced-panel-\(theme)"
       try await render(BreezeStudioPanel(text:.constant("嗯……"),volume:.constant(0.8)),store:store,defaults:defaults,
-        size:CGSize(width:380,height:1900),dark:dark,path:evidence.appendingPathComponent(panelName+".png"),expected:"变化程度")
+        size:CGSize(width:380,height:1900),dark:dark,path:evidence.appendingPathComponent(panelName+".png"),expected:TestLanguage.text("变化程度"))
       images.append(panelName)
       store.page = .dictation
-      store.unwrittenDictation = "第一段完整结果。\n\n第二段完整结果，包含 VoiceDock 和中文。"
+      store.unwrittenDictation = TestLanguage.pick("第一段完整结果。\n\n第二段完整结果，包含 VoiceDock 和中文。","The first full result.\n\nThe second full result, with VoiceDock in it.")
       let recoveryName = "dictation-unwritten-\(theme)"
       try await render(RootView(),store:store,defaults:defaults,
         size:CGSize(width:1180,height:760),dark:dark,
-        path:evidence.appendingPathComponent(recoveryName+".png"),expected:"这段文字没能输入")
+        path:evidence.appendingPathComponent(recoveryName+".png"),expected:String(DictationPage.unwrittenMessage.prefix(8)))
       images.append(recoveryName)
       store.unwrittenDictation = ""
       store.page = .studio
@@ -163,7 +172,7 @@ final class SystemInterfaceLayoutTests: XCTestCase {
     // the compact threshold, in light, dark, reduced transparency and increased contrast.
     // The last two are SwiftUI's own environment values and the high-contrast appearance;
     // the system setting is not changed, so AppKit-drawn materials do not follow them here.
-    let matrix=root.appendingPathComponent("Artifacts/qa/layout-matrix")
+    let matrix=root.appendingPathComponent("Artifacts/qa/"+TestLanguage.folder("layout-matrix"))
     try FileManager.default.createDirectory(at:matrix,withIntermediateDirectories:true)
     let matrixPages:[(Page,ReadAloudModel?,String)]=[(.dictation,nil,Page.dictation.id),(.playground,.qwen,Page.playground.id),
       (.playground,.breeze,"readAloud-breeze"),(.converse,nil,Page.converse.id),(.voices,nil,Page.voices.id),
@@ -202,7 +211,7 @@ final class SystemInterfaceLayoutTests: XCTestCase {
 
   /// The grid listening page (网格试听) with a silent grid run in a temporary review root.
   @MainActor func testRenderReviewGridInBothAppearances() async throws {
-    let evidence = TestPaths.repositoryRoot.appendingPathComponent("Artifacts/qa/system-ui")
+    let evidence = TestPaths.repositoryRoot.appendingPathComponent("Artifacts/qa/" + TestLanguage.folder("system-ui"))
     try FileManager.default.createDirectory(at: evidence, withIntermediateDirectories: true)
     let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("echo-grid-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: temporary) }
@@ -210,12 +219,14 @@ final class SystemInterfaceLayoutTests: XCTestCase {
     let folder = reviews.appendingPathComponent("grid_layout")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let groups: [(String, String, [String])] = [
-      ("happy", "开心", ["嗯！", "哈哈", "好呀", "太好了", "耶", "嘿嘿", "真的吗", "好耶"]),
-      ("gentle", "温柔", ["嗯……", "好的呀", "没事的", "乖", "慢慢来", "我在呢"]),
-      ("thinking", "思考犹豫", ["呃……", "这个嘛", "让我想想", "嗯……怎么说呢", "也许吧"]),
-      ("sigh", "叹气无奈", ["唉", "好吧", "算了", "行吧"]),
+      ("happy", TestLanguage.pick("开心", "Happy"), ["嗯！", "哈哈", "好呀", "太好了", "耶", "嘿嘿", "真的吗", "好耶"]),
+      ("gentle", TestLanguage.pick("温柔", "Gentle"), ["嗯……", "好的呀", "没事的", "乖", "慢慢来", "我在呢"]),
+      ("thinking", TestLanguage.pick("思考犹豫", "Thinking"), ["呃……", "这个嘛", "让我想想", "嗯……怎么说呢", "也许吧"]),
+      ("sigh", TestLanguage.pick("叹气无奈", "Sighing"), ["唉", "好吧", "算了", "行吧"]),
       ("mystery", "", ["喔？", "嗯哼"]),
     ]
+    // The labels are what the voice says, so they stay Chinese in an English run.
+    spokenContent = groups.flatMap { $0.2 }
     var sentences: [VoiceReviewRun.Sentence] = []
     for (group, _, labels) in groups {
       for label in labels {
@@ -225,7 +236,7 @@ final class SystemInterfaceLayoutTests: XCTestCase {
       }
     }
     let run = VoiceReviewRun(
-      id: "grid_layout", title: "语气词 · 多情绪", preset: "fillers", voice_id: "voice_x", voice_name: "测试音色",
+      id: "grid_layout", title: TestLanguage.pick("语气词 · 多情绪", "Fillers · Many Emotions"), preset: "fillers", voice_id: "voice_x", voice_name: TestLanguage.pick("测试音色", "Test Voice"),
       model: "tts-breeze", seed: nil, created_at: "2026-11-01T09:00:00Z", sample_rate: 24000, audio: "audio.wav",
       source: "grid", sentences: sentences,
       groups: groups.dropLast().map { .init(id: $0.0, name: $0.1) })
@@ -247,7 +258,7 @@ final class SystemInterfaceLayoutTests: XCTestCase {
     for dark in [false, true] {
       try await render(VoiceReviewView(review: review), store: store, defaults: defaults,
         size: CGSize(width: 1000, height: 680), dark: dark,
-        path: evidence.appendingPathComponent(dark ? "review-grid-dark.png" : "review-grid-light.png"), expected: "连续播放")
+        path: evidence.appendingPathComponent(dark ? "review-grid-dark.png" : "review-grid-light.png"), expected: TestLanguage.text("连续播放"))
     }
     XCTAssertFalse(review.playing, "Rendering the grid must not start playback")
     XCTAssertEqual(review.selected?.id, "grid_layout")
@@ -287,6 +298,8 @@ final class SystemInterfaceLayoutTests: XCTestCase {
     XCTAssertLessThanOrEqual(tallest,size.height+1,"Content needs \(Int(tallest)) pt in a \(Int(size.height)) pt window at \(path.lastPathComponent)")
     let visible=view.bounds
     var found = expected == nil
+    var leftovers: [String] = []
+    let allowed = TestLanguage.english ? bundledSpokenContent + spokenContent : []
     // Data-backed pages may still be loading under memory pressure. Wait for
     // the required content, rather than treating a fixed 2 s delay as readiness.
     for attempt in 0..<12 {
@@ -295,15 +308,25 @@ final class SystemInterfaceLayoutTests: XCTestCase {
       let bitmap=try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in:visible))
       view.cacheDisplay(in:visible,to:bitmap)
       try XCTUnwrap(bitmap.representation(using:.png,properties:[:])).write(to:path)
-      if let expected,let image=bitmap.cgImage {
-        let request=VNRecognizeTextRequest();request.recognitionLevel = .accurate
-        request.recognitionLanguages=["zh-Hans","en-US"]
-        try VNImageRequestHandler(cgImage:image).perform([request])
-        let text=(request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined()
-        found=text.contains(expected)
+      if expected != nil || TestLanguage.english,let image=bitmap.cgImage {
+        func read(_ languages:[String]) throws -> [String] {
+          let request=VNRecognizeTextRequest();request.recognitionLevel = .accurate
+          request.recognitionLanguages=languages
+          try VNImageRequestHandler(cgImage:image).perform([request])
+          return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+        }
+        let lines=try read(["zh-Hans","en-US"])
+        if let expected {
+          // English is read most reliably on its own; the Chinese reader garbles some of it.
+          let english=TestLanguage.english ? try read(["en-US"]) : []
+          found=[lines.joined(),english.joined(),english.joined(separator:" ")].contains { $0.contains(expected) }
+        }
+        // An English page shows no Chinese interface text.
+        leftovers=TestLanguage.english ? TestLanguage.chineseLeftovers(lines,allowed:allowed) : []
       }
       if found { break }
     }
+    XCTAssertEqual(leftovers,[],"Chinese text on an English page at \(path.lastPathComponent)")
     XCTAssertTrue(found,"Content render must contain its visible heading: \(expected ?? "") at \(path.lastPathComponent)")
   }
 }
