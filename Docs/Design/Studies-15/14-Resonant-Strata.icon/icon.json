@@ -1,0 +1,86 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:0.10588,0.18824,0.43529,1.00000",
+      "extended-srgb:0.09020,0.12941,0.30980,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0,
+        "y": 0
+      },
+      "stop": {
+        "x": 1,
+        "y": 1
+      }
+    }
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "name": "Basin",
+          "image-name": "Basin.svg",
+          "fill": {
+            "solid": "extended-srgb:0.50980,0.16078,0.58824,1.00000"
+          },
+          "glass": false
+        },
+        {
+          "name": "HotShelf",
+          "image-name": "HotShelf.svg",
+          "fill": {
+            "solid": "extended-srgb:1.00000,0.68235,0.55294,1.00000"
+          },
+          "glass": false
+        },
+        {
+          "name": "RoseShelf",
+          "image-name": "RoseShelf.svg",
+          "fill": {
+            "solid": "extended-srgb:0.95686,0.26667,0.52549,1.00000"
+          },
+          "glass": false
+        },
+        {
+          "name": "PinkShelf",
+          "image-name": "PinkShelf.svg",
+          "fill": {
+            "solid": "extended-srgb:1.00000,0.41176,0.57255,1.00000"
+          },
+          "glass": false
+        },
+        {
+          "name": "VioletShelf",
+          "image-name": "VioletShelf.svg",
+          "fill": {
+            "solid": "extended-srgb:0.52157,0.16078,0.67451,1.00000"
+          },
+          "glass": false
+        },
+        {
+          "name": "OuterShelf",
+          "image-name": "OuterShelf.svg",
+          "fill": {
+            "solid": "extended-srgb:0.90588,0.20392,0.56863,1.00000"
+          },
+          "glass": false
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      },
+      "specular": false
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

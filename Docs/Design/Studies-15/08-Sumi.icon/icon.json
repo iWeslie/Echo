@@ -1,0 +1,97 @@
+{
+  "fill": {
+    "solid": "extended-srgb:0.937255,0.917647,0.870588,1"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "name": "Seal",
+          "image-name": "Seal.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "extended-srgb:0.678431,0.235294,0.196078,1"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:1.00000,0.47451,0.36863,1"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-srgb:0.70588,0.70588,0.70588,1"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dry tip",
+          "image-name": "Dry tip.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "extended-srgb:0.098039,0.113725,0.125490,1"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.94902,0.92157,0.85098,1"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-srgb:0.95294,0.95294,0.95294,1"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ink",
+          "image-name": "Ink.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "extended-srgb:0.098039,0.113725,0.125490,1"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.94902,0.92157,0.85098,1"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-srgb:0.95294,0.95294,0.95294,1"
+              }
+            }
+          ]
+        }
+      ],
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

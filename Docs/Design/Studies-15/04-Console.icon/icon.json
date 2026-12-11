@@ -1,0 +1,193 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:0.16078,0.30980,0.28627,1.00000",
+      "extended-srgb:0.06275,0.18039,0.18039,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.12,
+        "y": 0.02
+      },
+      "stop": {
+        "x": 0.88,
+        "y": 0.98
+      }
+    }
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Orange-index.svg",
+          "name": "Orange-index",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:1.00000,0.67843,0.40784,1.00000",
+              "extended-srgb:0.93725,0.41176,0.18431,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Pointer-pocket.svg",
+          "name": "Pointer-pocket",
+          "fill": {
+            "solid": "extended-srgb:0.22745,0.29412,0.27059,1.00000"
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Lathe-lines.svg",
+          "name": "Lathe-lines",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.79608,0.82745,0.78039,1.00000",
+              "extended-srgb:0.58039,0.65882,0.62745,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Aluminium.svg",
+          "name": "Aluminium",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.95294,0.95686,0.89412,1.00000",
+              "extended-srgb:0.64314,0.70980,0.66667,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Recess.svg",
+          "name": "Recess",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.35294,0.43922,0.41569,1.00000",
+              "extended-srgb:0.46275,0.53725,0.47843,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Machined-ring.svg",
+          "name": "Machined-ring",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.94510,0.94902,0.85098,1.00000",
+              "extended-srgb:0.47059,0.54510,0.50196,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Housing.svg",
+          "name": "Housing",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.07059,0.18431,0.17647,1.00000",
+              "extended-srgb:0.02353,0.11765,0.11373,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Scale.svg",
+          "name": "Scale",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.71765,0.81569,0.74902,1.00000",
+              "extended-srgb:0.45882,0.60392,0.54510,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.12
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

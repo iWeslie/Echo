@@ -1,0 +1,185 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:0.26667,0.20392,0.66667,1.00000",
+      "extended-srgb:0.12157,0.09804,0.33333,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.12,
+        "y": 0.02
+      },
+      "stop": {
+        "x": 0.88,
+        "y": 0.98
+      }
+    }
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Folding-edge-3.svg",
+          "name": "Folding-edge-3",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.84314,0.81961,1.00000,1.00000",
+              "extended-srgb:0.57647,0.53333,0.91373,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Turn-3.svg",
+          "name": "Turn-3",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.80000,0.78824,1.00000,1.00000",
+              "extended-srgb:0.49020,0.65098,1.00000,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Folding-edge-2.svg",
+          "name": "Folding-edge-2",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.84314,0.81961,1.00000,1.00000",
+              "extended-srgb:0.57647,0.53333,0.91373,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Turn-2.svg",
+          "name": "Turn-2",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.77647,0.80392,1.00000,1.00000",
+              "extended-srgb:0.52157,0.44706,1.00000,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Folding-edge-1.svg",
+          "name": "Folding-edge-1",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.84314,0.81961,1.00000,1.00000",
+              "extended-srgb:0.57647,0.53333,0.91373,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Turn-1.svg",
+          "name": "Turn-1",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.98039,0.93725,1.00000,1.00000",
+              "extended-srgb:0.66275,0.63137,1.00000,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Silk.svg",
+          "name": "Silk",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.88627,0.86275,1.00000,1.00000",
+              "extended-srgb:0.43529,0.41176,0.96471,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.12
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

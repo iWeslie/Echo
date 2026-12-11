@@ -1,0 +1,185 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:1.00000,0.95294,0.83922,1.00000",
+      "extended-srgb:0.90196,0.86275,0.75686,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.12,
+        "y": 0.02
+      },
+      "stop": {
+        "x": 0.88,
+        "y": 0.98
+      }
+    }
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Pleat-7.svg",
+          "name": "Pleat-7",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.34118,0.45490,0.97255,1.00000",
+              "extended-srgb:0.18824,0.26667,0.79608,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Pleat-6.svg",
+          "name": "Pleat-6",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.14118,0.17255,0.62745,1.00000",
+              "extended-srgb:0.07059,0.14510,0.45490,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Pleat-5.svg",
+          "name": "Pleat-5",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.36863,0.47451,1.00000,1.00000",
+              "extended-srgb:0.14510,0.24314,0.80000,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Pleat-4.svg",
+          "name": "Pleat-4",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.14902,0.18039,0.66667,1.00000",
+              "extended-srgb:0.09020,0.13725,0.45490,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Pleat-3.svg",
+          "name": "Pleat-3",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.43922,0.52941,1.00000,1.00000",
+              "extended-srgb:0.20000,0.29412,0.91765,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Pleat-2.svg",
+          "name": "Pleat-2",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.18824,0.24706,0.75686,1.00000",
+              "extended-srgb:0.07843,0.15294,0.53333,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Pleat-1.svg",
+          "name": "Pleat-1",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.46275,0.54118,1.00000,1.00000",
+              "extended-srgb:0.20000,0.29020,0.90196,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.12
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

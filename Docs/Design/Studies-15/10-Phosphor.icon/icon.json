@@ -1,0 +1,62 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:0.145098,0.160784,0.164706,1",
+      "extended-srgb:0.062745,0.078431,0.082353,1"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.2,
+        "y": 0
+      },
+      "stop": {
+        "x": 0.8,
+        "y": 1
+      }
+    }
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "name": "Peak",
+          "image-name": "Peak.svg",
+          "fill": {
+            "solid": "extended-srgb:0.898039,1.000000,0.564706,1"
+          },
+          "glass": false
+        },
+        {
+          "name": "Signal",
+          "image-name": "Signal.svg",
+          "fill": {
+            "solid": "extended-srgb:0.694118,0.933333,0.270588,1"
+          },
+          "glass": false
+        },
+        {
+          "name": "Decay",
+          "image-name": "Decay.svg",
+          "fill": {
+            "solid": "extended-srgb:0.549020,0.666667,0.223529,1"
+          },
+          "glass": false
+        }
+      ],
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:0.08627,0.29020,0.29412,1.00000",
+      "extended-srgb:0.03137,0.16863,0.20392,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.12,
+        "y": 0.02
+      },
+      "stop": {
+        "x": 0.88,
+        "y": 0.98
+      }
+    }
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Inner-coil.svg",
+          "name": "Inner-coil",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.29804,0.65882,0.59216,1.00000",
+              "extended-srgb:0.13333,0.49804,0.45882,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Chambers.svg",
+          "name": "Chambers",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.18824,0.56078,0.50980,1.00000",
+              "extended-srgb:0.25490,0.61961,0.55294,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        },
+        {
+          "image-name": "Porcelain.svg",
+          "name": "Porcelain",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.78039,1.00000,0.88627,1.00000",
+              "extended-srgb:0.39608,0.81176,0.70588,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.18,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.78,
+                "y": 0.94
+              }
+            }
+          },
+          "glass": false
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.12
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

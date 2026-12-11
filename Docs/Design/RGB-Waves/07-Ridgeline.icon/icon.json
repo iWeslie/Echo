@@ -1,0 +1,48 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:0.047059,0.090196,0.113725,1",
+      "extended-srgb:0.031373,0.054902,0.082353,1"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.42,
+        "y": 0
+      },
+      "stop": {
+        "x": 0.6,
+        "y": 1
+      }
+    }
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "Wave.png",
+          "name": "Wave"
+        },
+        {
+          "glass": false,
+          "image-name": "Bloom.png",
+          "name": "Bloom"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

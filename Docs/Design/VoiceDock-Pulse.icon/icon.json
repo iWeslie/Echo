@@ -1,0 +1,49 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:0.31,0.54,0.99,1",
+      "extended-srgb:0.27,0.16,0.77,1"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.12,
+        "y": 0
+      },
+      "stop": {
+        "x": 0.82,
+        "y": 0.94
+      }
+    }
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:1.00000,1.00000,1.00000,1.00000",
+              "extended-srgb:0.86275,0.90980,1.00000,1.00000"
+            ]
+          },
+          "glass": true,
+          "image-name": "Voice.svg",
+          "name": "Voice Pulse"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.32
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.12
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

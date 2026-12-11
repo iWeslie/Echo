@@ -1,0 +1,86 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:0.15686,0.31765,0.95294,1.00000",
+      "extended-srgb:0.08235,0.17647,0.65882,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0,
+        "y": 0
+      },
+      "stop": {
+        "x": 1,
+        "y": 1
+      }
+    }
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "name": "NearFace",
+          "image-name": "NearFace.svg",
+          "fill": {
+            "solid": "extended-srgb:0.97647,0.97647,0.94510,1.00000"
+          },
+          "glass": false
+        },
+        {
+          "name": "NearReturn",
+          "image-name": "NearReturn.svg",
+          "fill": {
+            "solid": "extended-srgb:0.41176,0.49412,0.88627,1.00000"
+          },
+          "glass": false
+        },
+        {
+          "name": "MiddleFace",
+          "image-name": "MiddleFace.svg",
+          "fill": {
+            "solid": "extended-srgb:0.68235,0.81176,1.00000,1.00000"
+          },
+          "glass": false
+        },
+        {
+          "name": "MiddleReturn",
+          "image-name": "MiddleReturn.svg",
+          "fill": {
+            "solid": "extended-srgb:0.29412,0.49020,0.88235,1.00000"
+          },
+          "glass": false
+        },
+        {
+          "name": "FarFace",
+          "image-name": "FarFace.svg",
+          "fill": {
+            "solid": "extended-srgb:0.52549,0.77647,1.00000,1.00000"
+          },
+          "glass": false
+        },
+        {
+          "name": "FarReturn",
+          "image-name": "FarReturn.svg",
+          "fill": {
+            "solid": "extended-srgb:0.23922,0.44314,0.87451,1.00000"
+          },
+          "glass": false
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      },
+      "specular": false
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:0.08235,0.09412,0.16471,1",
+      "extended-srgb:0.03529,0.04314,0.08627,1"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.13,
+        "y": 0
+      },
+      "stop": {
+        "x": 0.88,
+        "y": 0.99
+      }
+    }
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Voice.png",
+          "name": "Voice",
+          "glass": false
+        },
+        {
+          "image-name": "Bloom.png",
+          "name": "Bloom",
+          "glass": false
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}
