@@ -1,4 +1,4 @@
-The Qwen2 tokenizer construction in voicedock/qwen_loader.py is adapted from
+The Qwen2 tokenizer construction in echo/qwen_loader.py is adapted from
 transformers/models/qwen2/tokenization_qwen2.py.
 
 Copyright 2024 The Qwen team, Alibaba Group and The HuggingFace Inc. team.

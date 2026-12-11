@@ -19,4 +19,4 @@ The local build preserves Python package metadata and license files in `Contents
 | Pyannote segmentation ONNX | https://huggingface.co/onnx-community/pyannote-segmentation-3.0 | MIT; public model download, SHA-256 validated |
 | Opus | https://opus-codec.org | BSD; COPYING included |
 
-Historical synthetic test references are labelled as such. VoiceDock also supports the user's locally reviewed reference recordings and model-specific local adaptation; these are separate from synthetic fixtures. No user recording is uploaded by the local inference or training backends.
+Historical synthetic test references are labelled as such. Echo also supports the user's locally reviewed reference recordings and model-specific local adaptation; these are separate from synthetic fixtures. No user recording is uploaded by the local inference or training backends.

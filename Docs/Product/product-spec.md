@@ -1,4 +1,4 @@
-# 本地语音工作站（暂名 VoiceDock）—— 完整产品与技术规格
+# 本地语音工作站（暂名 Echo）—— 完整产品与技术规格
 
 > 本文件是交给开发 AI（可拆分为多个子 Agent）的唯一需求来源。写于 2026-10-18。
 > 文中标注【需验证】的内容来自社区资料或推算，实施前必须对照最新官方文档核实。
@@ -115,7 +115,7 @@
 - 本地数据：App 偏好用 `UserDefaults`；API Key 等密钥只存 macOS 钥匙串（Keychain），启动引擎时通过环境变量或启动握手传入，引擎绝不落盘密钥。
 
 **引擎端**
-- Python 3.12，用 `uv` 管理依赖与锁定版本。首启时由 App 内置的已签名 `uv` 在 `~/Library/Application Support/VoiceDock/engine/` 创建虚拟环境并按锁文件安装依赖（显示进度，可离线安装包）。
+- Python 3.12，用 `uv` 管理依赖与锁定版本。首启时由 App 内置的已签名 `uv` 在 `~/Library/Application Support/Echo/engine/` 创建虚拟环境并按锁文件安装依赖（显示进度，可离线安装包）。
 - Web 框架：FastAPI + uvicorn；数据校验 pydantic v2；数值 numpy；音频读写 soundfile；响度 pyloudnorm。
 - 内置 arm64 静态 `ffmpeg` / `ffprobe`（签名后放入 App 包）。
 - 数据库：每个工作室项目一个 SQLite 文件，由引擎独占写入，App 只通过 API 读写，避免并发冲突。
@@ -407,7 +407,7 @@
 
 - 局域网 WebSocket 服务（默认关闭，开启时必须设置 token），端点见第 10 节。
 - 机器人端可选两种音频路线：Mac 本机播放（默认）；把 PCM 或 Opus 音频流推给机器人端播放。机器人端也可以上传麦克风音频流，复用同一套识别和对话管线。
-- 提供 Python 客户端 SDK（`/sdk/python`，包名暂定 `voicedock_client`），包含：`say(text, voice_id)`、`stream_say(text_iter)`、`listen()`、`converse()`、事件回调和自动重连。附示例脚本。
+- 提供 Python 客户端 SDK（`/sdk/python`，包名暂定 `echo_client`），包含：`say(text, voice_id)`、`stream_say(text_iter)`、`listen()`、`converse()`、事件回调和自动重连。附示例脚本。
 
 ### 9.5 遥测与延迟看板
 
@@ -477,13 +477,13 @@ GET  /v1/jobs/{id}                      通用后台任务进度
 ## 11. 数据模型与磁盘布局
 
 ```
-~/Library/Application Support/VoiceDock/
+~/Library/Application Support/Echo/
   engine/                  Python 虚拟环境
   models/                  模型权重（支持 Hugging Face 与 ModelScope 两个下载源，可切换镜像）
   voices/<voice_id>/       已注册音色（解包后的 .voicepack）
   history.sqlite           听写历史
   logs/                    App 与引擎日志（按天滚动，保留 14 天）
-~/VoiceDock Projects/<项目名>.vdproj/   （位置可设置，建议放在空间大的磁盘）
+~/Echo Projects/<项目名>.vdproj/   （位置可设置，建议放在空间大的磁盘）
   project.sqlite           media / segments / candidates / clips / jobs / datasets 表
   media/<media_id>/        media.json、analysis.flac、master.wav、proxy.mp4、peaks.bin、
                            vocals.wav、accomp.wav、vad.json、diarization.json、transcripts.json

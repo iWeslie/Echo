@@ -1,4 +1,6 @@
-# VoiceDock 文档
+# Echo 文档
+
+项目在 2026-12-11 从 VoiceDock 改名为 Echo。下面带日期的历史文档保留当时的名字，其中的 VoiceDock 就是现在的 Echo；新旧名字对照见 [Handoff/PROGRESS-2026-12-11.md](Handoff/PROGRESS-2026-12-11.md)。
 
 **最新交接入口：[Handoff/HANDOFF-2026-11-11.md](Handoff/HANDOFF-2026-11-11.md)**（当前状态、规矩、命令、未解决问题），以下为历史文档。
 

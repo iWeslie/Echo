@@ -1,6 +1,6 @@
 # App 图标
 
-源文件：`VoiceDock/Resources/AppIcon.icon`（Icon Composer 格式，Xcode 27 直接编译）。
+源文件：`Echo/Resources/AppIcon.icon`（Icon Composer 格式，Xcode 27 直接编译）。
 
 - **图形**：取自听写时的 SiriGlass 波形。蓝、红两个主峰，中间一个绿色小峰，一条细白中线贯穿左右。三色按加色叠加：蓝+红为粉，蓝+绿为青，三色重合处为白。平面定稿（深色底）见 `AppIcon-flat-reference-1024.png`。
 - **图层**：四个 1024 画布的纯白剪影，颜色由 `icon.json` 的填充给出，混合模式都是 `plus-lighter`。
@@ -13,7 +13,7 @@
 
 ```bash
 ICTOOL="/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool"
-"$ICTOOL" VoiceDock/Resources/AppIcon.icon --export-image --output-file out.png \
+"$ICTOOL" Echo/Resources/AppIcon.icon --export-image --output-file out.png \
   --platform macOS --rendition Default --width 1024 --height 1024 --scale 1
 ```
 
@@ -21,14 +21,14 @@ ICTOOL="/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents
 
 ## 菜单栏图标
 
-`VoiceDock/Resources/Assets.xcassets` 里的两个模板图（SVG，随菜单栏自动着色），形状取自 App 图标的三个峰：
+`Echo/Resources/Assets.xcassets` 里的两个模板图（SVG，随菜单栏自动着色），形状取自 App 图标的三个峰：
 
 - `MenuBarWave`（24×16 pt）：待机。
 - `MenuBarWaveActive`（28×18 pt）：正在听写，圆角底块里镂空出波形。
 
-由 `VoiceDockApp.swift` 的 `MenuBarExtra` 按 `capturingDictation` 切换。
+由 `EchoApp.swift` 的 `MenuBarExtra` 按 `capturingDictation` 切换。
 
 ## 旧图标与设计稿
 
 - `Legacy/AppIcon-bars.icon`：上一版蓝紫底声波条加托架图标。`Legacy/` 里另有更早的青绿色图标。
-- `RGB-Waves/`、`Studies-15/`、`VoiceDock-Pulse.icon`：本次改版过程中的设计稿。
+- `RGB-Waves/`、`Studies-15/`、`Echo-Pulse.icon`：本次改版过程中的设计稿。
