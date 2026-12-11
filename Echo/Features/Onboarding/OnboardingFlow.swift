@@ -1,0 +1,146 @@
+import Foundation
+
+/// The first-run guide's steps, in order.
+enum OnboardingStep: Int, CaseIterable, Identifiable {
+  case welcome, models, permissions, tryIt
+
+  var id: Int { rawValue }
+
+  /// The step's short name, for the progress label.
+  var title: String {
+    switch self {
+    case .welcome: "欢迎"
+    case .models: "下载模型"
+    case .permissions: "权限"
+    case .tryIt: "试说一句"
+    }
+  }
+
+  var heading: String {
+    switch self {
+    case .welcome: "欢迎使用 Echo"
+    case .models: "下载模型"
+    case .permissions: "授予权限"
+    case .tryIt: "试说一句"
+    }
+  }
+
+  var subtitle: String {
+    switch self {
+    case .welcome: "开口说，文字就到。一切都在这台 Mac 上完成。"
+    case .models: "下载一次，之后听写、对话和朗读都可以离线使用。"
+    case .permissions: "听写需要下面三项权限，授权后这里会自动更新。"
+    case .tryIt: "对着 Mac 说一句话，文字会出现在下面的输入框里。"
+    }
+  }
+
+  /// How to dictate with the shortcut the person has set.
+  static func tryInstruction(shortcut: String, toggles: Bool) -> String {
+    // A space only where the name meets the sentence with a Latin letter.
+    let lead = shortcut.unicodeScalars.first?.isASCII == true ? " " : ""
+    let trail = shortcut.unicodeScalars.last?.isASCII == true ? " " : ""
+    return toggles
+      ? "按一下\(lead)\(shortcut)\(trail)开始说话，再按一下结束。" : "按住\(lead)\(shortcut)\(trail)说话，松开结束。"
+  }
+
+  var next: OnboardingStep? { OnboardingStep(rawValue: rawValue + 1) }
+  var previous: OnboardingStep? { OnboardingStep(rawValue: rawValue - 1) }
+  var isLast: Bool { next == nil }
+
+  /// The guide never holds anyone back: models and permissions can be finished later,
+  /// so the primary button is enabled on every step.
+  var isNextEnabled: Bool { true }
+
+  var primaryTitle: String { isLast ? "完成" : "继续" }
+}
+
+/// Where the person is in the guide, and whether they are done with it.
+struct OnboardingFlow: Equatable {
+  /// The stored flag that keeps the guide from appearing again.
+  static let seenKey = "welcomed"
+
+  private(set) var step: OnboardingStep
+  /// True once the guide was finished or skipped; the view then stores the flag and closes.
+  private(set) var isSeen = false
+
+  init(step: OnboardingStep = .welcome) { self.step = step }
+
+  /// The primary button: the next step, or the end of the guide on the last one.
+  mutating func advance() {
+    guard step.isNextEnabled, !isSeen else { return }
+    if let next = step.next { step = next } else { isSeen = true }
+  }
+
+  mutating func back() {
+    guard !isSeen, let previous = step.previous else { return }
+    step = previous
+  }
+
+  /// 跳过, available on every step.
+  mutating func skip() { isSeen = true }
+
+  var progressLabel: String { "第 \(step.rawValue + 1) 步，共 \(OnboardingStep.allCases.count) 步" }
+}
+
+/// The three permissions the guide shows. It only reads their state and opens System Settings.
+enum OnboardingPermission: String, CaseIterable, Identifiable {
+  case microphone, monitoring, accessibility
+
+  var id: String { rawValue }
+
+  var title: String {
+    switch self {
+    case .microphone: "麦克风"
+    case .monitoring: "输入监控"
+    case .accessibility: "辅助功能"
+    }
+  }
+
+  var detail: String {
+    switch self {
+    case .microphone: "听你说话，声音只在这台 Mac 上识别。"
+    case .monitoring: "响应听写快捷键。"
+    case .accessibility: "把文字输入到光标所在的位置。"
+    }
+  }
+
+  var icon: String {
+    switch self {
+    case .microphone: "mic"
+    case .monitoring: "keyboard"
+    case .accessibility: "cursorarrow.click"
+    }
+  }
+
+  /// The privacy pane of System Settings, as `PermissionsCenter.open` takes it.
+  var settingsPane: String {
+    switch self {
+    case .microphone: "Microphone"
+    case .monitoring: "ListenEvent"
+    case .accessibility: "Accessibility"
+    }
+  }
+
+  @MainActor func isGranted(_ permissions: PermissionsCenter) -> Bool {
+    switch self {
+    case .microphone: permissions.microphone
+    case .monitoring: permissions.monitoring
+    case .accessibility: permissions.accessibility
+    }
+  }
+}
+
+enum OnboardingReadiness {
+  /// What still stands between the person and a first dictation, as one sentence;
+  /// nil when nothing does.
+  static func missing(granted: Set<OnboardingPermission>, recognitionReady: Bool) -> String? {
+    var parts = OnboardingPermission.allCases.filter { !granted.contains($0) }.map { $0.title + "权限" }
+    if !recognitionReady { parts.append("语音识别模型") }
+    return parts.isEmpty ? nil : "现在还不能听写，缺少：" + parts.joined(separator: "、") + "。"
+  }
+
+  /// The recognition model in use is on disk.
+  static func recognitionReady(_ health: Health?) -> Bool {
+    ModelDownloads.essential(health).contains { $0.role == "asr" && ["installed", "loaded", "loading"].contains($0.state) }
+  }
+}
