@@ -567,7 +567,7 @@ final class LiveDictationTests: XCTestCase {
     store.retainUnwrittenDictation("第二段上下文修正结果", issue: "输入未完成")
     XCTAssertEqual(store.unwrittenDictation, "第一段完整结果\n\n第二段上下文修正结果")
     XCTAssertEqual(NSPasteboard.general.changeCount, systemChangeCount)
-    XCTAssertTrue(store.dictationQueueNotice?.contains("剪贴板未改动") == true)
+    XCTAssertTrue(store.dictationQueueNotice?.contains("剪贴板没有改动") == true)
   }
   func testPlaceholderValueIsNotCountedAsExistingDocumentText() throws {
     let placeholder = "Type your reply..."
