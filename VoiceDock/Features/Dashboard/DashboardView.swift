@@ -152,7 +152,7 @@ struct DashboardView: View {
     VStack(alignment: .leading, spacing: 8) {
       Text(label).font(.callout).foregroundStyle(.secondary)
       HStack(alignment: .firstTextBaseline, spacing: 5) {
-        Text(value).font(.system(size:24,weight:.medium)).monospacedDigit()
+        Text(value).font(.title.weight(.medium)).monospacedDigit()
         Text(unit).foregroundStyle(.secondary)
       }
     }.frame(maxWidth: .infinity, alignment: .leading)

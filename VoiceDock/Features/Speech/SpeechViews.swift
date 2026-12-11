@@ -46,7 +46,7 @@ struct PlaygroundView: View {
             }
           }
         }.padding(.horizontal,24).padding(.top,22).padding(.bottom,14)
-        TextEditor(text:$text).font(.system(size:15)).lineSpacing(6)
+        TextEditor(text:$text).font(.title3).lineSpacing(6)
           .scrollContentBackground(.hidden).padding(12)
           .fieldSurface()
           .padding(.horizontal,24).accessibilityLabel("合成文本")
@@ -96,7 +96,7 @@ struct PlaygroundView: View {
           }
       }.frame(minHeight:130,idealHeight:180,maxHeight:.infinity)
     }
-    .safeAreaInset(edge: .bottom, spacing: 0) {
+    .safeAreaBar(edge: .bottom, spacing: 0) {
       BottomBar {
         if !store.segments.isEmpty {
           Text("\(store.segments.count) 段").monospacedDigit().foregroundStyle(.secondary)
@@ -205,7 +205,7 @@ private struct PlaygroundInspector: View {
       Section("朗读") {
         Label("边生成边播放", systemImage: "waveform.path")
         Label("按完整句子与标点组织停顿", systemImage: "text.alignleft")
-        Text("情绪与腔调跟随所选参考录音。想细调情绪、语气词与声音动作，请用“高级试听”。")
+        Text("情绪与腔调跟随所选参考录音。想细调情绪、语气词与声音动作，请把语音模型切换到 Breeze。")
           .font(.caption).foregroundStyle(.secondary)
       }
       Section("本次合成") {

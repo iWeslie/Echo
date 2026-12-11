@@ -58,7 +58,7 @@ struct SettingsPaneHeading: View {
     HStack(alignment:.center,spacing:14) {
       SettingsSymbol(name:icon,color:color,size:44)
       VStack(alignment:.leading,spacing:5) {
-        Text(title).font(.system(size:20,weight:.semibold))
+        Text(title).font(.title2.weight(.semibold))
         Text(subtitle).font(.callout).foregroundStyle(.secondary)
           .fixedSize(horizontal:false,vertical:true)
       }

@@ -24,7 +24,7 @@ struct StudioView: View {
           StudioProjectView(projectID:selection,initialMode:initialMode).id(selection)
         } else {
           ContentUnavailableView {
-            Label("音色工作室",systemImage:"person.crop.rectangle.stack")
+            Label(Page.studio.title,systemImage:"person.crop.rectangle.stack")
           } description: {
             Text("导入一个视频系列，选取目标声音，核对后制作音色。")
           } actions: {
@@ -33,8 +33,7 @@ struct StudioView: View {
           }
         }
       }.frame(minWidth:0,maxWidth:.infinity,maxHeight:.infinity)
-        .background(AppSurface.canvas)
-        .navigationTitle("音色工作室")
+        .navigationTitle(Page.studio.title)
         .toolbar {
           ToolbarItem(placement:.navigation) {
             Button { query="";choosingProject.toggle() } label: {
@@ -56,12 +55,14 @@ struct StudioView: View {
                       }
                     } icon: { Image(systemName:"folder") }.padding(.vertical,4).tag(project.id)
                   }.listStyle(.inset)
-                  BottomBar {
-                    Button("新建项目…",systemImage:"plus") {
-                      choosingProject=false;store.newProjectRequested=true
+                    .safeAreaBar(edge:.bottom,spacing:0) {
+                      BottomBar {
+                        Button("新建项目…",systemImage:"plus") {
+                          choosingProject=false;store.newProjectRequested=true
+                        }
+                        Spacer()
+                      }
                     }
-                    Spacer()
-                  }
                 }.frame(width:320,height:340)
               }
           }
@@ -606,16 +607,18 @@ struct StudioProjectView: View {
         }
       }.listStyle(.inset(alternatesRowBackgrounds:false))
         .onDeleteCommand { if let item=currentMedia { changeMedia(item,removed:true) } }
-      BottomBar {
-        Button("添加素材…",systemImage:"plus") { pickMedia() }.buttonStyle(.borderless)
-        Spacer(minLength:0)
-        if !removedMedia.isEmpty {
-          Menu { restoreMediaMenu } label: { Image(systemName:"arrow.uturn.backward") }.help("恢复已移除素材")
+        .safeAreaBar(edge:.bottom,spacing:0) {
+          BottomBar {
+            Button("添加素材…",systemImage:"plus") { pickMedia() }.buttonStyle(.borderless)
+            Spacer(minLength:0)
+            if !removedMedia.isEmpty {
+              Menu { restoreMediaMenu } label: { Image(systemName:"arrow.uturn.backward") }.help("恢复已移除素材")
+            }
+            Button("移出项目",systemImage:"trash") { if let item=currentMedia { changeMedia(item,removed:true) } }
+              .labelStyle(.iconOnly).disabled(currentMedia == nil || studioBusy || changingMedia)
+              .help("将所选素材移出项目，保留原视频和选片；可从恢复菜单放回")
+          }
         }
-        Button("移出项目",systemImage:"trash") { if let item=currentMedia { changeMedia(item,removed:true) } }
-          .labelStyle(.iconOnly).disabled(currentMedia == nil || studioBusy || changingMedia)
-          .help("将所选素材移出项目，保留原视频和选片；可从恢复菜单放回")
-      }
     }.frame(minWidth:190,idealWidth:225,maxWidth:290).background(AppSurface.content)
   }
 
@@ -843,10 +846,12 @@ struct StudioProjectView: View {
           selection:$selectedClip,play:{ clip in Task { await play(clip) } },accept:accept,
           reject:{ clip in Task { await patch(clip,["status":"rejected"]) } },edit:edit,
           seed:{ clip in Task { await patch(clip,["seed":clip.seed == 1 ? 0 : 1]) } })
-        BottomBar {
-          Label("已接受 \(accepted.count) 段",systemImage:"checkmark.circle").foregroundStyle(.secondary)
-          Spacer(minLength:0)
-        }
+          .safeAreaBar(edge:.bottom,spacing:0) {
+            BottomBar {
+              Label("已接受 \(accepted.count) 段",systemImage:"checkmark.circle").foregroundStyle(.secondary)
+              Spacer(minLength:0)
+            }
+          }
       }.frame(minWidth:225,idealWidth:280,maxWidth:350).background(AppSurface.content)
       VStack(spacing:0) {
         if let clip=current {
@@ -871,15 +876,17 @@ struct StudioProjectView: View {
               }
             }.padding(24).frame(maxWidth:1180).frame(maxWidth:.infinity)
           }
-          BottomBar {
-            Button(playing ? "暂停" : "播放片段",systemImage:playing ? "pause.fill" : "play.fill") {
-              Task { await play(clip) }
+          .safeAreaBar(edge:.bottom,spacing:0) {
+            BottomBar {
+              Button(playing ? "暂停" : "播放片段",systemImage:playing ? "pause.fill" : "play.fill") {
+                Task { await play(clip) }
+              }
+              Button("拒绝",systemImage:"xmark") { Task { await patch(clip,["status":"rejected"]) } }
+              Spacer(minLength:8)
+              Button("保存并接受",systemImage:"checkmark") { accept(clip) }
+                .buttonStyle(.borderedProminent)
+                .disabled(reviewDraft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
             }
-            Button("拒绝",systemImage:"xmark") { Task { await patch(clip,["status":"rejected"]) } }
-            Spacer(minLength:8)
-            Button("保存并接受",systemImage:"checkmark") { accept(clip) }
-              .buttonStyle(.borderedProminent)
-              .disabled(reviewDraft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
           }
         } else {
           ContentUnavailableView("选择一个片段",systemImage:"play.rectangle",

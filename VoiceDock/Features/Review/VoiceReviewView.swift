@@ -221,7 +221,7 @@ private struct VoiceReviewSentenceRow: View {
           Image(systemName: current && review.playing ? "speaker.wave.2.fill" : "play.circle")
         }.buttonStyle(.borderless).help("从这一句播放")
         Text(sentence.text)
-          .font(.system(size: 15, weight: current ? .semibold : .regular))
+          .font(.title3.weight(current ? .semibold : .regular))
           .foregroundStyle(current ? Color.accentColor : .primary)
           .frame(maxWidth: .infinity, alignment: .leading)
           .contentShape(Rectangle())
@@ -347,7 +347,7 @@ private struct NewVoiceReviewSheet: View {
     VStack(alignment: .leading, spacing: 0) {
       SheetHeader(
         title: "新建听感复核",
-        subtitle: "每组预设连续生成一段音频，使用试听页当前的模型和 Breeze 设置。")
+        subtitle: "每组预设连续生成一段音频，使用朗读页当前的模型和 Breeze 设置。")
       Form {
         Picker("音色", selection: $voice) {
           ForEach(store.voices) { Text($0.name).tag($0.id) }
@@ -369,7 +369,7 @@ private struct NewVoiceReviewSheet: View {
       }.formStyle(.grouped)
       HStack {
         if engine.health == nil { Text("引擎未就绪").font(.caption).foregroundStyle(.secondary) }
-        else if store.synthesizing { Text("试听正在播放，先停止它").font(.caption).foregroundStyle(.secondary) }
+        else if store.synthesizing { Text("朗读正在播放，先停止它").font(.caption).foregroundStyle(.secondary) }
         Spacer()
         Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
         Button("开始生成") {

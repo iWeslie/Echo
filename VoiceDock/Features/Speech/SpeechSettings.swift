@@ -34,7 +34,8 @@ struct SpeechModelPicker: View {
     }
   }
   var body: some View {
-    Picker("语音模型", selection: Binding(get: { store.selectedTTSModel }, set: { value in
+    // 朗读 already has a 语音模型 switch between the two families; this one picks the Qwen variant.
+    Picker(family == .qwen ? "千问版本" : "语音模型", selection: Binding(get: { store.selectedTTSModel }, set: { value in
       Task { await store.selectTTSModel(value) }
     })) {
       ForEach(models) { model in
@@ -45,9 +46,9 @@ struct SpeechModelPicker: View {
         .tag(model.id)
         .selectionDisabled(blocked)
       }
-      // While 高级试听 still holds Breeze, keep the picker's selection valid.
+      // While Breeze is still resident, keep the picker's selection valid.
       if family == .qwen && store.selectedTTSModel == AppState.breezeTTSModel {
-        Text("Breeze（高级试听）").tag(AppState.breezeTTSModel)
+        Text("Breeze").tag(AppState.breezeTTSModel)
       }
     }.disabled(store.switchingSpeechModel || store.trainingBreeze || store.recording || store.synthesizing || store.conversing)
       .accessibilityIdentifier("speechModelPicker")

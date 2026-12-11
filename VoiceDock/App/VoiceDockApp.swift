@@ -65,11 +65,11 @@ import SwiftUI
       CommandMenu("前往") {
         ForEach(
           Array(
-            [Page.dictation, .playground, .advancedPlayground, .converse, .studio, .voices, .review, .dashboard].enumerated()),
+            [Page.dictation, .playground, .converse, .voices, .studio, .review, .dashboard].enumerated()),
           id: \.element.id
         ) {
           index, page in
-          Button(page.rawValue) { store.page = page }.keyboardShortcut(
+          Button(page.title) { store.page = page }.keyboardShortcut(
             KeyEquivalent(Character("\(index + 1)")))
         }
       }
@@ -100,7 +100,6 @@ import SwiftUI
         openWindow(id: "main")
         NSApp.activate(ignoringOtherApps: true)
       }
-      Button("SiriGlass 光效调试…") { SiriGlassTunerWindowController.shared.show() }
       SettingsLink { Text("设置…") }.keyboardShortcut(",")
       Divider()
       Button("退出 VoiceDock") {

@@ -79,7 +79,6 @@ struct SettingsView: View {
         }.scrollContentBackground(.hidden)
       }.frame(maxWidth:720,maxHeight:.infinity)
         .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
-        .background(AppSurface.canvas)
         .navigationTitle(category.title)
     }
     .navigationSplitViewStyle(.balanced)
@@ -408,7 +407,7 @@ struct SettingsView: View {
       ASRModelSection()
       Section("默认语音合成") {
         SpeechModelPicker()
-        Text("对话使用这里选择的模型。试听固定使用千问；Breeze 的全部设置在“高级试听”。")
+        Text("对话使用这里选择的模型。朗读页在页面上方单独选择千问或 Breeze。")
           .font(.caption).foregroundStyle(.secondary)
       }
       Section("内存") {

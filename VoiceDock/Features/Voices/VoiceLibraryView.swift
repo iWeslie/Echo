@@ -81,7 +81,7 @@ struct VoiceLibraryView: View {
       }
       ToolbarSpacer(.fixed)
       ToolbarItemGroup {
-        Button("试听音色", systemImage: "play") { audition() }.help("在试听中打开所选音色").disabled(
+        Button("试听音色", systemImage: "play") { audition() }.help("在朗读中打开所选音色").disabled(
           selected == nil || store.synthesizing || store.conversing)
         Menu {
           Button("设为默认音色") { if let selected { store.selectedVoice = selected.id } }
@@ -123,7 +123,7 @@ struct VoiceLibraryView: View {
     Form {
       Section {
         DetailHeading(title: voice.name, subtitle: "本地参考音色")
-        Button("在试听中打开", systemImage: "play.circle") { audition() }.disabled(
+        Button("在朗读中打开", systemImage: "play.circle") { audition() }.disabled(
           store.synthesizing || store.conversing)
       }
       Section("参考录音") {

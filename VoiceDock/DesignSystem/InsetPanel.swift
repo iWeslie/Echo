@@ -12,10 +12,9 @@ struct InsetPanel<Label: View, Content: View>: View {
       label.font(.headline)
       content
     }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
-      .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-      .overlay {
-        RoundedRectangle(cornerRadius: 10).strokeBorder(.separator.opacity(0.35), lineWidth: 0.5)
-      }
+      // No outline: the fill alone separates the panel, as in a grouped form. Corners are
+      // concentric with the enclosing container and never tighter than the form radius.
+      .background(.quinary, in: ConcentricRectangle(corners: .concentric(minimum: .fixed(10)), isUniform: true))
       .accessibilityElement(children: .contain)
   }
 }

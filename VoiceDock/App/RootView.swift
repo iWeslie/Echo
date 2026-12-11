@@ -67,16 +67,14 @@ struct RootView: View {
         case .studio: EmptyView()
         case .voices: VoiceLibraryView()
         case .review: VoiceReviewView(review: store.voiceReview)
-        case .playground: PlaygroundView()
-        case .advancedPlayground: AdvancedPlaygroundView()
+        case .playground: ReadAloudView()
         case .converse: ConversationView()
         case .dashboard: DashboardView()
         case .settings: SettingsView()
         }
       }
       .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-      .navigationTitle(store.page.rawValue)
-      .background(AppSurface.canvas)
+      .navigationTitle(store.page.title)
     }
     .navigationSplitViewStyle(.balanced)
 
@@ -86,6 +84,7 @@ struct RootView: View {
 struct AppSidebar: View {
   @EnvironmentObject private var store: AppState
   @EnvironmentObject private var engine: EngineClient
+  @AppStorage("sidebarLabExpanded") private var labExpanded = false
   var body: some View {
     List(
       selection: Binding<Page?>(
@@ -94,17 +93,26 @@ struct AppSidebar: View {
       Section("语音") {
         navigationRow(.dictation)
         navigationRow(.playground)
-        navigationRow(.advancedPlayground)
         navigationRow(.converse)
       }
       Section("音色") {
-        navigationRow(.studio)
         navigationRow(.voices)
-        navigationRow(.review)
+        navigationRow(.studio)
       }
-      Section("活动") { navigationRow(.dashboard) }
+      // Development pages stay out of the way until they are wanted.
+      Section("实验室", isExpanded: $labExpanded) {
+        navigationRow(.review)
+        navigationRow(.dashboard)
+        Button { SiriGlassTunerWindowController.shared.show() } label: {
+          Label("光效调试…", systemImage: "sparkles")
+        }.buttonStyle(.plain)
+      }
     }
     .listStyle(.sidebar)
+    .onChange(of: store.page, initial: true) { _, page in
+      // A page reached from the 前往 menu must not be selected inside a collapsed group.
+      if page == .review || page == .dashboard { labExpanded = true }
+    }
     .navigationTitle("VoiceDock")
     .navigationSplitViewColumnWidth(min: 175, ideal: 195, max: 240)
     .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -118,8 +126,10 @@ struct AppSidebar: View {
   }
   private func navigationRow(_ page: Page) -> some View {
     NavigationLink(value: page) {
-      Label(page.rawValue, systemImage: page.icon).badge(page == .voices ? store.voices.count : 0)
+      Label(page.title, systemImage: page.icon).badge(page == .voices ? store.voices.count : 0)
     }.tag(page)
+      // The list selects rows by AXSelectedRows only; give assistive clients a press as well.
+      .accessibilityAction { store.page = page }
   }
 }
 
@@ -128,6 +138,7 @@ struct AppSidebar: View {
 struct EngineStatusButton: View {
   @EnvironmentObject private var store: AppState
   @EnvironmentObject private var engine: EngineClient
+  @Environment(\.appearsActive) private var appearsActive
   @State private var showing = false
   private var running: Bool { store.activeJob?.state == "running" }
   var body: some View {
@@ -139,11 +150,12 @@ struct EngineStatusButton: View {
           Circle().fill(engine.health == nil ? Color.secondary.opacity(0.5) : Color.green)
             .frame(width: 7, height: 7)
         }
-        Text(running ? (store.activeJob?.message ?? "后台任务") : engine.health == nil ? engine.state : "本机引擎已就绪")
+        Text(running ? (store.activeJob?.message ?? "后台任务") : engine.health == nil ? engine.state : "已就绪")
           .font(.caption).foregroundStyle(.secondary).lineLimit(1)
       }.contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .opacity(appearsActive ? 1 : 0.5)
     .help("本地引擎状态").accessibilityLabel("本地引擎状态")
     .popover(isPresented: $showing, arrowEdge: .top) {
       VStack(alignment: .leading, spacing: 14) {
@@ -182,10 +194,7 @@ struct DetailHeading: View {
 struct BottomBar<Content: View>: View {
   @ViewBuilder var content: Content
   var body: some View {
-    VStack(spacing: 0) {
-      Divider()
-      HStack(spacing: 12) { content }.font(.callout).padding(.horizontal, 20).padding(.vertical, 11)
-    }.background(.bar)
+    HStack(spacing: 12) { content }.font(.callout).padding(.horizontal, 20).padding(.vertical, 11)
   }
 }
 

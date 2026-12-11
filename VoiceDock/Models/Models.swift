@@ -200,16 +200,28 @@ struct Metric: Codable, Identifiable, Sendable {
 }
 
 enum Page: String, CaseIterable, Identifiable {
+  // Raw values are identifiers (layout evidence names, saved state); the visible name is `title`.
   case dictation = "听写"
   case studio = "音色工作室"
   case voices = "音色库"
   case review = "听感复核"
   case playground = "试听"
-  case advancedPlayground = "高级试听"
   case converse = "对话"
   case dashboard = "看板"
   case settings = "设置"
   var id: String { rawValue }
+  var title: String {
+    switch self {
+    case .dictation: "听写"
+    case .studio: "工作室"
+    case .voices: "音色库"
+    case .review: "听感复核"
+    case .playground: "朗读"
+    case .converse: "对话"
+    case .dashboard: "性能"
+    case .settings: "设置"
+    }
+  }
   var icon: String {
     switch self {
     case .dictation: "waveform"
@@ -217,25 +229,22 @@ enum Page: String, CaseIterable, Identifiable {
     case .voices: "person.wave.2"
     case .review: "ear"
     case .playground: "play.circle"
-    case .advancedPlayground: "wand.and.stars"
     case .converse: "bubble.left.and.bubble.right"
     case .dashboard: "chart.bar.xaxis"
     case .settings: "gearshape"
     }
   }
-  var caption: String {
-    switch self {
-    case .dictation: "让想法，直接成为文字。"
-    case .studio: "从一段声音，找到独特的表达。"
-    case .voices: "每一种声音，都有自己的位置。"
-    case .review: "逐句听，标出不像本人的地方。"
-    case .playground: "写下一句话，听见它的样子。"
-    case .advancedPlayground: "用 Breeze 细调情绪、语气与声音动作。"
-    case .converse: "从聆听到回应，自然发生。"
-    case .dashboard: "让每一次等待，都清晰可见。"
-    case .settings: "为你的工作方式，调好每一个细节。"
-    }
-  }
+}
+
+/// The two speech models behind the 朗读 page. Raw values are saved in preferences.
+enum ReadAloudModel: String, CaseIterable, Identifiable {
+  case qwen, breeze
+  static let preferenceKey = "readAloudModel"
+  var id: String { rawValue }
+  var title: String { self == .qwen ? "千问" : "Breeze" }
+  /// The one-word character of the model, shown beside its name.
+  var tier: String { self == .qwen ? "标准" : "表现力" }
+  var detail: String { self == .qwen ? "边生成边播放" : "可调情绪和语气，逐句播放" }
 }
 
 struct StableText {

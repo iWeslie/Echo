@@ -94,15 +94,23 @@ final class SystemInterfaceLayoutTests: XCTestCase {
           size:CGSize(width:1180,height:760),dark:dark,path:evidence.appendingPathComponent(name+".png"),expected:mode == "review" ? "Hello" : nil)
         images.append(name)
       }
-      for page in [Page.dictation,.playground,.advancedPlayground,.converse,.voices,.review,.dashboard] {
+      // 朗读 is rendered once per speech model. Image names keep the ids the two separate
+      // pages had, so evidence from before the merge lines up file by file.
+      let pages:[(Page,ReadAloudModel?,String)]=[(.dictation,nil,Page.dictation.id),(.playground,.qwen,Page.playground.id),
+        (.playground,.breeze,"高级试听"),(.converse,nil,Page.converse.id),(.voices,nil,Page.voices.id),
+        (.review,nil,Page.review.id),(.dashboard,nil,Page.dashboard.id)]
+      for (page,model,id) in pages {
         store.page=page
-        // Each speech page loads its own model family on entry; start it in that state so the
+        // Each speech model loads its own family on entry; start it in that state so the
         // isolated engine (which has no models) is never asked to switch.
-        if page == .advancedPlayground { store.selectedTTSModel=AppState.breezeTTSModel }
-        else if page == .playground { store.selectedTTSModel=AppState.recommendedQwenTTSModel }
-        let name="main-\(page.id)-\(theme)"
+        if let model {
+          defaults.set(model.rawValue,forKey:ReadAloudModel.preferenceKey)
+          store.selectedTTSModel = model == .breeze ? AppState.breezeTTSModel : AppState.recommendedQwenTTSModel
+        }
+        let name="main-\(id)-\(theme)"
         try await render(RootView(),store:store,defaults:defaults,
-          size:CGSize(width:1180,height:760),dark:dark,path:evidence.appendingPathComponent(name+".png"),expected:nil)
+          size:CGSize(width:1180,height:760),dark:dark,path:evidence.appendingPathComponent(name+".png"),
+          expected:model == nil ? nil : "语音模型")
         images.append(name)
       }
       // The Breeze panel is taller than the window; render it whole so every section is checked.
@@ -178,8 +186,7 @@ final class SystemInterfaceLayoutTests: XCTestCase {
       debug: DebugModeController(defaults: defaults, directory: temporary.appendingPathComponent("debug")))
     let review = VoiceReviewStore(root: reviews)
     for dark in [false, true] {
-      // RootView normally paints the canvas behind the page.
-      try await render(VoiceReviewView(review: review).background(AppSurface.canvas), store: store, defaults: defaults,
+      try await render(VoiceReviewView(review: review), store: store, defaults: defaults,
         size: CGSize(width: 1000, height: 680), dark: dark,
         path: evidence.appendingPathComponent(dark ? "review-grid-dark.png" : "review-grid-light.png"), expected: "连续播放")
     }
@@ -189,10 +196,14 @@ final class SystemInterfaceLayoutTests: XCTestCase {
 
   @MainActor private func render<V:View>(_ content:V,store:AppState,defaults:UserDefaults,size:CGSize,
       dark:Bool,path:URL,expected:String?) async throws {
+    // Pages no longer paint their own canvas; the window does. Only the hosting view is
+    // captured here, so stand in for the window background behind it.
     let view=NSHostingView(rootView:AnyView(content.environmentObject(store)
       .environmentObject(store.engine).environmentObject(store.permissions).defaultAppStorage(defaults)
       .preferredColorScheme(dark ? .dark : .light)
-      .environment(\.controlActiveState,.active).frame(width:size.width,height:size.height)))
+      .environment(\.controlActiveState,.active).environment(\.appearsActive,true)
+      .frame(width:size.width,height:size.height)
+      .background(Color(nsColor:.windowBackgroundColor))))
     let window=NSWindow(contentRect:CGRect(origin:.zero,size:size),styleMask:[.borderless],backing:.buffered,defer:false)
     window.isReleasedWhenClosed=false
     window.appearance=NSAppearance(named:dark ? .darkAqua : .aqua)

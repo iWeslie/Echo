@@ -204,7 +204,7 @@ private struct VoiceReviewGridCell: View {
 
   private var capsule: some View {
     Text(title)
-      .font(.system(size: 13, weight: playing ? .semibold : .regular))
+      .font(.body.weight(playing ? .semibold : .regular))
       .lineLimit(1).truncationMode(.tail)
       .foregroundStyle(playing ? Color.white : rejected ? Color.secondary : Color.primary)
       .padding(.horizontal, 12)
@@ -301,7 +301,7 @@ private struct VoiceReviewGridCell: View {
       .help(rejected ? "恢复" : "剔除并写原因")
     }
     .buttonStyle(.plain)
-    .font(.system(size: 10, weight: .semibold))
+    .font(.caption.weight(.semibold))
     .background(Capsule().fill(.regularMaterial))
   }
 }

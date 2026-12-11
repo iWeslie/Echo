@@ -29,7 +29,7 @@ struct AdvancedPlaygroundView: View {
         editor.frame(minHeight: 200, idealHeight: 320, maxHeight: .infinity)
         segments.frame(minHeight: 130, idealHeight: 180, maxHeight: .infinity)
       }
-      .safeAreaInset(edge: .bottom, spacing: 0) {
+      .safeAreaBar(edge: .bottom, spacing: 0) {
         BottomBar {
           if generating {
             if let progress = store.bufferedTake.progress {
@@ -93,7 +93,7 @@ struct AdvancedPlaygroundView: View {
           VoicePicker().fixedSize()
         }
       }.padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 14)
-      TextEditor(text: $text).font(.system(size: 15)).lineSpacing(6)
+      TextEditor(text: $text).font(.title3).lineSpacing(6)
         .scrollContentBackground(.hidden).padding(12)
         .fieldSurface()
         .padding(.horizontal, 24).accessibilityLabel("合成文本")
@@ -233,7 +233,7 @@ struct BreezeStudioPanel: View {
           let selected = store.breezeOptions.emotion == emotion.id
           Button { store.breezeOptions.emotion = emotion.id } label: {
             VStack(spacing: 4) {
-              Image(systemName: emotion.symbol).font(.system(size: 17))
+              Image(systemName: emotion.symbol).font(.title2)
               Text(emotion.name).font(.caption)
             }
             .frame(maxWidth: .infinity, minHeight: 50)
