@@ -1001,3 +1001,27 @@ def test_asr_model_choice_is_saved_and_reported_in_health(monkeypatch):
         assert client.get('/v1/health').json()['active_asr'] == 'asr-light'
     finally:
         client.post('/v1/config', json={'asr_model': before})
+
+
+def test_recognition_language_is_saved_and_applied():
+    from echo import asr_language, server
+    before = client.get('/v1/config').json()
+    assert before['asr_language'] == 'zh'
+    try:
+        assert client.post('/v1/config', json={'asr_language': 'en'}).status_code == 200
+        assert client.get('/v1/config').json()['asr_language'] == 'en'
+        assert json.loads(server.CONFIG_PATH.read_text())['asr_language'] == 'en'
+        assert asr_language.forced_language() == 'English'
+        assert client.post('/v1/config', json={'asr_language': 'fr'}).status_code == 400
+        assert asr_language.selected() == 'en'
+    finally:
+        client.post('/v1/config', json={'asr_language': before['asr_language']})
+    assert asr_language.forced_language() == 'Chinese'
+
+
+def test_health_lists_the_english_recognition_models_as_not_downloaded():
+    listed = {item['id']: item for item in client.get('/v1/health').json()['models']}
+    for mid in ['asr-parakeet-en', 'asr-whisper-turbo', 'asr-granite-ctc']:
+        assert listed[mid]['role'] == 'asr' and listed[mid]['state'] == 'missing'
+        assert client.post('/v1/config', json={'asr_model': mid}).status_code == 200
+    assert client.post('/v1/config', json={'asr_model': 'asr-standard'}).status_code == 200

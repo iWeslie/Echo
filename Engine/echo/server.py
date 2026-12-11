@@ -15,6 +15,7 @@ import numpy as np
 import soundfile as sf
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field
 from . import store, studio
 from .models import models, compute, EXECUTOR, INTERACTIVE, download_endpoint
@@ -22,6 +23,7 @@ from .text import SentenceSplitter, clean_text
 from .context_worker_client import worker as correction_worker
 from .memory_usage import MemoryHistory, process_memory
 from .breeze_options import DEFAULTS as BREEZE_DEFAULTS, validate as validate_breeze
+from .localization import language as interface_language, localize, localized_job, localized_models, localized_texts
 MEMORY_HISTORY = None
 _MEMORY_LOCK = threading.Lock()
 _TTS_WARM_UNTIL = 0.0
@@ -37,16 +39,23 @@ class _WarmSpeechGate:
 _TTS_WARM_GATE = _WarmSpeechGate()
 
 TOKEN = os.environ.get("ECHO_TOKEN") or secrets.token_urlsafe(32)
+DEFAULT_SYSTEM_PROMPTS = {
+    "zh-Hans": "你的回答将被直接转成语音。用口语化的短句；先用一句不超过12个字的话直接回应；不要使用Markdown、列表、表情符号或代码块。",
+    "en": "Your answer will be turned directly into speech. Use short, conversational sentences. Start with one sentence of no more than twelve words that answers directly. Don’t use Markdown, lists, emoji, or code blocks.",
+}
 CONFIG = dict(
     llm_model="llm-local",
     asr_model="asr-standard",
+    # What dictation listens for: "zh" is Chinese with English mixed in, "en" is English.
+    asr_language="zh",
     tts_model="tts-standard",
     cleanup_enabled=False,
     history_days=30,
     download_endpoint="https://huggingface.co",
     download_source="huggingface",
     memory_profile="standard",
-    system_prompt="你的回答将被直接转成语音。用口语化的短句；先用一句不超过12个字的话直接回应；不要使用Markdown、列表、表情符号或代码块。",
+    # The default follows the interface language; a saved prompt is the person's own.
+    system_prompt=DEFAULT_SYSTEM_PROMPTS[interface_language()],
     history_enabled=True,
     context_chars=300,
     breeze=dict(BREEZE_DEFAULTS),
@@ -67,6 +76,11 @@ try:
     CONFIG['breeze'] = validate_breeze(CONFIG.get('breeze'))
 except ValueError:
     CONFIG['breeze'] = dict(BREEZE_DEFAULTS)
+from . import asr_language
+try:
+    asr_language.select(CONFIG.get('asr_language'))
+except ValueError:
+    CONFIG['asr_language'] = asr_language.selected()
 
 for role in ["asr", "tts", "llm"]:
     mid = CONFIG.get(role + "_model")
@@ -104,7 +118,7 @@ async def authentication(request: Request, call_next):
         request.headers.get("authorization", ""), f"Bearer {TOKEN}"
     ):
         return JSONResponse(
-            dict(code="UNAUTHORIZED", message="需要本地引擎凭据"), status_code=401
+            dict(code="UNAUTHORIZED", message=localize("需要本地引擎凭据")), status_code=401
         )
     global _ACTIVE_MUTATIONS
     from .project_location import MOVING
@@ -112,13 +126,13 @@ async def authentication(request: Request, call_next):
     if changing:
         with _MUTATION_LOCK:
             if MOVING.is_set() and not (request.url.path.startswith('/v1/jobs/') and request.url.path.endswith('/pause')):
-                return JSONResponse(dict(code="PROJECT_MIGRATING", message="项目目录正在迁移，请稍后再试"), status_code=503)
+                return JSONResponse(dict(code="PROJECT_MIGRATING", message=localize("项目目录正在迁移，请稍后再试")), status_code=503)
             _ACTIVE_MUTATIONS += 1
     try:
         try:
             return await call_next(request)
         except (ValueError, FileNotFoundError) as e:
-            return JSONResponse(dict(code="INVALID_REQUEST", message=str(e)), status_code=400)
+            return JSONResponse(dict(code="INVALID_REQUEST", message=localize(str(e))), status_code=400)
     finally:
         if changing:
             with _MUTATION_LOCK: _ACTIVE_MUTATIONS -= 1
@@ -128,7 +142,19 @@ async def authentication(request: Request, call_next):
 async def invalid(request, exc):
     from starlette.responses import JSONResponse
 
-    return JSONResponse(dict(code="INVALID_REQUEST", message=str(exc)), status_code=400)
+    return JSONResponse(dict(code="INVALID_REQUEST", message=localize(str(exc))), status_code=400)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request, exc):
+    # Same response as FastAPI's own handler; only an engine-written detail is
+    # shown in the interface language.
+    from fastapi.exception_handlers import http_exception_handler
+
+    detail = localize(exc.detail) if isinstance(exc.detail, str) else exc.detail
+    if detail != exc.detail:
+        exc = HTTPException(exc.status_code, detail=detail, headers=exc.headers)
+    return await http_exception_handler(request, exc)
 
 
 @app.get("/v1/health")
@@ -147,7 +173,7 @@ def health():
         status="ok",
         version="0.1.0",
         contract_version="1.0.0",
-        models=catalog,
+        models=localized_models(catalog),
         active_tts=models.active_tts,
         active_asr=models.active_asr,
         memory_mb=physical or resident_mb(round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1048576,1)),
@@ -213,7 +239,7 @@ def maintain_asr_residency():
 
 @app.get("/v1/models")
 def model_list():
-    return models.catalog()
+    return localized_models(models.catalog())
 
 
 def _breeze_training_active():
@@ -240,7 +266,7 @@ async def model_action(mid: str, action: str):
         asyncio.create_task(asyncio.to_thread(work))
     else:
         asyncio.get_running_loop().run_in_executor(EXECUTOR, work)
-    return studio.JOBS[jid]
+    return localized_job(studio.JOBS[jid])
 
 
 def model_work(mid, action, jid):
@@ -287,6 +313,9 @@ def _apply_configuration(payload):
     candidate['breeze'] = validate_breeze(candidate['breeze'])
     candidate["download_endpoint"] = download_endpoint(candidate["download_endpoint"])
     if candidate['download_source'] not in ['huggingface','modelscope']: raise ValueError('无效的模型下载来源')
+    if candidate['asr_language'] not in asr_language.LANGUAGES: raise ValueError('无效的识别语言')
+    if INTERACTIVE.is_set() and candidate['asr_language'] != CONFIG['asr_language']:
+        raise HTTPException(409,detail="请先结束当前听写、合成或对话，再切换识别语言")
     candidate["history_days"] = max(0,min(365,int(candidate["history_days"])))
     for key in ["history_enabled","cleanup_enabled"]:
         if not isinstance(candidate[key],bool): raise ValueError("无效的隐私开关设置")
@@ -299,6 +328,7 @@ def _apply_configuration(payload):
     CONFIG.clear();CONFIG.update(candidate)
     models.download_endpoint = CONFIG["download_endpoint"]
     models.download_source = CONFIG['download_source']
+    asr_language.select(CONFIG['asr_language'])
     for role in ["asr","tts","llm"]: setattr(models,"active_"+role,CONFIG[role+"_model"])
     return configuration()
 
@@ -306,7 +336,8 @@ def _apply_configuration(payload):
 @app.get("/v1/diagnostics")
 def diagnostics():
     from .diagnostics import report
-    return report(models)
+    result = report(models)
+    return dict(result, models=localized_models(result["models"]))
 
 
 @app.post("/v1/diagnostics/export")
@@ -445,7 +476,7 @@ async def run_pipeline(pid: str, payload: dict):
         "pipeline", studio.pipeline, pid, payload["media_id"], payload
     )
     asyncio.create_task(asyncio.to_thread(work))
-    return studio.JOBS[jid]
+    return localized_job(studio.JOBS[jid])
 
 
 @app.post("/v1/projects/{pid}/series/run")
@@ -457,7 +488,7 @@ async def series_run(pid: str, payload: dict):
         validate_references(pid,mids)
     jid,work=studio.start_job('series',series,pid,mids,payload)
     asyncio.create_task(asyncio.to_thread(work))
-    return studio.JOBS[jid]
+    return localized_job(studio.JOBS[jid])
 
 
 @app.get('/v1/projects/{pid}/media/{mid}/timeline')
@@ -489,14 +520,14 @@ async def save_subtitle_region(pid: str,mid: str,payload: dict):
 
 @app.get("/v1/projects/{pid}/jobs")
 def project_jobs(pid: str):
-    return studio.project_jobs(pid)
+    return [localized_job(item) for item in studio.project_jobs(pid)]
 
 
 @app.get("/v1/jobs/{jid}")
 def job(jid: str):
     if jid not in studio.JOBS:
         raise HTTPException(404)
-    return studio.JOBS[jid]
+    return localized_job(studio.JOBS[jid])
 
 
 @app.post("/v1/jobs/{jid}/pause")
@@ -504,7 +535,7 @@ def pause(jid: str):
     if jid not in studio.JOBS:
         raise HTTPException(404)
     studio.JOBS[jid]["cancel"] = True
-    return studio.JOBS[jid]
+    return localized_job(studio.JOBS[jid])
 
 
 @app.get("/v1/projects/{pid}/candidates")
@@ -514,7 +545,7 @@ def candidates(pid: str, status: str = "", limit: int = 200, offset: int = 0):
     with store.project_db(pid) as db:
         result=store.rows(db,"SELECT * FROM candidates WHERE deleted=0 AND "+studio.ACTIVE_CANDIDATES+" AND (?='' OR status=?) ORDER BY score DESC,start_ms LIMIT ? OFFSET ?",
                           (status,status,min(500,max(1,limit)),max(0,offset)))
-    return [dict(row,quality_issues=excluded.get(row['id'],[])) for row in result]
+    return [dict(row,quality_issues=localized_texts(excluded.get(row['id'],[]))) for row in result]
 
 
 @app.patch("/v1/clips/{cid}")
@@ -630,6 +661,8 @@ def review_queue(pid: str):
     path=store.ROOT/'projects'/pid/'review-queue.json'
     value=json.loads(path.read_text()) if path.exists() else dict(matched=False,clip_ids=[])
     value['clip_ids']=[cid for cid in value['clip_ids'] if cid in ids]
+    if isinstance(value.get('excluded'),dict):
+        value['excluded']={cid:localized_texts(issues) for cid,issues in value['excluded'].items()}
     return value
 
 
@@ -682,7 +715,7 @@ async def train_breeze_voice(vid: str, payload: dict):
         except Exception as error:
             studio.JOBS[jid].update(state='error', message=str(error), error=type(error).__name__)
     asyncio.create_task(begin())
-    return studio.JOBS[jid]
+    return localized_job(studio.JOBS[jid])
 
 
 @app.post("/v1/voices/{vid}/export")
@@ -753,7 +786,7 @@ class Events:
                 t_mono_ms=round(time.monotonic()*1000,3), **values))
 
     async def error(self, e):
-        await self.send("error", code=type(e).__name__, message=str(e), retryable=False)
+        await self.send("error", code=type(e).__name__, message=localize(str(e)), retryable=False)
 
 
 async def authorize(ws, token=TOKEN):
@@ -1806,7 +1839,7 @@ async def evaluate(payload: dict):
     store.voice(payload["voice_id"])
     jid, work = studio.start_job("evaluation", evaluate, payload["voice_id"])
     asyncio.create_task(asyncio.to_thread(work))
-    return studio.JOBS[jid]
+    return localized_job(studio.JOBS[jid])
 
 
 async def maintenance():
@@ -1896,7 +1929,7 @@ async def relocate_projects(payload: dict):
     try:
         jid,work=studio.start_job('project-move',migrate)
         asyncio.create_task(asyncio.to_thread(work))
-        return studio.JOBS[jid]
+        return localized_job(studio.JOBS[jid])
     except BaseException:
         MOVING.clear();raise
 
@@ -1936,7 +1969,7 @@ async def diagnostics_check(payload: dict):
     if INTERACTIVE.is_set(): raise HTTPException(409,detail='请先结束当前语音任务，再运行自检')
     jid,work=studio.start_job('self-test',lambda jid:check(models,jid, bool(payload.get('load_models',True))))
     asyncio.create_task(asyncio.to_thread(work))
-    return studio.JOBS[jid]
+    return localized_job(studio.JOBS[jid])
 
 
 @app.post('/v1/projects/{pid}/seeds')

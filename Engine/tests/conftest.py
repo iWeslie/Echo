@@ -4,6 +4,8 @@ import pytest
 
 os.environ["ECHO_DATA"] = tempfile.mkdtemp(prefix="echo-tests-")
 os.environ["ECHO_TOKEN"] = "test-token-private"
+# The tests assert the Chinese source text; test_localization.py switches to English itself.
+os.environ["ECHO_LANGUAGE"] = "zh-Hans"
 
 
 @pytest.fixture(autouse=True)
