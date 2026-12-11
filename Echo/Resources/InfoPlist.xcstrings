@@ -1,0 +1,23 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "NSMicrophoneUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Echo 使用麦克风进行本地听写和对话，听写音频默认不保存。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Echo uses the microphone for dictation and conversation on this Mac. Dictation audio isn’t saved by default."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

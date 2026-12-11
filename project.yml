@@ -35,8 +35,10 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: Echo/Support/Echo-Bridging-Header.h
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        # Interface text lives in Echo/Resources/Localizable.xcstrings (Simplified Chinese only).
-        # After changing interface text, run `python3 Tools/sync_string_catalog.py`.
+        # Interface text lives in Echo/Resources/Localizable.xcstrings: Simplified Chinese is the
+        # source language, written in the code; English is the translation in the catalog.
+        # After changing interface text, run `python3 Tools/sync_string_catalog.py`, then add
+        # the English for anything new.
         SWIFT_EMIT_LOC_STRINGS: YES
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
       configs:
@@ -46,6 +48,10 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: com.weslie.echo.dev
     scheme:
       testTargets: [EchoTests]
+      # Tests read the Chinese interface unless a run asks for another language
+      # (`xcodebuild test -testLanguage en -testRegion US`), whatever the Mac is set to.
+      language: zh-Hans
+      region: CN
   EchoTests:
     type: bundle.unit-test
     platform: macOS
