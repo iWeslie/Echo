@@ -363,6 +363,11 @@ class Models:
             from .downloads import local_path, manifest, mirrored
             alternative = local_path(ROOT, mid) if mirrored(mid) else None
             required = {'allow_patterns': list(manifest(mid)['files'])} if mid == 'tts-breeze' else {}
+            if entry.get("backend") in ("parakeet", "whisper", "granite-ctc"):
+                # Only part of the repository was downloaded; ask for the same part, or the
+                # snapshot is refused as incomplete.
+                from .asr_general import DOWNLOAD_PATTERNS
+                required = {'allow_patterns': DOWNLOAD_PATTERNS}
             path = self.paths.get(mid) or (str(alternative) if alternative and (alternative / '.verified.json').exists() else snapshot_download(
                 entry["repo"], revision=entry["revision"], local_files_only=True, **required
             ))

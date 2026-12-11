@@ -82,6 +82,25 @@ def test_an_english_model_loads_through_its_own_route_and_replaces_the_previous_
     assert models.states["asr-parakeet-en"] == "loaded"
 
 
+def test_a_downloaded_english_model_is_found_again_after_a_restart(monkeypatch, tmp_path):
+    """Only part of the repository is on disk, so the lookup asks for that same part."""
+    import huggingface_hub
+    seen = {}
+
+    def fake(repo, **options):
+        seen.update(repo=repo, **options)
+        return str(tmp_path)
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", fake)
+    monkeypatch.setattr(asr_general, "load", lambda path, backend: SimpleNamespace(backend=backend, path=str(path)))
+    monkeypatch.setattr("echo.memory_usage.configure_cache", lambda: None)
+    models = Models()  # A new engine process: no path remembered from the download.
+    models.load("asr-parakeet-en")
+    assert seen["local_files_only"] is True
+    assert seen["allow_patterns"] == asr_general.DOWNLOAD_PATTERNS
+    assert models.loaded["asr-parakeet-en"].path == str(tmp_path)
+
+
 def test_each_family_is_named_to_the_loader(monkeypatch):
     import mlx_audio.stt.utils as utils
     calls = []
