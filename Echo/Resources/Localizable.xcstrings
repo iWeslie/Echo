@@ -5256,22 +5256,6 @@
         }
       }
     },
-    "只识别英文，体积小。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "English only. A small download."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "只识别英文，体积小。"
-          }
-        }
-      }
-    },
     "只识别英文，速度快。" : {
       "localizations" : {
         "en" : {
@@ -8612,6 +8596,22 @@
         }
       }
     },
+    "开口和这台 Mac 上的模型对话。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Talk with the model on this Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开口和这台 Mac 上的模型对话。"
+          }
+        }
+      }
+    },
     "开口说，文字就到。一切都在这台 Mac 上完成。" : {
       "localizations" : {
         "en" : {
@@ -10368,6 +10368,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "按住开始听写"
+          }
+        }
+      }
+    },
+    "按住快捷键说话，文字输入到光标所在的位置。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold the shortcut and speak. Text appears at the cursor."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住快捷键说话，文字输入到光标所在的位置。"
           }
         }
       }
@@ -15392,6 +15408,22 @@
         }
       }
     },
+    "用你自己的音色把文字读出来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Have text read aloud in your own voice."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用你自己的音色把文字读出来。"
+          }
+        }
+      }
+    },
     "用所选音色打开朗读" : {
       "localizations" : {
         "en" : {
@@ -17976,6 +18008,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "语音引擎正在启动"
+          }
+        }
+      }
+    },
+    "语音引擎没有启动：它的运行环境还没有装好。请在仓库的 Engine 文件夹里运行 uv sync --python 3.12 --extra studio --frozen，然后重新连接语音引擎。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The speech engine didn’t start because its environment isn’t set up. In the repository’s Engine folder, run uv sync --python 3.12 --extra studio --frozen, then reconnect the speech engine."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音引擎没有启动：它的运行环境还没有装好。请在仓库的 Engine 文件夹里运行 uv sync --python 3.12 --extra studio --frozen，然后重新连接语音引擎。"
           }
         }
       }
@@ -20760,6 +20808,22 @@
         }
       }
     },
+    "重新连接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnect"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新连接"
+          }
+        }
+      }
+    },
     "重新连接语音引擎" : {
       "localizations" : {
         "en" : {
@@ -21620,56 +21684,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "（默认）"
-          }
-        }
-      }
-    },
-    "开口和这台 Mac 上的模型对话。" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "开口和这台 Mac 上的模型对话。"
-          }
-        }
-      }
-    },
-    "按住快捷键说话，文字输入到光标所在的位置。" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按住快捷键说话，文字输入到光标所在的位置。"
-          }
-        }
-      }
-    },
-    "用你自己的音色把文字读出来。" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用你自己的音色把文字读出来。"
-          }
-        }
-      }
-    },
-    "语音引擎没有启动：它的运行环境还没有装好。请在仓库的 Engine 文件夹里运行 uv sync --python 3.12 --extra studio --frozen，然后重新连接语音引擎。" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语音引擎没有启动：它的运行环境还没有装好。请在仓库的 Engine 文件夹里运行 uv sync --python 3.12 --extra studio --frozen，然后重新连接语音引擎。"
-          }
-        }
-      }
-    },
-    "重新连接" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新连接"
           }
         }
       }
