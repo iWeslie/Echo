@@ -48,7 +48,7 @@ struct VoiceReviewRejectSheet: View {
   private var header: some View {
     HStack(alignment: .top, spacing: 12) {
       VStack(alignment: .leading, spacing: 4) {
-        Text("为什么不喜欢这条？").font(.title3.weight(.semibold))
+        Text("为什么\(VoiceReviewAction.reject.title)这一条？").font(.title3.weight(.semibold))
         Text(sentence.text).font(.body)
         Text([groupName, "第 \(sentence.index + 1) 条"].compactMap { $0 }.joined(separator: " · "))
           .font(.caption).foregroundStyle(.secondary)
@@ -89,16 +89,16 @@ struct VoiceReviewRejectSheet: View {
 
   private var footer: some View {
     HStack {
-      Button("恢复这一条") {
+      Button(VoiceReviewAction.reject.title(active: true)) {
         review.setVerdict(sentence.index, nil)
         dismiss()
       }
-      .help("不剔除了")
+      .help("把这一条放回网格")
       Spacer()
       Text("已选 \(selected.count) 项").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
       Button("稍后再写") { dismiss() }
         .keyboardShortcut(.cancelAction)
-        .help("先剔除，原因以后从右键菜单补")
+        .help("先\(VoiceReviewAction.reject.title)，原因以后从右键菜单补")
       Button("完成") {
         review.setRejectDetails(sentence.index, reasons: ordered, severity: severity, note: other)
         dismiss()

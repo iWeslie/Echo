@@ -77,6 +77,41 @@ struct VoiceReviewMark: Codable, Equatable, Sendable {
   var hasRejectDetails: Bool { !(reasons ?? []).isEmpty || severity != nil || !note.isEmpty }
 }
 
+/// The three things a listener can do to a sentence or clip, with the one name and the
+/// one symbol each has everywhere on the review page. Display only: what is stored
+/// (`problem`, "like", "reject") stays in VoiceReviewMark.
+enum VoiceReviewAction: String, CaseIterable, Sendable {
+  case flag, like, reject
+
+  var title: String {
+    switch self {
+    case .flag: "标记"
+    case .like: "喜欢"
+    case .reject: "剔除"
+    }
+  }
+
+  /// The outline symbol; the active state uses its filled variant.
+  var symbol: String {
+    switch self {
+    case .flag: "flag"
+    case .like: "heart"
+    case .reject: "xmark.circle"
+    }
+  }
+
+  func symbol(active: Bool) -> String { active ? symbol + ".fill" : symbol }
+
+  /// What the control does next: the action itself, or taking it back.
+  func title(active: Bool) -> String { active ? "取消" + title : title }
+
+  /// The state of a sentence or clip the action was applied to, e.g. 已剔除.
+  var appliedTitle: String { "已" + title }
+
+  /// A total in the run list or a header, e.g. "剔除 3 条".
+  func summary(_ count: Int, unit: String) -> String { "\(title) \(count) \(unit)" }
+}
+
 /// Why a grid clip was rejected: categories × reasons and the severity scale,
 /// from Resources/VoiceReviewReasons.json (also read by Tools/voice_review_reasons.py).
 struct VoiceReviewReasons: Codable, Sendable {

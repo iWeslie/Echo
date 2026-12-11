@@ -3,9 +3,9 @@ import SwiftUI
 
 /// Dense grid for runs of many short clips (source "grid"): one capsule per clip,
 /// sectioned by group. Click to hear a clip; like or reject it from hover buttons or
-/// the context menu. Rejecting opens the reason sheet (VoiceReviewReasons.json:
-/// what went wrong where, a 1–5 severity and 其他原因). Rejected clips leave the grid
-/// unless 显示已剔除 is on.
+/// the context menu, named and drawn as VoiceReviewAction says. Rejecting opens the
+/// reason sheet (VoiceReviewReasons.json: what went wrong where, a 1–5 severity and
+/// 其他原因). Rejected clips leave the grid unless 显示已剔除 is on.
 struct VoiceReviewGridDetail: View {
   @ObservedObject var review: VoiceReviewStore
   let run: VoiceReviewRun
@@ -28,9 +28,14 @@ struct VoiceReviewGridDetail: View {
       Divider()
       if sections.isEmpty {
         ContentUnavailableView {
-          Label(run.sentences.isEmpty ? "没有片段" : "片段都已剔除", systemImage: "square.grid.3x3")
+          Label(
+            run.sentences.isEmpty ? "没有片段" : "片段都\(VoiceReviewAction.reject.appliedTitle)",
+            systemImage: "square.grid.3x3")
         } description: {
-          Text(run.sentences.isEmpty ? "这次复核里没有可试听的片段。" : "打开“显示已剔除”可以查看并恢复。")
+          Text(
+            run.sentences.isEmpty
+              ? "这次复核里没有可试听的片段。"
+              : "打开“显示\(VoiceReviewAction.reject.appliedTitle)”可以查看，也可以\(VoiceReviewAction.reject.title(active: true))。")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
@@ -63,18 +68,22 @@ struct VoiceReviewGridDetail: View {
     HStack(alignment: .firstTextBaseline) {
       VStack(alignment: .leading, spacing: 4) {
         Text(run.title).font(.title3.weight(.semibold))
-        Text("\(run.voice_name) · 网格试听 · \(localTimestamp(run.created_at)) · 点一下试听，悬停或右键标记")
+        Text(
+          "\(run.voice_name) · 网格试听 · \(localTimestamp(run.created_at)) · 点一下试听，悬停或右键选择\(VoiceReviewAction.like.title)或\(VoiceReviewAction.reject.title)"
+        )
           .font(.caption).foregroundStyle(.secondary).lineLimit(1)
       }
       Spacer()
-      Text("共 \(run.sentences.count) 条 · 喜欢 \(counts.likes) · 剔除 \(counts.rejects)（已写原因 \(counts.explained)）")
+      Text(
+        "共 \(run.sentences.count) 条 · \(VoiceReviewAction.like.title) \(counts.likes) · \(VoiceReviewAction.reject.title) \(counts.rejects)（已写原因 \(counts.explained)）"
+      )
         .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
       Button {
         NSWorkspace.shared.activateFileViewerSelecting([
           review.root.appendingPathComponent(run.id).appendingPathComponent(run.audio)
         ])
       } label: { Image(systemName: "folder") }
-        .buttonStyle(.borderless).help("在访达中显示")
+        .buttonStyle(.borderless).help("在访达中显示").accessibilityLabel("在访达中显示")
     }
   }
 
@@ -91,7 +100,7 @@ struct VoiceReviewGridDetail: View {
         }
         .buttonStyle(.borderedProminent)
         .disabled(review.autoplayQueue.isEmpty)
-        .help("按顺序播放所有未剔除的片段，每条之间停顿片刻")
+        .help("按顺序播放所有没有\(VoiceReviewAction.reject.title)的片段，每条之间停顿片刻（空格）")
       }
       if let index = review.clipIndex, review.playing || review.autoplaying,
         let sentence = run.sentences.first(where: { $0.index == index })
@@ -100,11 +109,11 @@ struct VoiceReviewGridDetail: View {
           .font(.callout).foregroundStyle(Color.accentColor).lineLimit(1)
       }
       Spacer()
-      Toggle("显示已剔除 (\(counts.rejects))", isOn: $showRejected)
+      Toggle("显示\(VoiceReviewAction.reject.appliedTitle)（\(counts.rejects)）", isOn: $showRejected)
         .toggleStyle(.checkbox)
         .disabled(counts.rejects == 0 && !showRejected)
-        .help("把剔除的片段淡显出来，可以恢复")
-      Text("空格 播放/暂停").font(.caption).foregroundStyle(.tertiary)
+        .help("淡显\(VoiceReviewAction.reject.appliedTitle)的片段，可以\(VoiceReviewAction.reject.title(active: true))")
+      Text("空格 播放或暂停").font(.caption).foregroundStyle(.tertiary)
     }
     .controlSize(.regular)
   }
@@ -146,7 +155,7 @@ struct VoiceReviewGridDetail: View {
         .padding(.horizontal, 7).padding(.vertical, 1)
         .background(Capsule().fill(.quaternary))
       if showRejected && section.rejected > 0 {
-        Text("已剔除 \(section.rejected)").font(.caption).foregroundStyle(.tertiary)
+        Text("\(VoiceReviewAction.reject.appliedTitle) \(section.rejected)").font(.caption).foregroundStyle(.tertiary)
       }
       Spacer()
     }
@@ -234,7 +243,7 @@ private struct VoiceReviewGridCell: View {
           .offset(x: 2, y: -5)
           .accessibilityHidden(true)
       } else if liked {
-        Image(systemName: "heart.fill")
+        Image(systemName: VoiceReviewAction.like.symbol(active: true))
           .font(.system(size: 8, weight: .bold)).foregroundStyle(.pink)
           .padding(3)
           .background(Circle().fill(AppSurface.canvas))
@@ -247,9 +256,9 @@ private struct VoiceReviewGridCell: View {
 
   private var accessibilityText: String {
     var text = sentence.text
-    if liked { text += "，喜欢" }
-    if rejected { text += "，已剔除" }
-    if !reasonSummary.isEmpty { text += "，原因：" + reasonSummary }
+    if liked { text += "，" + VoiceReviewAction.like.appliedTitle }
+    if rejected { text += "，" + VoiceReviewAction.reject.appliedTitle }
+    if !reasonSummary.isEmpty { text += "，\(VoiceReviewAction.reject.title)原因：" + reasonSummary }
     return text
   }
 
@@ -258,24 +267,31 @@ private struct VoiceReviewGridCell: View {
       .contentShape(Capsule())
       .onTapGesture(perform: play)
       .onHover { hovering = $0 }
-      .help(reasonSummary.isEmpty ? sentence.text : sentence.text + "\n剔除原因：" + reasonSummary)
+      .help(
+        reasonSummary.isEmpty
+          ? sentence.text : sentence.text + "\n\(VoiceReviewAction.reject.title)原因：" + reasonSummary)
       .contextMenu { menu }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(accessibilityText)
       .accessibilityAddTraits(.isButton)
       .accessibilityAction { play() }
-      .accessibilityAction(named: liked ? "取消喜欢" : "喜欢") { like() }
-      .accessibilityAction(named: rejected ? "恢复" : "剔除") { reject() }
-      .accessibilityAction(named: "剔除原因") { explain() }
+      .accessibilityAction(named: VoiceReviewAction.like.title(active: liked)) { like() }
+      .accessibilityAction(named: VoiceReviewAction.reject.title(active: rejected)) { reject() }
+      .accessibilityAction(named: "修改\(VoiceReviewAction.reject.title)原因") { explain() }
   }
 
   @ViewBuilder private var menu: some View {
     Button("试听") { play() }
     Divider()
-    Button(liked ? "取消喜欢" : "喜欢", systemImage: liked ? "heart.slash" : "heart") { like() }
-    Button(rejected ? "恢复" : "剔除…", systemImage: rejected ? "arrow.uturn.backward" : "xmark") { reject() }
+    let like = VoiceReviewAction.like
+    let reject = VoiceReviewAction.reject
+    Button(like.title(active: liked), systemImage: like.symbol(active: liked)) { self.like() }
+    // Rejecting opens the reason sheet, hence the ellipsis.
+    Button(rejected ? reject.title(active: true) : reject.title + "…", systemImage: reject.symbol(active: rejected)) {
+      self.reject()
+    }
     if rejected {
-      Button("修改剔除原因…", systemImage: "list.bullet.clipboard") { explain() }
+      Button("修改\(reject.title)原因…", systemImage: "list.bullet.clipboard") { explain() }
     }
   }
 
@@ -288,17 +304,19 @@ private struct VoiceReviewGridCell: View {
   private var actions: some View {
     HStack(spacing: 0) {
       Button(action: like) {
-        Image(systemName: liked ? "heart.fill" : "heart")
+        Image(systemName: VoiceReviewAction.like.symbol(active: liked))
           .foregroundStyle(liked ? Color.pink : Color.secondary)
           .frame(width: 20, height: 20)
       }
-      .help(liked ? "取消喜欢" : "喜欢")
+      .help(VoiceReviewAction.like.title(active: liked))
+      .accessibilityLabel(VoiceReviewAction.like.title(active: liked))
       Button(action: reject) {
-        Image(systemName: rejected ? "arrow.uturn.backward" : "xmark")
+        Image(systemName: VoiceReviewAction.reject.symbol(active: rejected))
           .foregroundStyle(.secondary)
           .frame(width: 20, height: 20)
       }
-      .help(rejected ? "恢复" : "剔除并写原因")
+      .help(rejected ? VoiceReviewAction.reject.title(active: true) : VoiceReviewAction.reject.title + "，并写下原因")
+      .accessibilityLabel(VoiceReviewAction.reject.title(active: rejected))
     }
     .buttonStyle(.plain)
     .font(.caption.weight(.semibold))

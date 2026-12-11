@@ -42,7 +42,8 @@ struct VoiceReviewView: View {
         Text("复核记录").font(.headline)
         Spacer()
         Button { creating = true } label: { Image(systemName: "plus") }
-          .buttonStyle(.borderless).help("新建复核").disabled(review.generating != nil)
+          .buttonStyle(.borderless).help("新建复核…").accessibilityLabel("新建复核")
+          .disabled(review.generating != nil)
       }.padding(.horizontal, 14).padding(.vertical, 12)
       if let status = review.generating {
         VStack(alignment: .leading, spacing: 6) {
@@ -63,7 +64,7 @@ struct VoiceReviewView: View {
         // tools/station-tts) get their own section; a flag there means "drop this clip".
         let material = review.runs.filter(\.isMaterial)
         if !material.isEmpty {
-          Section("原声素材审核") { ForEach(material) { runRow($0) } }
+          Section("原声素材核对") { ForEach(material) { runRow($0) } }
         }
         Section("听感复核") { ForEach(review.runs.filter { !$0.isMaterial }) { runRow($0) } }
       }
@@ -78,6 +79,7 @@ struct VoiceReviewView: View {
 
   private func runRow(_ run: VoiceReviewRun) -> some View {
     let counts = review.counts(run)
+    let unit = run.isMaterial ? "段" : run.isGrid ? "条" : "句"
     return VStack(alignment: .leading, spacing: 3) {
       HStack(spacing: 6) {
         if run.isGrid {
@@ -86,22 +88,21 @@ struct VoiceReviewView: View {
         }
         Text(run.title).fontWeight(.medium).lineLimit(1)
         Spacer()
-        if counts.problems > 0 {
-          Label("\(counts.problems)", systemImage: "flag.fill").labelStyle(.titleAndIcon)
-            .font(.caption).foregroundStyle(.red)
-        }
-        if counts.likes > 0 {
-          Label("\(counts.likes)", systemImage: "heart.fill").labelStyle(.titleAndIcon)
-            .font(.caption).foregroundStyle(.pink).help("喜欢 \(counts.likes) 条")
-        }
-        if counts.rejects > 0 {
-          Label("\(counts.rejects)", systemImage: "xmark").labelStyle(.titleAndIcon)
-            .font(.caption).foregroundStyle(.secondary).help("剔除 \(counts.rejects) 条")
-        }
+        if counts.problems > 0 { total(.flag, counts.problems, unit: unit).foregroundStyle(.red) }
+        if counts.likes > 0 { total(.like, counts.likes, unit: unit).foregroundStyle(.pink) }
+        if counts.rejects > 0 { total(.reject, counts.rejects, unit: unit).foregroundStyle(.secondary) }
       }
-      Text("\(run.voice_name) · \(run.sentences.count) \(run.isMaterial ? "段" : run.isGrid ? "条" : "句") · \(localTimestamp(run.created_at))")
+      Text("\(run.voice_name) · \(run.sentences.count) \(unit) · \(localTimestamp(run.created_at))")
         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
     }.padding(.vertical, 3).tag(run.id)
+  }
+
+  /// How many sentences or clips of a run carry one of the three actions.
+  private func total(_ action: VoiceReviewAction, _ count: Int, unit: String) -> some View {
+    Label("\(count)", systemImage: action.symbol(active: true)).labelStyle(.titleAndIcon)
+      .font(.caption)
+      .help(action.summary(count, unit: unit))
+      .accessibilityLabel(action.summary(count, unit: unit))
   }
 }
 
@@ -141,7 +142,7 @@ private struct VoiceReviewDetail: View {
         Text(run.title).font(.title3.weight(.semibold))
         Text(
           run.isMaterial
-            ? "\(run.voice_name) · 原声素材 · \(localTimestamp(run.created_at)) · 标记 = 不要这一段"
+            ? "\(run.voice_name) · 原声素材 · \(localTimestamp(run.created_at)) · \(VoiceReviewAction.flag.title)表示不要这一段"
             : "\(run.voice_name) · \(run.model == "tts-breeze" ? "Breeze" : run.model)"
               + (run.seed.map { " · 种子 \($0)" } ?? "")
               + " · \(localTimestamp(run.created_at))"
@@ -149,14 +150,17 @@ private struct VoiceReviewDetail: View {
         ).font(.caption).foregroundStyle(.secondary)
       }
       Spacer()
-      Text(problems > 0 ? "已标记 \(problems) 句" : "未标记")
+      Text(
+        problems > 0
+          ? "\(VoiceReviewAction.flag.appliedTitle) \(problems) \(run.isMaterial ? "段" : "句")"
+          : "未\(VoiceReviewAction.flag.title)")
         .font(.callout).foregroundStyle(problems > 0 ? .red : .secondary)
       Button {
         NSWorkspace.shared.activateFileViewerSelecting([
           review.root.appendingPathComponent(run.id).appendingPathComponent(run.audio)
         ])
       } label: { Image(systemName: "folder") }
-        .buttonStyle(.borderless).help("在访达中显示")
+        .buttonStyle(.borderless).help("在访达中显示").accessibilityLabel("在访达中显示")
     }
   }
 
@@ -174,8 +178,8 @@ private struct VoiceReviewDetail: View {
         .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
       Spacer()
       Toggle("只播当前句", isOn: $review.singleSentence).toggleStyle(.checkbox)
-        .help("点句子或按上一句/下一句时，播完这一句就停")
-      Text("F 标记当前句").font(.caption).foregroundStyle(.tertiary)
+        .help("点句子或按上一句、下一句时，播完这一句就停")
+      Text("F \(VoiceReviewAction.flag.title)当前句").font(.caption).foregroundStyle(.tertiary)
     }
     .buttonStyle(.borderless)
     .controlSize(.large)
@@ -219,7 +223,7 @@ private struct VoiceReviewSentenceRow: View {
           .foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
         Button { review.playSentence(sentence.index) } label: {
           Image(systemName: current && review.playing ? "speaker.wave.2.fill" : "play.circle")
-        }.buttonStyle(.borderless).help("从这一句播放")
+        }.buttonStyle(.borderless).help("从这一句播放").accessibilityLabel("从这一句播放")
         Text(sentence.text)
           .font(.title3.weight(current ? .semibold : .regular))
           .foregroundStyle(current ? Color.accentColor : .primary)
@@ -229,11 +233,14 @@ private struct VoiceReviewSentenceRow: View {
         Text(String(format: "%.1f s", sentence.end - sentence.start))
           .font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
         Toggle(isOn: Binding(get: { problem }, set: { review.setProblem(sentence.index, $0) })) {
-          Label("有问题", systemImage: problem ? "flag.fill" : "flag")
+          Label(VoiceReviewAction.flag.title, systemImage: VoiceReviewAction.flag.symbol(active: problem))
         }
         .toggleStyle(.button)
         .tint(problem ? .red : nil)
-        .help("这一句听起来不像本人，或有其他问题")
+        .help(
+          problem
+            ? VoiceReviewAction.flag.title(active: true)
+            : "\(VoiceReviewAction.flag.title)这一句：听起来不像本人，或有其他问题")
       }
       if problem {
         TextField("备注（可选）：比如“后半句换人”“语气不对”", text: $note)
@@ -367,9 +374,9 @@ private struct NewVoiceReviewSheet: View {
           }
         }
       }.formStyle(.grouped)
-      HStack {
-        if engine.health == nil { Text("引擎未就绪").font(.caption).foregroundStyle(.secondary) }
-        else if store.synthesizing { Text("朗读正在播放，先停止它").font(.caption).foregroundStyle(.secondary) }
+      BottomBar {
+        if engine.health == nil { Text("语音引擎还没准备好。").foregroundStyle(.secondary) }
+        else if store.synthesizing { Text("朗读正在播放，请先停止。").foregroundStyle(.secondary) }
         Spacer()
         Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
         Button("开始生成") {
@@ -382,7 +389,7 @@ private struct NewVoiceReviewSheet: View {
         }
         .keyboardShortcut(.defaultAction)
         .disabled(voice.isEmpty || chosen.isEmpty || engine.health == nil || store.synthesizing)
-      }.padding(20)
+      }
     }
     .frame(width: 480, height: 520)
     .onAppear {
