@@ -42,20 +42,44 @@ Docs/                    交接、产品规格、ADR、工程记录、许可证�
 | `Artifacts/` | 历史 QA 证据（文本/截图）、测试夹具音频、当前训练集与候选。旧文档里的 `outputs/qa/…` 对应这里的 `Artifacts/qa/…`。 |
 | `Build/` | 构建产物：DerivedData、打包后的 App、FFmpeg 运行时、SubtitleOCR。仅构建缓存可按需重建。 |
 
-## 开发
+## 从零开始（一台没装过 Echo 的 Mac）
 
-需要 Xcode 27、XcodeGen、uv。实验、训练和测试合成须静音并使用隔离目录。单独运行工具时显式设置 `ECHO_DATA`，训练时将 `HF_HOME` 设为该目录下的 `models/huggingface`。默认使用 `Build/TestData/` 的工具按需准备模型和样本；支持指定路径的工具也可以使用其他隔离目录。
+需要 Apple Silicon、macOS 27、Xcode 27（含命令行工具）和 Homebrew。仓库里没有模型、音色和签名身份，下面的步骤都不需要它们。
 
 ```sh
-# 引擎
-cd Engine
-uv sync --python 3.12 --extra studio --frozen
-MEDIA="/Applications/Echo.app/Contents/Resources"
-ECHO_FFMPEG="$MEDIA/Bin/ffmpeg" ECHO_FFPROBE="$MEDIA/Bin/ffprobe" \
-  ECHO_OPUS="$MEDIA/Libraries/libopus.0.dylib" PATH="$MEDIA/Bin:$PATH" uv run pytest -q
+brew install xcodegen uv opus
+
+# 引擎的 Python 环境（下载约 1 GB 的依赖）
+(cd Engine && uv sync --python 3.12 --extra studio --frozen)
+
+# App 自带的 LGPL FFmpeg，约 2 分钟
+python3 Scripts/build_ffmpeg.py
+
+# 打包成 Build/Echo.app；数据放在 ~/Library/Application Support/Echo
+python3 Scripts/package.py --ad-hoc-sign --data-root ""
+python3 Scripts/verify_package.py
+open Build/Echo.app
+```
+
+第一次打开会出现四步引导：
+
+1. **下载模型**：语音识别、对话、语音合成和语音活动检测，共约 6.7 GB，从 Hugging Face 下载，可以在“设置 > 模型”里换成 ModelScope 或镜像地址。只想听写的话，只需要语音识别（约 1.9 GB，或 0.7 GB 的小模型）。
+2. **权限**：麦克风由 App 询问一次；输入监控和辅助功能要在“系统设置 > 隐私与安全性”里手动打开。三项都打开之前，全局 Fn 听写不会生效。
+3. **朗读和对话需要先有一个音色**：仓库和安装包都不带音色，在“音色库”里录一段或导入一段清晰的录音即可创建。
+
+`--ad-hoc-sign` 的签名只对这一次构建有效，重新打包后 macOS 会把它当成另一个 App，三项权限要重新授予。想让构建产物和已安装的 Echo 完全分开（设置、钥匙串、权限都不共用），加 `--bundle-identifier com.example.echo.test`。
+
+## 开发
+
+日常开发直接在 Xcode 里运行 Debug 构建：它用 `Engine/.venv` 里的引擎和 `Build/TestData/` 里的数据，所以要先完成上面的 `uv sync`；没有这个环境时，App 左下角的引擎状态会提示要运行的命令。需要工作室的视频导入时再运行 `Scripts/build_ffmpeg.py`。实验、训练和测试合成须静音并使用隔离目录。单独运行工具时显式设置 `ECHO_DATA`，训练时将 `HF_HOME` 设为该目录下的 `models/huggingface`。默认使用 `Build/TestData/` 的工具按需准备模型和样本；支持指定路径的工具也可以使用其他隔离目录。
+
+```sh
+# 引擎测试（用上面编出的 FFmpeg 和 Homebrew 的 Opus）
+MEDIA="$PWD/Build/ffmpeg-runtime/bin"
+(cd Engine && ECHO_FFMPEG="$MEDIA/ffmpeg" ECHO_FFPROBE="$MEDIA/ffprobe" \
+  ECHO_OPUS=/opt/homebrew/lib/libopus.0.dylib PATH="$MEDIA:$PATH" uv run pytest -q)
 
 # App
-cd ..
 xcodegen generate
 xcodebuild -project Echo.xcodeproj -scheme Echo -configuration Debug \
   -derivedDataPath Build/DerivedData CODE_SIGNING_ALLOWED=NO test
@@ -63,7 +87,7 @@ xcodebuild -project Echo.xcodeproj -scheme Echo -configuration Debug \
 
 Debug 构建的 Bundle ID 是 `com.weslie.echo.dev`，与已安装的 `/Applications/Echo.app`（`com.weslie.echo`）分开保存偏好设置、钥匙串条目与系统权限，可以同时运行而互不干扰。开发版没有输入监控/辅助功能授权时，全局 Fn 听写不会生效，这是预期行为。
 
-打包：`python3 Scripts/package.py --reuse-runtime --build-version <版本号>`（需要先运行 `Scripts/build_ffmpeg.py`）。固定本机签名身份不在仓库内，需要时用 `ECHO_SIGNING_DIR` 指向原机器的 `.signing/` 目录。当前只有本机签名，不是 Developer ID 公证发布。
+作者本机的打包：`python3 Scripts/package.py --reuse-runtime --build-version <版本号>`，数据写在仓库的 `Assets/`，用 `.signing/` 里的固定本机签名身份签名，系统权限在更新后保留。这个身份不在仓库内，其他 Mac 用上一节的 `--ad-hoc-sign`。当前没有 Developer ID 签名和公证：从网上下载的安装包第一次打开会被 macOS 拦下，需要在“系统设置 > 隐私与安全性”里点“仍要打开”。
 
 ## SiriGlass 光效调试
 
