@@ -202,26 +202,21 @@ struct Metric: Codable, Identifiable, Sendable {
 enum Page: String, CaseIterable, Identifiable {
   /// Development pages, kept in the sidebar's collapsible 实验室 group.
   var isLab: Bool { self == .review || self == .dashboard }
-  // Raw values are identifiers (layout evidence names, saved state); the visible name is `title`.
-  case dictation = "听写"
-  case studio = "音色工作室"
-  case voices = "音色库"
-  case review = "听感复核"
-  case playground = "试听"
-  case converse = "对话"
-  case dashboard = "看板"
-  case settings = "设置"
+  // Raw values are stable identifiers (layout evidence names); the visible name is `title`.
+  case dictation, studio, voices, review
+  case playground = "readAloud"
+  case converse, dashboard, settings
   var id: String { rawValue }
   var title: String {
     switch self {
-    case .dictation: "听写"
+    case .dictation: String(localized: "听写")
     case .studio: String(localized: "工作室")
-    case .voices: "音色库"
-    case .review: "听感复核"
+    case .voices: String(localized: "音色库")
+    case .review: String(localized: "听感复核")
     case .playground: String(localized: "朗读")
-    case .converse: "对话"
+    case .converse: String(localized: "对话")
     case .dashboard: String(localized: "性能")
-    case .settings: "设置"
+    case .settings: String(localized: "设置")
     }
   }
   var icon: String {

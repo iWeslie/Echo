@@ -97,7 +97,7 @@ final class SystemInterfaceLayoutTests: XCTestCase {
       // 朗读 is rendered once per speech model. Image names keep the ids the two separate
       // pages had, so evidence from before the merge lines up file by file.
       let pages:[(Page,ReadAloudModel?,String)]=[(.dictation,nil,Page.dictation.id),(.playground,.qwen,Page.playground.id),
-        (.playground,.breeze,"高级试听"),(.converse,nil,Page.converse.id),(.voices,nil,Page.voices.id),
+        (.playground,.breeze,"readAloud-breeze"),(.converse,nil,Page.converse.id),(.voices,nil,Page.voices.id),
         (.review,nil,Page.review.id),(.dashboard,nil,Page.dashboard.id)]
       for (page,model,id) in pages {
         store.page=page

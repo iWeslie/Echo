@@ -9,7 +9,9 @@ import XCTest
 final class NavigationTests: XCTestCase {
   func testPageIdentifiersStayWhileVisibleNamesChange() {
     // Identifiers name layout evidence and must not follow the wording.
-    XCTAssertEqual(Page.allCases.map(\.id), ["听写", "音色工作室", "音色库", "听感复核", "试听", "对话", "看板", "设置"])
+    XCTAssertEqual(Page.allCases.map(\.id),
+      ["dictation", "studio", "voices", "review", "readAloud", "converse", "dashboard", "settings"])
+    XCTAssertEqual(Page.settings.title, "设置")
     XCTAssertEqual(Page.dictation.title, "听写")
     XCTAssertEqual(Page.playground.title, "朗读")
     XCTAssertEqual(Page.converse.title, "对话")
