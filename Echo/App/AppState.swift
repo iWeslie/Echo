@@ -449,7 +449,7 @@ import SwiftUI
     }
   }
   static let breezeTTSModel = "tts-breeze"
-  /// The Qwen model the 试听 page defaults to (Tools/qwen_stream_bench.py, 2026-11-02, weslie2 on an
+  /// The Qwen model the 试听 page defaults to (Tools/qwen_stream_bench.py, 2026-11-02, weslie on an
   /// M4 Air): tts-standard streamed without gaps at about half of tts-quality's compute (RTF 0.43 vs
   /// 0.62), first packet 99 vs 221 ms, and scored the highest speaker similarity; tts-light dropped
   /// the mixed-language preset (runaway generation). A voice whose Qwen fine-tune pins another model
@@ -467,7 +467,7 @@ import SwiftUI
     }
     await selectTTSModel(target)
   }
-  /// A voice whose Qwen fine-tune pins a model (weslie2: tts-quality) can only speak there;
+  /// A voice whose Qwen fine-tune pins a model (weslie: tts-quality) can only speak there;
   /// the engine refuses the others. Otherwise use the user's last Qwen pick or the default.
   func qwenModel(for voiceID: String) -> String {
     if let pinned = voices.first(where: { $0.id == voiceID })?.requiredQwenModel { return pinned }

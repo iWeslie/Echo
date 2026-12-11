@@ -34,7 +34,7 @@ final class BreezeSettingsTests: XCTestCase {
     XCTAssertFalse(BreezeExpression.fillerGroups.contains { $0.id == "events" })
   }
 
-  /// weslie2's Qwen fine-tune only exists on tts-quality; 试听 must not land on another model.
+  /// weslie's Qwen fine-tune only exists on tts-quality; 试听 must not land on another model.
   func testQwenFineTunePinsTheModelUnlessDisabled() throws {
     func voice(_ tune: String) throws -> Voice {
       let json = """

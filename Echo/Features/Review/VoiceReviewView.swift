@@ -393,7 +393,7 @@ private struct NewVoiceReviewSheet: View {
     }
     .frame(width: 480, height: 520)
     .onAppear {
-      voice = store.voices.first(where: { $0.name == "weslie2" })?.id
+      voice = store.voices.first(where: { $0.name == "weslie" })?.id
         ?? (store.selectedVoice.isEmpty ? store.voices.first?.id ?? "" : store.selectedVoice)
     }
   }

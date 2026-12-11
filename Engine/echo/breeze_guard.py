@@ -1,7 +1,7 @@
 """Guard against Breeze running on after its text: "超长音".
 
 Breeze samples one first-codebook token per 80 ms frame (12.5 Hz); the end of
-a sentence is only the end token winning that sample. Measured on weslie2
+a sentence is only the end token winning that sample. Measured on weslie
 (Artifacts/qa/breeze-long-2026-11): some sentences, once their words are
 spoken, keep looping on voiced codes (a hum or drawn-out syllable for
 seconds) or on silence codes before the end token finally wins, e.g. a 3 s

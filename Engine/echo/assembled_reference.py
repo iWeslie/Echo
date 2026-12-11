@@ -3,7 +3,7 @@
 Training used to require the reference to be an untouched copy of one reviewed studio
 clip (the "anchor", correlation >= .995), which proves where it came from. A reference
 can instead be several confirmed-material clips (confirmed_material.py) joined with a
-fixed silence, as chosen by the user on 2026-11-03 for weslie2. Its provenance is
+fixed silence, as chosen by the user on 2026-11-03 for weslie. Its provenance is
 proved the same way, piece by piece: references[0]['sources'] lists the clips in order
 (`material_id`) and the gap; every span of the reference must correlate >= .995 with
 its archived clip (level changes and 5 ms edge fades leave correlation ~1), the gaps

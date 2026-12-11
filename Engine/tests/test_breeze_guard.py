@@ -53,7 +53,7 @@ def test_end_bias_touches_only_the_end_token():
 
 
 def test_normal_sentences_of_the_baseline_stay_under_budget():
-    """Real weslie2 sentences (frames incl. their tail) from the 2026-11 baseline."""
+    """Real weslie sentences (frames incl. their tail) from the 2026-11 baseline."""
     for text, frames in [('你刚才说的那件事，后来到底怎么样了？', 71), ('我沿着河边慢慢走，看着水面上的雾一点一点散开。', 92),
                          ('我们下午三点在 Zoom 上开会。', 50), ('嗯，我知道了。', 31), ('什么？', 21)]:
         assert frames < HoldGuard(text).budget, text
