@@ -76,6 +76,15 @@ final class NavigationTests: XCTestCase {
     XCTAssertTrue(defaults.bool(forKey: "sidebarLabExpanded"))
   }
 
+  func testMenuBarIconsShareOnePointSize() throws {
+    // The status item is as wide as its image, so two sizes would push the other menu bar icons
+    // aside each time dictation starts and ends.
+    let idle = try XCTUnwrap(NSImage(named: "MenuBarWave"))
+    let active = try XCTUnwrap(NSImage(named: "MenuBarWaveActive"))
+    XCTAssertEqual(idle.size, NSSize(width: 24, height: 16))
+    XCTAssertEqual(active.size, idle.size)
+  }
+
   func testOnlyTheTwoDevelopmentPagesAreLabPages() {
     XCTAssertEqual(Page.allCases.filter(\.isLab), [.review, .dashboard])
   }
