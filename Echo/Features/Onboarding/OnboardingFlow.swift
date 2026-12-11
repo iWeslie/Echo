@@ -82,7 +82,29 @@ struct OnboardingFlow: Equatable {
   var progressLabel: String { "第 \(step.rawValue + 1) 步，共 \(OnboardingStep.allCases.count) 步" }
 }
 
-/// The three permissions the guide shows. It only reads their state and opens System Settings.
+/// What a permission row's button does.
+enum OnboardingPermissionAction: Equatable {
+  /// Ask the system once; only possible while the person has never been asked.
+  case ask
+  case openSettings
+
+  /// macOS lists an app under 麦克风 only after the app has asked once, so on a fresh install
+  /// the microphone row asks. Once denied, and for the two permissions that are only granted
+  /// in System Settings, the row opens the matching pane.
+  static func decide(for permission: OnboardingPermission, microphoneNeverAsked: Bool) -> Self {
+    permission == .microphone && microphoneNeverAsked ? .ask : .openSettings
+  }
+
+  var title: String {
+    switch self {
+    case .ask: String(localized: "允许…")
+    case .openSettings: String(localized: "打开系统设置…")
+    }
+  }
+}
+
+/// The three permissions the guide shows. It reads their state and opens System Settings;
+/// only the microphone row may ask the system, and only on the person's click.
 enum OnboardingPermission: String, CaseIterable, Identifiable {
   case microphone, monitoring, accessibility
 

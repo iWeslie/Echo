@@ -128,7 +128,8 @@ private struct OnboardingModelsStep: View {
 }
 
 /// Step 3. Reads the three permissions as they change and opens the matching pane of
-/// System Settings; it never asks the system for anything itself.
+/// System Settings. The microphone row asks the system once, on the person's click, while
+/// macOS has never asked; nothing is requested without a click.
 private struct OnboardingPermissionsStep: View {
   @ObservedObject var permissions: PermissionsCenter
   var body: some View {
@@ -141,8 +142,16 @@ private struct OnboardingPermissionsStep: View {
             LabeledContent {
               Label(granted ? "已授权" : "未授权", systemImage: granted ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(granted ? Color.green : Color.secondary)
-              Button("打开系统设置…") { permissions.open(item.settingsPane) }
-                .accessibilityLabel("打开系统设置里的\(item.title)")
+              let action = OnboardingPermissionAction.decide(
+                for: item, microphoneNeverAsked: permissions.microphoneNeverAsked)
+              Button(action.title) {
+                switch action {
+                case .ask: Task { await permissions.requestMic() }
+                case .openSettings: permissions.open(item.settingsPane)
+                }
+              }
+              .accessibilityLabel(
+                action == .ask ? "允许 Echo 使用\(item.title)" : "打开系统设置里的\(item.title)")
             } label: {
               Label {
                 VStack(alignment: .leading, spacing: 4) {
@@ -156,7 +165,7 @@ private struct OnboardingPermissionsStep: View {
             }.padding(.vertical, 3)
           }
         } footer: {
-          Text("在系统设置里打开 Echo 的开关，再回到这里。如果列表里还没有 Echo，可以稍后在 Echo 的“设置 > 隐私”里点“授权…”。")
+          Text("在系统设置里打开 Echo 的开关，再回到这里，状态会自动更新。")
         }
       }.formStyle(.grouped)
     }

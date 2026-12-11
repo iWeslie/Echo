@@ -14,6 +14,8 @@ import SwiftUI
     accessibility = AXIsProcessTrusted()
     monitoring = CGPreflightListenEventAccess()
   }
+  /// True until macOS has asked the person about the microphone for this app.
+  var microphoneNeverAsked: Bool { AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined }
   func requestMic() async {
     let status = AVCaptureDevice.authorizationStatus(for: .audio)
     if status == .denied || status == .restricted {

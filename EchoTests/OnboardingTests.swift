@@ -103,22 +103,43 @@ final class OnboardingTests: XCTestCase {
     XCTAssertFalse(OnboardingReadiness.recognitionReady(nil))
   }
 
-  /// The guide reads permission state and opens System Settings. The calls that make macOS
-  /// show a permission dialog must not appear in its sources at all.
-  func testTheGuideNeverAsksTheSystemForAPermission() throws {
+  /// Only the microphone can be asked for, and only while macOS has never asked.
+  func testOnlyTheMicrophoneRowAsksAndOnlyBeforeTheFirstAnswer() {
+    XCTAssertEqual(OnboardingPermissionAction.decide(for: .microphone, microphoneNeverAsked: true), .ask)
+    XCTAssertEqual(OnboardingPermissionAction.decide(for: .microphone, microphoneNeverAsked: false), .openSettings)
+    for permission in [OnboardingPermission.monitoring, .accessibility] {
+      for neverAsked in [true, false] {
+        XCTAssertEqual(
+          OnboardingPermissionAction.decide(for: permission, microphoneNeverAsked: neverAsked), .openSettings)
+      }
+    }
+    XCTAssertEqual(OnboardingPermissionAction.ask.title, "允许…")
+    XCTAssertEqual(OnboardingPermissionAction.openSettings.title, "打开系统设置…")
+  }
+
+  /// The guide reads permission state and opens System Settings. The one call that makes
+  /// macOS show a dialog is the microphone request behind the person's click; the other
+  /// requests must not appear in its sources at all.
+  func testTheGuideAsksTheSystemOnlyForTheMicrophoneAndOnlyOnAClick() throws {
     let folder = TestPaths.repositoryRoot.appendingPathComponent("Echo/Features/Onboarding")
     let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
       .filter { $0.pathExtension == "swift" }
     XCTAssertFalse(files.isEmpty)
     let forbidden = [
-      "requestMic", "requestAX", "requestMonitoring", "requestAccess", "AXIsProcessTrustedWithOptions",
+      "requestAX", "requestMonitoring", "requestAccess", "AXIsProcessTrustedWithOptions",
       "CGRequestListenEventAccess", "tccutil",
     ]
+    var microphoneRequests: [String] = []
     for file in files {
       let source = try String(contentsOf: file, encoding: .utf8)
       for call in forbidden {
         XCTAssertFalse(source.contains(call), "\(file.lastPathComponent) must not call \(call)")
       }
+      microphoneRequests += source.components(separatedBy: "\n").filter { $0.contains("requestMic") }
     }
+    XCTAssertEqual(microphoneRequests.count, 1, "The microphone is requested in exactly one place")
+    XCTAssertTrue(
+      microphoneRequests.first?.contains("case .ask:") == true,
+      "The request must sit behind the row's button, in its ask branch")
   }
 }
