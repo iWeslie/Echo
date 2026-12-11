@@ -42,7 +42,9 @@ def test_ignored_range_restarts_and_invalid_content_never_replaces_working_file(
 def test_modelscope_manifests_pin_all_mlx_models_to_release_revisions():
     from echo.models import CATALOG
     entries=json.loads(Path(downloads.__file__).with_name('model-files.json').read_text())
-    assert set(entries)=={entry['id'] for entry in CATALOG if entry['repo'].startswith('mlx-community/')}
+    english={entry['id'] for entry in CATALOG if entry['role']=='asr' and entry.get('backend')}  # Fetched from the publisher only.
+    assert not english&set(entries) and not any(downloads.mirrored(mid) for mid in english)
+    assert set(entries)=={entry['id'] for entry in CATALOG if entry['repo'].startswith('mlx-community/')}-english
     for entry in CATALOG:
         if entry['id'] not in entries:continue
         stored=entries[entry['id']]

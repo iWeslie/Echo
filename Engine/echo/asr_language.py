@@ -11,6 +11,26 @@ class DecodeBudgetExceeded(TimeoutError):
 # Kana, Thai, Hangul, Cyrillic, Arabic, etc. must never reach a dictation field.
 _FOREIGN = regex.compile(r'(?V1)[[\p{L}\p{M}\p{N}]--[\p{sc=Han}\p{sc=Latin}\p{sc=Common}\p{sc=Inherited}]]')
 FORCED_LANGUAGE = 'Chinese'
+# What the person dictates in: Chinese with English mixed in, or English. Qwen3-ASR is told
+# the language; the other recognition models read English either way.
+LANGUAGES = {'zh': 'Chinese', 'en': 'English'}
+_selected = 'zh'
+
+
+def select(code):
+    """Set the dictation language from a stored setting; an unknown value is refused."""
+    global _selected
+    if code not in LANGUAGES:
+        raise ValueError('无效的识别语言')
+    _selected = code
+
+
+def selected():
+    return _selected
+
+
+def forced_language():
+    return LANGUAGES[_selected]
 
 
 def supported(text):

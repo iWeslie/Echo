@@ -10,7 +10,7 @@ import tempfile
 import numpy as np
 from .models import models, compute, context_hint
 from . import store
-from .asr_language import FORCED_LANGUAGE, SnapshotGuard, supported, DecodeBudgetExceeded
+from .asr_language import forced_language, SnapshotGuard, supported, DecodeBudgetExceeded
 from .context_worker_client import worker as correction_worker
 from .scheduling import speech_call, SpeechPriority, SpeechResidency, SPEECH_RESIDENCY_IDLE_SECONDS
 from .asr_acceleration import DecodePacing, VerifiedStreamingModel
@@ -73,6 +73,16 @@ class StreamingVAD:
         return self.speech_samples >= 4800
 
 
+def live_decoder(context):
+    """The decoder for one dictation phrase, by the kind of model in use."""
+    if not models.entry(models.active_asr).get('backend'):
+        return Decoder(context)
+    from .asr_general import WindowDecoder
+    from .asr_language import selected
+    models.load(models.active_asr)
+    return WindowDecoder(models.loaded[models.active_asr], context_hint(context), english=selected() == 'en')
+
+
 class Decoder:
     def __init__(self, context):
         from mlx_qwen3_asr.streaming import init_streaming
@@ -80,7 +90,7 @@ class Decoder:
         models.load(models.active_asr)
         self.model = models.loaded[models.active_asr]
         self.state = init_streaming(
-            model=models.paths[models.active_asr], context=context_hint(context), language=FORCED_LANGUAGE,
+            model=models.paths[models.active_asr], context=context_hint(context), language=forced_language(),
             chunk_size_sec=0.32, max_context_sec=30,
             endpoint_min_chunk_sec=0.2, unfixed_token_num=8,
             unfixed_chunk_num=2, finalization_mode="latency",
@@ -104,7 +114,7 @@ class Decoder:
             committed = self.state.committed_text
             self.state._window_raw_ids = []
             self.state._window_chunk_id = 0
-            self.state._window_language = FORCED_LANGUAGE
+            self.state._window_language = forced_language()
             self.state.window_text = text[len(committed):] if text.startswith(committed) else ""
             self.state.stable_text = committed
             self.state.text = text
@@ -222,8 +232,10 @@ def prepare():
     identity = (mid, id(models.loaded[mid]))
     if _warmed_asr != identity:
         models.load("vad")
-        decoder = Decoder({})
+        decoder = live_decoder({})
         decoder.feed(np.zeros(5120, dtype=np.float32))
+        if hasattr(models.loaded[mid], 'backend'):
+            decoder.finish()  # A window model reads only when asked; read once to warm it.
         del decoder
         from .memory_usage import trim_cache
         trim_cache()
@@ -504,7 +516,7 @@ async def _session(ws, events, start, config):
                     onset_audio = np.concatenate([onset_audio, audio])[-VOICE_ONSET_PREROLL_SAMPLES:]
                     continue
                 began = time.monotonic()
-                decoder = await measured_voice(Decoder, context)
+                decoder = await measured_voice(live_decoder, context)
                 max_decoder_init_ms = max(max_decoder_init_ms, (time.monotonic()-began)*1000)
                 if len(onset_audio):
                     audio = np.concatenate([onset_audio, audio])

@@ -10,6 +10,11 @@ def manifest(mid):
     return json.loads(Path(__file__).with_name('model-files.json').read_text())[mid]
 
 
+def mirrored(mid):
+    """Whether the content-pinned ModelScope list carries this model."""
+    return mid in json.loads(Path(__file__).with_name('model-files.json').read_text())
+
+
 def local_path(root, mid):
     return Path(root) / 'models' / 'modelscope' / mid / manifest(mid)['revision']
 

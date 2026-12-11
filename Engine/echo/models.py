@@ -37,6 +37,23 @@ CATALOG = [
         repo="mlx-community/Qwen3-ASR-0.6B-8bit",
         size_gb=1.01,
     ),
+    # Recognition models for English, read through mlx-audio (asr_general). Each is pinned to
+    # one revision; only weights, configuration and tokenizer files are downloaded.
+    dict(
+        id="asr-parakeet-en", name="Parakeet TDT · 0.6B v2 · English", role="asr", backend="parakeet",
+        repo="mlx-community/parakeet-tdt-0.6b-v2", revision="8ae155301e23d820d82aa60d24817c900e69e487",
+        size_gb=2.47, languages=["en"],
+    ),
+    dict(
+        id="asr-whisper-turbo", name="Whisper · Large v3 Turbo", role="asr", backend="whisper",
+        repo="mlx-community/whisper-large-v3-turbo-asr-fp16", revision="624c19c9af5603fa73b83bce14d4aeea96156d18",
+        size_gb=1.62, languages=["en", "multilingual"],
+    ),
+    dict(
+        id="asr-granite-ctc", name="Granite Speech 5.0 · TurboCTC 470M", role="asr", backend="granite-ctc",
+        repo="ibm-granite/granite-speech-5.0-470m-turboctc", revision="947f59af40db9791170a0628cf0f3f4812d720f1",
+        size_gb=0.95, languages=["en"],
+    ),
     dict(
         id="tts-standard",
         name="Qwen3 TTS · 0.6B",
@@ -198,8 +215,8 @@ class Models:
                 and (cache / item.get("revision", "") / "config.json").exists()
                 and any((cache / item.get("revision", "")).glob("*.safetensors"))
             )
-            if item['repo'].startswith('mlx-community/'):
-                from .downloads import local_path
+            from .downloads import local_path, mirrored
+            if mirrored(item['id']):
                 alternative = local_path(ROOT, item['id'])
                 installed = installed or (alternative / '.verified.json').exists()
             if item["id"] == "separator":
@@ -288,14 +305,22 @@ class Models:
                 partial.replace(path)
                 self.paths[mid] = str(path)
             else:
-                if self.download_source == 'modelscope':
+                from .downloads import mirrored
+                if self.download_source == 'modelscope' and mirrored(mid):
                     from .downloads import snapshot
                     def source_progress(data):
                         self.progress[mid] = data
                         if progress: progress(data)
                     self.paths[mid] = snapshot(ROOT, mid, source_progress)
                 else:
-                    self.paths[mid] = snapshot_download(self.entry(mid)["repo"], revision=self.entry(mid)["revision"], tqdm_class=DownloadProgress, endpoint=self.download_endpoint, token=False)
+                    # ModelScope carries the seven main models; every other one comes from its
+                    # publisher on Hugging Face, or the mirror set for it.
+                    endpoint = self.download_endpoint if self.download_source == 'huggingface' else 'https://huggingface.co'
+                    files = {}
+                    if self.entry(mid).get("backend") in ("parakeet", "whisper", "granite-ctc"):
+                        from .asr_general import DOWNLOAD_PATTERNS
+                        files = dict(allow_patterns=DOWNLOAD_PATTERNS)
+                    self.paths[mid] = snapshot_download(self.entry(mid)["repo"], revision=self.entry(mid)["revision"], tqdm_class=DownloadProgress, endpoint=endpoint, token=False, **files)
             self.states[mid] = "installed"
         except Exception:
             self.states[mid] = "error"
@@ -335,14 +360,19 @@ class Models:
             # Offline load only. Download must be an explicit separate operation.
             from huggingface_hub import snapshot_download
 
-            from .downloads import local_path, manifest
-            alternative = local_path(ROOT, mid)
+            from .downloads import local_path, manifest, mirrored
+            alternative = local_path(ROOT, mid) if mirrored(mid) else None
             required = {'allow_patterns': list(manifest(mid)['files'])} if mid == 'tts-breeze' else {}
-            path = self.paths.get(mid) or (str(alternative) if (alternative / '.verified.json').exists() else snapshot_download(
+            path = self.paths.get(mid) or (str(alternative) if alternative and (alternative / '.verified.json').exists() else snapshot_download(
                 entry["repo"], revision=entry["revision"], local_files_only=True, **required
             ))
             self.paths[mid] = str(path)
-            if entry["role"] == "asr":
+            if entry["role"] == "asr" and entry.get("backend"):
+                from .asr_general import load as load_general
+
+                self.active_asr = mid
+                load_model = lambda p: load_general(p, entry["backend"])
+            elif entry["role"] == "asr":
                 from mlx_qwen3_asr.load_models import load_model as load_asr
 
                 self.active_asr = mid
@@ -391,11 +421,14 @@ class Models:
         model = self.loaded[self.active_asr]
         context = context or {}
         hint = context_hint(context)
-        from .asr_language import FORCED_LANGUAGE, supported
+        from .asr_language import forced_language, selected, supported
+        if hasattr(model, 'backend'):
+            text = model.transcribe(audio, hint, english=selected() == 'en')
+            return text if supported(text) else ""
         from contextlib import nullcontext
         budget = getattr(model, 'decode_budget', None)
         with budget(deadline, cancelled) if budget else nullcontext():
-            result = transcribe(audio, model=model, context=hint, language=FORCED_LANGUAGE, max_new_tokens=512)
+            result = transcribe(audio, model=model, context=hint, language=forced_language(), max_new_tokens=512)
         if getattr(result, 'truncated', False):
             raise ValueError('本段识别未完整结束，保留实时识别结果')
         return result.text.strip() if supported(result.text) else ""
