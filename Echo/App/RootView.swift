@@ -10,6 +10,9 @@ struct RootView: View {
   @EnvironmentObject private var engine: EngineClient
   @Environment(\.openSettings) private var openSettings
   @AppStorage("welcomed") private var welcomed = false
+  /// Whether the first-run guide is up. Kept apart from `welcomed`: the system can take a
+  /// sheet down by itself, and that must not count as the person having seen the guide.
+  @State private var guidePresented = false
   @State private var columnVisibility: NavigationSplitViewVisibility = .all
   @State private var windowWidth: CGFloat = 1280
 
@@ -46,7 +49,14 @@ struct RootView: View {
       }
     }
     .sheet(isPresented: $store.benchmarkRequested) { BenchmarkResultsView() }
-    .sheet(isPresented: Binding(get: { !welcomed }, set: { welcomed = !$0 })) { WelcomeView() }
+    .sheet(isPresented: $guidePresented) { WelcomeView() }
+    .onAppear { guidePresented = !welcomed }
+    // 设置 > 重新打开首次引导 clears the flag; finishing or skipping the guide sets it.
+    .onChange(of: welcomed) { _, seen in guidePresented = !seen }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+      // A guide that went away without being finished or skipped comes back with the app.
+      if !welcomed { guidePresented = true }
+    }
     .errorAlert($store.error, engineReady: engine.health != nil || engine.isStarting) { recovery in
       switch recovery {
       case .none: break

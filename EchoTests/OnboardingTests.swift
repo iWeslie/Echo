@@ -17,6 +17,33 @@ final class OnboardingTests: XCTestCase {
     XCTAssertEqual(OnboardingStep.allCases.map(\.isLast), [false, false, false, true])
   }
 
+  /// The welcome step says what Echo does the way macOS's own welcome panels do: one row
+  /// per thing, named and drawn like the page it leads to.
+  func testTheWelcomeStepListsThePagesAPersonStartsWith() {
+    XCTAssertEqual(OnboardingFeature.allCases.map(\.page), [.dictation, .playground, .converse])
+    for feature in OnboardingFeature.allCases {
+      XCTAssertEqual(feature.title, feature.page.title)
+      XCTAssertEqual(feature.symbol, feature.page.icon)
+      XCTAssertTrue(feature.detail.hasSuffix("。"), feature.title)
+      XCTAssertFalse(feature.detail.contains("！"), feature.title)
+    }
+    XCTAssertEqual(OnboardingFeature.dictation.detail, "按住快捷键说话，文字输入到光标所在的位置。")
+  }
+
+  /// The welcome step shows the app icon; every later step has a symbol in its place.
+  func testEveryStepAfterTheWelcomeHasASymbol() {
+    XCTAssertNil(OnboardingStep.welcome.symbol)
+    XCTAssertEqual(
+      OnboardingStep.allCases.dropFirst().map(\.symbol), ["arrow.down.circle", "hand.raised", "mic"])
+  }
+
+  /// The guide's sheet must fit over the smallest main window (980 × 640, set in EchoApp).
+  func testTheGuideFitsOverTheSmallestWindow() {
+    XCTAssertLessThanOrEqual(OnboardingLayout.sheet.width, 980)
+    XCTAssertLessThanOrEqual(OnboardingLayout.sheet.height, 640)
+    XCTAssertLessThan(OnboardingLayout.column, OnboardingLayout.sheet.width - 2 * 40)
+  }
+
   func testNoStepHoldsThePersonBack() {
     for step in OnboardingStep.allCases {
       XCTAssertTrue(step.isNextEnabled, step.title)
@@ -101,6 +128,14 @@ final class OnboardingTests: XCTestCase {
       OnboardingReadiness.missing(granted: [], recognitionReady: false),
       "现在还不能听写，缺少：麦克风权限、输入监控权限、辅助功能权限、语音识别模型。")
     XCTAssertFalse(OnboardingReadiness.recognitionReady(nil))
+  }
+
+  /// The models step keeps its spinner only while the engine can still answer; once the
+  /// engine has given up it shows the reason and a way to retry.
+  func testTheModelsStepStopsWaitingOnceTheEngineHasGivenUp() {
+    XCTAssertTrue(OnboardingReadiness.engineIsConnecting(starting: true, running: false))
+    XCTAssertTrue(OnboardingReadiness.engineIsConnecting(starting: false, running: true))
+    XCTAssertFalse(OnboardingReadiness.engineIsConnecting(starting: false, running: false))
   }
 
   /// Only the microphone can be asked for, and only while macOS has never asked.

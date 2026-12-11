@@ -50,9 +50,9 @@ final class SystemInterfaceLayoutTests: XCTestCase {
       for dark in [false, true] {
         let name = try XCTUnwrap(names[step])
         try await render(
-          WelcomeView(step: step), store: store, defaults: defaults, size: CGSize(width: 560, height: 540),
+          WelcomeView(step: step), store: store, defaults: defaults, size: OnboardingLayout.sheet,
           dark: dark, path: evidence.appendingPathComponent("guide-\(name)-\(dark ? "dark" : "light").png"),
-          expected: step.heading)
+          expected: step.heading, active: false)
       }
     }
     XCTAssertFalse(defaults.bool(forKey: OnboardingFlow.seenKey), "Rendering the guide must not mark it as seen")
@@ -255,13 +255,17 @@ final class SystemInterfaceLayoutTests: XCTestCase {
 
   @MainActor private func render<V:View>(_ content:V,store:AppState,defaults:UserDefaults,size:CGSize,
       dark:Bool,path:URL,expected:String?,reduceTransparency:Bool=false,increaseContrast:Bool=false,
-      settle:Duration = .seconds(2)) async throws {
+      settle:Duration = .seconds(2),active:Bool=true) async throws {
     // Pages no longer paint their own canvas; the window does. Only the hosting view is
     // captured here, so stand in for the window background behind it.
+    // `active`: a window that is not on screen draws no Liquid Glass, so glass buttons show
+    // as their labels alone. A prominent glass button told it is in an active window goes
+    // further and leaves the whole capture blank (macOS 27.2), so a view that has one is
+    // captured as an inactive window.
     let view=NSHostingView(rootView:AnyView(content.environmentObject(store)
       .environmentObject(store.engine).environmentObject(store.permissions).defaultAppStorage(defaults)
       .preferredColorScheme(dark ? .dark : .light)
-      .environment(\.controlActiveState,.active).environment(\.appearsActive,true)
+      .environment(\.controlActiveState,active ? .active : .inactive).environment(\.appearsActive,active)
       .environment(\._accessibilityReduceTransparency,reduceTransparency)
       .environment(\._colorSchemeContrast,increaseContrast ? .increased : .standard)
       .frame(width:size.width,height:size.height)

@@ -34,6 +34,16 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
     }
   }
 
+  /// The SF Symbol shown where the welcome step shows the app icon.
+  var symbol: String? {
+    switch self {
+    case .welcome: nil
+    case .models: "arrow.down.circle"
+    case .permissions: "hand.raised"
+    case .tryIt: "mic"
+    }
+  }
+
   /// How to dictate with the shortcut the person has set.
   static func tryInstruction(shortcut: String, toggles: Bool) -> String {
     // A space only where the name meets the sentence with a Latin letter.
@@ -52,6 +62,50 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
   var isNextEnabled: Bool { true }
 
   var primaryTitle: String { isLast ? String(localized: "完成") : String(localized: "继续") }
+}
+
+/// The guide's measurements. They follow the panel macOS 27 uses for its own setup steps
+/// (OnBoardingKit's template, measured on 27.2): an 88-point icon, a bold title and a
+/// secondary sentence at 17 points, everything leading-aligned in one centred column, and
+/// large buttons in a tray along the bottom.
+enum OnboardingLayout {
+  static let sheet = CGSize(width: 620, height: 620)
+  /// The width of the column the icon, the text and the step's content share.
+  static let column: CGFloat = 400
+  static let icon: CGFloat = 88
+  /// The height a step's symbol takes where the welcome step has the icon. The steps with
+  /// lists need the difference.
+  static let symbol: CGFloat = 72
+  /// From the top of the sheet to the icon.
+  static let top: CGFloat = 44
+  /// Around the buttons in the tray.
+  static let tray: CGFloat = 20
+}
+
+/// What the welcome step says Echo does: the three pages a person starts with.
+enum OnboardingFeature: CaseIterable, Identifiable {
+  case dictation, reading, conversation
+
+  var id: Self { self }
+
+  var page: Page {
+    switch self {
+    case .dictation: .dictation
+    case .reading: .playground
+    case .conversation: .converse
+    }
+  }
+
+  var title: String { page.title }
+  var symbol: String { page.icon }
+
+  var detail: String {
+    switch self {
+    case .dictation: String(localized: "按住快捷键说话，文字输入到光标所在的位置。")
+    case .reading: String(localized: "用你自己的音色把文字读出来。")
+    case .conversation: String(localized: "开口和这台 Mac 上的模型对话。")
+    }
+  }
 }
 
 /// Where the person is in the guide, and whether they are done with it.
@@ -160,6 +214,10 @@ enum OnboardingReadiness {
     if !recognitionReady { parts.append(String(localized: "语音识别模型")) }
     return parts.isEmpty ? nil : String(localized: "现在还不能听写，缺少：") + parts.joined(separator: "、") + "。"
   }
+
+  /// The models step waits with a spinner only while the engine can still answer:
+  /// it is starting, or its process is up and the list has not arrived yet.
+  static func engineIsConnecting(starting: Bool, running: Bool) -> Bool { starting || running }
 
   /// The recognition model in use is on disk.
   static func recognitionReady(_ health: Health?) -> Bool {
