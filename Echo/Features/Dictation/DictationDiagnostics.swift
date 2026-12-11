@@ -290,7 +290,7 @@ final class PhysicalDictationTrace: @unchecked Sendable {
   }
   func partial(characters: Int, insertion: String, writeDurationMS: Double) {
     if state["first_write_issue"] == nil,
-      !["paste_revision_verified", "keyboard_revision_verified", "ax_write_verified", "verified_unchanged", "waiting_for_editor", "waiting_for_focus", "waiting_for_final", "fallback_write_sent", "direct_write_sent", "copied"].contains(insertion) {
+      !["paste_revision_verified", "keyboard_revision_verified", "ax_write_verified", "verified_unchanged", "waiting_for_editor", "waiting_for_focus", "waiting_for_final", "fallback_write_sent", "direct_write_sent", "copied", CaretOwnedDictationWriter.unconfirmedFinalStatus].contains(insertion) {
       state["first_write_issue"] = insertion
     }
     state["max_write_ms"] = max(state["max_write_ms"] as? Double ?? 0, writeDurationMS)
@@ -330,7 +330,8 @@ final class PhysicalDictationTrace: @unchecked Sendable {
         }
         state["insertion"] = "no_text_to_insert"
       } else if !["keyboard_revision_verified", "ax_write_verified", "paste_revision_verified",
-                   "verified_unchanged", "direct_write_sent", "preview_only"].contains(method) {
+                   "verified_unchanged", "direct_write_sent", "preview_only",
+                   CaretOwnedDictationWriter.unconfirmedFinalStatus].contains(method) {
         state["no_text_reason"] = "editor_write_unconfirmed"
         if state["first_write_issue"] == nil { state["first_write_issue"] = method }
       }

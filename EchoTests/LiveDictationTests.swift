@@ -663,12 +663,15 @@ final class SiriWaveIOS9Tests: XCTestCase {
   var delayReads = 0
   var pendingText = ""
   var unavailableReads = 0
+  var focusMovesAfterSend = false
+  var typed: [String] = []
   var events: [DictationWriteEvent] = []
   init(prefix: String = "原文：", suffix: String = "。后文") {
     value = prefix + suffix; caret = prefix.utf16.count
   }
   func type(_ text: String) -> Bool {
     sends += 1
+    typed.append(text)
     guard acknowledge else { return true }
     if delayReads > 0 {
       let first = String(text.prefix(2)); pendingText = String(text.dropFirst(2))
@@ -690,14 +693,18 @@ final class SiriWaveIOS9Tests: XCTestCase {
     value.removeSubrange(start..<end); caret -= removed.utf16.count; deletions += count; return true
   }
   func writer(predictedCaret: Int? = nil, predictedSelectionLength: Int = 0,
-              application: String = "") throws -> CaretOwnedDictationWriter {
+              application: String = "", acceptsUnconfirmedFinal: Bool = false,
+              finalConfirmationWindow: TimeInterval = 1.2) throws -> CaretOwnedDictationWriter {
     let generation = interactions.generation
     let revision = try XCTUnwrap(TrackedTextRevision(value: value,
       range: NSRange(location: predictedCaret ?? caret, length: predictedSelectionLength)))
     return CaretOwnedDictationWriter(revision: revision,
-      commitsFinalOnly: DictationKeyboardCompatibility.commitsFinalOnly(application: application),
+      commitsFinalOnly: acceptsUnconfirmedFinal
+        || DictationKeyboardCompatibility.commitsFinalOnly(application: application),
+      acceptsUnconfirmedFinal: acceptsUnconfirmedFinal, finalConfirmationWindow: finalConfirmationWindow,
       allowed: { self.focused && self.interactions.generation == generation },
       read: {
+        if self.focusMovesAfterSend && self.sends > 0 { return .focusChanged }
         if self.unavailableReads > 0 { self.unavailableReads -= 1; return .unavailable }
         if !self.pendingText.isEmpty {
           self.delayReads -= 1
@@ -1006,5 +1013,202 @@ extension LiveDictationTests {
     let final=await writer.update("禁止覆盖用户正在输入的内容",finalizing:true)
     XCTAssertFalse(final);XCTAssertEqual(writer.status,"caret_or_focus_changed")
     XCTAssertEqual(editor.value,before);XCTAssertEqual(editor.sends,1);XCTAssertEqual(editor.deletions,0)
+  }
+}
+
+/// Canvas editors such as Figma focus a hidden input whose accessibility value
+/// is not the document. A write to them can never be confirmed by readback.
+extension LiveDictationTests {
+  @MainActor func testLiveWritingToAnEditorThatNeverShowsTheTextStopsAfterTheFirstWords() async throws {
+    let editor = CaretEditorFixture(prefix: "", suffix: "")
+    editor.acknowledge = false
+    let writer = try editor.writer()
+    let first = await writer.update("不是")
+    XCTAssertTrue(first)
+    let second = await writer.update("缩略图删掉")
+    XCTAssertTrue(second)
+    XCTAssertEqual(editor.sends, 1, "Unconfirmed words are never followed by more words or deletions")
+    XCTAssertFalse(writer.hasConfirmed)
+    XCTAssertNotNil(writer.unconfirmedWriteAge)
+    let final = await writer.update("缩略图删掉吧。", finalizing: true)
+    XCTAssertFalse(final)
+    XCTAssertEqual(editor.sends, 1)
+    XCTAssertEqual(editor.deletions, 0)
+  }
+
+  @MainActor func testAnEditorThatNeverShowsTheTextReceivesTheWholeResultOnceAtRelease() async throws {
+    let editor = CaretEditorFixture(prefix: "", suffix: "")
+    editor.acknowledge = false
+    let writer = try editor.writer(acceptsUnconfirmedFinal: true, finalConfirmationWindow: 0.2)
+    for partial in ["不是", "缩略图", "缩略图删掉吧"] {
+      let waiting = await writer.update(partial)
+      XCTAssertTrue(waiting)
+    }
+    XCTAssertEqual(editor.sends, 0, "Nothing is typed before release, so nothing needs deleting")
+    XCTAssertEqual(writer.status, "waiting_for_final")
+    let final = await writer.update("缩略图删掉吧。", finalizing: true)
+    XCTAssertTrue(final)
+    XCTAssertEqual(writer.status, CaretOwnedDictationWriter.unconfirmedFinalStatus)
+    XCTAssertEqual(editor.typed, ["缩略图删掉吧。"])
+    XCTAssertEqual(editor.deletions, 0)
+    XCTAssertFalse(writer.hasConfirmed)
+    XCTAssertFalse(editor.events.contains { $0.kind == .blocked })
+    let repeated = await writer.update("缩略图删掉吧。", finalizing: true)
+    XCTAssertTrue(repeated)
+    let late = await writer.update("迟到的另一份结果", finalizing: true)
+    XCTAssertFalse(late)
+    XCTAssertEqual(editor.typed, ["缩略图删掉吧。"], "The result is typed exactly once")
+    XCTAssertEqual(editor.deletions, 0)
+  }
+
+  @MainActor func testAnEditorThatShowsSomethingElseStillReceivesTheWholeResultOnce() async throws {
+    let editor = CaretEditorFixture(prefix: "", suffix: "")
+    let generation = editor.interactions.generation
+    let revision = try XCTUnwrap(TrackedTextRevision(value: "", range: NSRange(location: 0, length: 0)))
+    let writer = CaretOwnedDictationWriter(revision: revision, commitsFinalOnly: true,
+      acceptsUnconfirmedFinal: true, finalConfirmationWindow: 0.2,
+      allowed: { editor.interactions.generation == generation },
+      read: { editor.sends == 0 ? .value("") : .value("输入框自己的内容") },
+      type: { editor.type($0) }, delete: { editor.delete($0) }, event: { editor.events.append($0) })
+    let final = await writer.update("这一排全部删掉。", finalizing: true)
+    XCTAssertTrue(final)
+    XCTAssertEqual(writer.status, CaretOwnedDictationWriter.unconfirmedFinalStatus)
+    XCTAssertEqual(editor.sends, 1)
+    XCTAssertEqual(editor.deletions, 0)
+    XCTAssertFalse(editor.events.contains { $0.kind == .blocked })
+  }
+
+  @MainActor func testAReleaseWriteThatTheEditorShowsIsConfirmedAsUsual() async throws {
+    let editor = CaretEditorFixture()
+    let writer = try editor.writer(acceptsUnconfirmedFinal: true, finalConfirmationWindow: 0.2)
+    let waiting = await writer.update("部分")
+    XCTAssertTrue(waiting)
+    let final = await writer.update("完整的一句话。", finalizing: true)
+    XCTAssertTrue(final)
+    XCTAssertEqual(writer.status, "keyboard_revision_verified")
+    XCTAssertTrue(writer.hasConfirmed)
+    XCTAssertEqual(editor.value, "原文：完整的一句话。。后文")
+  }
+
+  @MainActor func testAReleaseWriteIsNotSentAfterTheUserMovesTheCaretOrFocus() async throws {
+    let editor = CaretEditorFixture()
+    editor.acknowledge = false
+    let writer = try editor.writer(acceptsUnconfirmedFinal: true, finalConfirmationWindow: 0.2)
+    let waiting = await writer.update("部分")
+    XCTAssertTrue(waiting)
+    editor.interactions.invalidate()
+    let final = await writer.update("完整的一句话。", finalizing: true)
+    XCTAssertFalse(final)
+    XCTAssertEqual(writer.status, "caret_or_focus_changed")
+    XCTAssertEqual(editor.sends, 0)
+
+    let moved = CaretEditorFixture()
+    moved.acknowledge = false
+    moved.focusMovesAfterSend = true
+    let second = try moved.writer(acceptsUnconfirmedFinal: true, finalConfirmationWindow: 0.2)
+    let unconfirmed = await second.update("完整的一句话。", finalizing: true)
+    XCTAssertFalse(unconfirmed, "A focus change is a failure, not an editor that hides its text")
+    XCTAssertEqual(second.status, "focus_changed")
+  }
+
+  func testTargetsAreRememberedByWhetherTheyShowWhatWasTyped() throws {
+    let suite = "EchoTests.targets." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let figma = DictationTargetSignature(application: "com.google.Chrome", role: "AXTextArea",
+      domIdentifier: "", domClasses: ["focus-target"])
+    let search = DictationTargetSignature(application: "com.google.Chrome", role: "AXTextField",
+      domIdentifier: "q", domClasses: [])
+    XCTAssertNotEqual(figma.key, search.key)
+    XCTAssertEqual(figma.key, DictationTargetSignature(application: "com.google.Chrome", role: "AXTextArea",
+      domIdentifier: "", domClasses: ["focus-target"]).key)
+    XCTAssertFalse(figma.key.contains("focus-target"), "Only a digest of the element is kept")
+
+    let memory = DictationTargetMemory(defaults: defaults)
+    XCTAssertNil(memory.state(for: figma))
+    memory.record(.hidesText, for: figma)
+    memory.record(.showsText, for: search)
+    let reopened = DictationTargetMemory(defaults: defaults)
+    XCTAssertEqual(reopened.state(for: figma), .hidesText)
+    XCTAssertEqual(reopened.state(for: search), .showsText)
+    // Figma's hidden input does read back now and then. That must not return it to live writing.
+    reopened.record(.showsText, for: figma)
+    XCTAssertEqual(DictationTargetMemory(defaults: defaults).state(for: figma), .hidesText)
+    reopened.record(.hidesText, for: search)
+    XCTAssertEqual(DictationTargetMemory(defaults: defaults).state(for: search), .hidesText)
+
+    defaults.set(["0123": ["state": "shows", "changed": 1.0]], forKey: DictationTargetMemory.supersededPreferenceKey)
+    _ = DictationTargetMemory(defaults: defaults)
+    XCTAssertNil(defaults.object(forKey: DictationTargetMemory.supersededPreferenceKey))
+
+    for index in 0..<(DictationTargetMemory.capacity + 20) {
+      reopened.record(.showsText, for: DictationTargetSignature(application: "app.\(index)", role: "AXTextArea",
+        domIdentifier: "", domClasses: []))
+    }
+    XCTAssertLessThanOrEqual((defaults.dictionary(forKey: DictationTargetMemory.preferenceKey) ?? [:]).count,
+      DictationTargetMemory.capacity)
+  }
+
+  func testOnlyUnknownBrowserFieldsAndKnownHiddenEditorsWaitForRelease() {
+    typealias Policy = DictationKeyboardCompatibility
+    XCTAssertEqual(Policy.commit(application: "com.anthropic.claudefordesktop", browser: false, remembered: nil), .live)
+    XCTAssertEqual(Policy.commit(application: "com.anthropic.claudefordesktop", browser: false, remembered: .showsText), .live)
+    XCTAssertEqual(Policy.commit(application: "com.figma.Desktop", browser: false, remembered: .hidesText), .onceAtRelease(known: true))
+    XCTAssertEqual(Policy.commit(application: "com.google.Chrome", browser: true, remembered: nil), .onceAtRelease(known: false))
+    XCTAssertEqual(Policy.commit(application: "com.google.Chrome", browser: true, remembered: .showsText), .live)
+    XCTAssertEqual(Policy.commit(application: "com.google.Chrome", browser: true, remembered: .hidesText), .onceAtRelease(known: true))
+    XCTAssertEqual(Policy.commit(application: "com.google.GeminiMacOS", browser: false, remembered: .hidesText), .verifiedAtRelease)
+    XCTAssertEqual(Policy.commit(application: "com.google.GeminiMacOS", browser: false, remembered: nil), .verifiedAtRelease)
+  }
+
+  /// Figma with text already in the layer: the caret is reported at 20 while
+  /// the focused field's own value is shorter. That value is not the document.
+  @MainActor func testAFieldWhoseCaretLiesOutsideItsValueStillReceivesTheResultOnceAtRelease() async throws {
+    typealias Policy = DictationKeyboardCompatibility
+    XCTAssertNil(TrackedTextRevision(value: "", range: NSRange(location: 20, length: 0)))
+    let inside = try XCTUnwrap(Policy.lock(application: "com.google.Chrome", value: "已有文字",
+      selection: NSRange(location: 4, length: 0)))
+    XCTAssertTrue(inside.caretInsideValue)
+    XCTAssertEqual(inside.revision.range, NSRange(location: 4, length: 0))
+    let outside = try XCTUnwrap(Policy.lock(application: "com.google.Chrome", value: "",
+      selection: NSRange(location: 20, length: 0)))
+    XCTAssertFalse(outside.caretInsideValue)
+    XCTAssertEqual(outside.revision.range, NSRange(location: 0, length: 0))
+    XCTAssertNil(Policy.lock(application: "com.google.GeminiMacOS", value: "",
+      selection: NSRange(location: 20, length: 0)), "Gemini still requires a verified write")
+    for remembered in [nil, DictationTargetMemory.State.showsText, .hidesText] {
+      for browser in [true, false] {
+        XCTAssertEqual(Policy.commit(application: "com.google.Chrome", browser: browser, remembered: remembered,
+          caretInsideValue: false), .onceAtRelease(known: true))
+      }
+    }
+
+    let editor = CaretEditorFixture(prefix: "", suffix: "")
+    editor.acknowledge = false
+    let generation = editor.interactions.generation
+    let writer = CaretOwnedDictationWriter(revision: outside.revision, commitsFinalOnly: true,
+      acceptsUnconfirmedFinal: true, finalConfirmationWindow: 0.2,
+      allowed: { editor.interactions.generation == generation }, read: { .value(editor.value) },
+      type: { editor.type($0) }, delete: { editor.delete($0) }, event: { editor.events.append($0) })
+    let waiting = await writer.update("再测试")
+    XCTAssertTrue(waiting)
+    let final = await writer.update("再测试一下，第二遍。", finalizing: true)
+    XCTAssertTrue(final)
+    XCTAssertEqual(editor.typed, ["再测试一下，第二遍。"])
+    XCTAssertEqual(editor.deletions, 0)
+  }
+
+  func testWhatAHoldTeachesAboutItsTarget() {
+    typealias Memory = DictationTargetMemory
+    XCTAssertEqual(Memory.lesson(confirmed: true, status: "keyboard_revision_verified", unconfirmedAge: nil), .showsText)
+    XCTAssertEqual(Memory.lesson(confirmed: false, status: CaretOwnedDictationWriter.unconfirmedFinalStatus,
+      unconfirmedAge: 0.3), .hidesText)
+    // The live path: the first words were sent and the editor still did not show them much later.
+    XCTAssertEqual(Memory.lesson(confirmed: false, status: "caret_or_focus_changed", unconfirmedAge: 1.8), .hidesText)
+    XCTAssertEqual(Memory.lesson(confirmed: false, status: "editor_write_timeout", unconfirmedAge: 2.9), .hidesText)
+    // Too early to tell, or the editor was never seen without the words.
+    XCTAssertNil(Memory.lesson(confirmed: false, status: "waiting_for_editor", unconfirmedAge: 0.2))
+    XCTAssertNil(Memory.lesson(confirmed: false, status: "caret_or_focus_changed", unconfirmedAge: nil))
+    XCTAssertNil(Memory.lesson(confirmed: false, status: "focus_changed", unconfirmedAge: nil))
   }
 }

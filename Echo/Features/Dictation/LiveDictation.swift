@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import CryptoKit
 import SwiftUI
 
 /// Live words and audio levels notify only their respective small surfaces.
@@ -509,6 +510,122 @@ enum DictationKeyboardCompatibility {
     // when a partial is revised with synthetic backspaces.
     application == "com.google.GeminiMacOS"
   }
+
+  enum Commit: Equatable {
+    /// Words appear while speaking; each revision is confirmed by readback.
+    case live
+    /// One write at release that must be confirmed by readback.
+    case verifiedAtRelease
+    /// One write at release. The result counts as sent even when the field's
+    /// own value never shows it. `known` is false for a first, exploratory use.
+    case onceAtRelease(known: Bool)
+  }
+
+  /// A field that never shows typed text cannot have its first words revised:
+  /// they would stay behind, unconfirmed, and block the rest. Such a field gets
+  /// the whole result once. Web pages are where these fields live, so a browser
+  /// field is treated that way until it has shown a write once.
+  static func commit(application: String, browser: Bool, remembered: DictationTargetMemory.State?,
+                     caretInsideValue: Bool = true) -> Commit {
+    if commitsFinalOnly(application: application) { return .verifiedAtRelease }
+    // Whatever this kind of field did before, right now its value is not the document.
+    if !caretInsideValue { return .onceAtRelease(known: true) }
+    switch remembered {
+    case .hidesText: return .onceAtRelease(known: true)
+    case .showsText: return .live
+    case nil: return browser ? .onceAtRelease(known: false) : .live
+    }
+  }
+}
+
+extension DictationKeyboardCompatibility {
+  /// The starting point for keyboard writing. A caret reported beyond the
+  /// field's own value means that value is not the document: a canvas editor's
+  /// hidden input reports the canvas caret while holding little or no text.
+  /// Such a field can still be typed into, so it gets an unanchored start
+  /// instead of falling back to an accessibility write it would discard.
+  static func lock(application: String, value: String, selection: NSRange)
+    -> (revision: TrackedTextRevision, caretInsideValue: Bool)? {
+    if let revision = TrackedTextRevision(value: value, range: selection) { return (revision, true) }
+    guard !commitsFinalOnly(application: application), selection.location != NSNotFound,
+      selection.location >= 0, selection.length >= 0,
+      selection.location + selection.length > value.utf16.count,
+      let unanchored = TrackedTextRevision(value: value, range: NSRange(location: 0, length: 0))
+    else { return nil }
+    return (unanchored, false)
+  }
+}
+
+/// One kind of input field, named by a digest of facts about the focused
+/// element itself. Nothing around the element is read and the facts are not kept.
+struct DictationTargetSignature: Equatable, Sendable {
+  let key: String
+  init(application: String, role: String, domIdentifier: String, domClasses: [String]) {
+    let facts = [application, role, domIdentifier, domClasses.sorted().joined(separator: " ")]
+      .joined(separator: "\u{1F}")
+    key = SHA256.hash(data: Data(facts.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+  }
+}
+
+/// Remembers, per kind of field, whether its accessibility value shows what was
+/// typed. Canvas editors such as Figma focus a hidden input whose value is at
+/// times the text and at times stale, so one hidden write outweighs any number
+/// of confirmed ones: a field once seen hiding text keeps waiting for release.
+final class DictationTargetMemory: @unchecked Sendable {
+  enum State: String, Sendable { case showsText = "shows", hidesText = "hides" }
+  static let shared = DictationTargetMemory()
+  static let preferenceKey = "dictationTargetMemory.2"
+  /// Entries from before a hidden write became final for its field.
+  static let supersededPreferenceKey = "dictationTargetMemory"
+  static let capacity = 256
+  /// A healthy editor shows a write within about a tenth of a second.
+  static let hiddenAfter: TimeInterval = 1.0
+  private let defaults: UserDefaults
+  private let lock = NSLock()
+  private var entries: [String: [String: Any]]
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+    defaults.removeObject(forKey: Self.supersededPreferenceKey)
+    entries = (defaults.dictionary(forKey: Self.preferenceKey) as? [String: [String: Any]]) ?? [:]
+  }
+  func state(for signature: DictationTargetSignature) -> State? {
+    lock.lock(); defer { lock.unlock() }
+    return (entries[signature.key]?["state"] as? String).flatMap(State.init(rawValue:))
+  }
+  func record(_ state: State, for signature: DictationTargetSignature) {
+    lock.lock(); defer { lock.unlock() }
+    // Every confirmed word arrives here. Only a change is written to disk.
+    let known = entries[signature.key]?["state"] as? String
+    guard known != state.rawValue, known != State.hidesText.rawValue else { return }
+    entries[signature.key] = ["state": state.rawValue, "changed": Date().timeIntervalSince1970]
+    while entries.count > Self.capacity,
+      let oldest = entries.min(by: { ($0.value["changed"] as? Double ?? 0) < ($1.value["changed"] as? Double ?? 0) }) {
+      entries.removeValue(forKey: oldest.key)
+    }
+    defaults.set(entries, forKey: Self.preferenceKey)
+  }
+  /// What one write teaches. `unconfirmedAge` is how long after sending the
+  /// field was last read without the text in it.
+  static func lesson(confirmed: Bool, status: String, unconfirmedAge: TimeInterval?) -> State? {
+    if confirmed { return .showsText }
+    if status == CaretOwnedDictationWriter.unconfirmedFinalStatus { return .hidesText }
+    if let unconfirmedAge, unconfirmedAge >= hiddenAfter { return .hidesText }
+    return nil
+  }
+}
+
+/// Launch Services names the apps that open web pages.
+@MainActor enum DictationBrowsers {
+  private static var known: [String: Bool] = [:]
+  static func contains(bundleIdentifier: String, bundleURL: URL?) -> Bool {
+    if let cached = known[bundleIdentifier] { return cached }
+    guard !bundleIdentifier.isEmpty, let bundleURL, let page = URL(string: "https://example.com") else { return false }
+    let path = bundleURL.standardizedFileURL.path
+    let result = NSWorkspace.shared.urlsForApplications(toOpen: page)
+      .contains { $0.standardizedFileURL.path == path }
+    known[bundleIdentifier] = result
+    return result
+  }
 }
 
 /// Request the app-level accessibility bridge only for a known Chromium host.
@@ -677,8 +794,10 @@ final class DictationCaretInteractions: @unchecked Sendable {
 }
 
 /// Keyboard-tail revisions using exact editor readback. Hosts that cannot
-/// revise a tail safely receive a single verified final insertion.
+/// revise a tail safely receive a single verified final insertion, and fields
+/// that never show typed text receive a single final insertion without one.
 @MainActor final class CaretOwnedDictationWriter {
+  nonisolated static let unconfirmedFinalStatus = "keyboard_final_unconfirmed"
   private(set) var revision: TrackedTextRevision
   private(set) var status = "not_attempted"
   private(set) var hasSent = false
@@ -698,11 +817,21 @@ final class DictationCaretInteractions: @unchecked Sendable {
   private let delete: (Int) -> Bool
   private let event: (DictationWriteEvent) -> Void
   private let commitsFinalOnly: Bool
+  private let acceptsUnconfirmedFinal: Bool
+  private let finalConfirmationWindow: TimeInterval
+  private var unconfirmedFinal: String?
+  private var lastUnconfirmedRead: TimeInterval?
+  /// How long after the outstanding write the field was last read without it.
+  var unconfirmedWriteAge: TimeInterval? { hasSent && !hasConfirmed ? lastUnconfirmedRead : nil }
   init(revision: TrackedTextRevision, commitsFinalOnly: Bool = false,
+       acceptsUnconfirmedFinal: Bool = false, finalConfirmationWindow: TimeInterval = 1.2,
        allowed: @escaping () -> Bool, read: @escaping () async -> DictationEditorSnapshot,
        type: @escaping (String) -> Bool, delete: @escaping (Int) -> Bool,
        event: @escaping (DictationWriteEvent) -> Void) {
-    self.commitsFinalOnly = commitsFinalOnly
+    // An unconfirmed write is only acceptable when it is the hold's only write.
+    self.commitsFinalOnly = commitsFinalOnly || acceptsUnconfirmedFinal
+    self.acceptsUnconfirmedFinal = acceptsUnconfirmedFinal
+    self.finalConfirmationWindow = finalConfirmationWindow
     self.revision = revision; self.allowed = allowed; self.read = read
     self.type = type; self.delete = delete; self.event = event
   }
@@ -751,9 +880,11 @@ final class DictationCaretInteractions: @unchecked Sendable {
     failureObservation["divergent_readbacks"]=divergentReads
     failureObservation["confirmation_wait_ms"]=Int(max(0,ProcessInfo.processInfo.systemUptime-pending.issuedAt)*1000)
   }
-  private func settle(attempts: Int) async -> Bool {
+  /// `tolerant` leaves a write that was never confirmed as merely unsettled,
+  /// for the caller to accept. Lost focus or caret ownership still fails.
+  private func settle(attempts: Int, window: TimeInterval? = nil, tolerant: Bool = false) async -> Bool {
     guard let pending else { return true }
-    let deadline = ProcessInfo.processInfo.systemUptime + (attempts >= 20 ? 1.2 : 0.12)
+    let deadline = ProcessInfo.processInfo.systemUptime + (window ?? (attempts >= 20 ? 1.2 : 0.12))
     var lastDivergentValue:String?
     for attempt in 0..<attempts {
       if attempt > 0 && ProcessInfo.processInfo.systemUptime >= deadline { break }
@@ -774,18 +905,21 @@ final class DictationCaretInteractions: @unchecked Sendable {
         status = "keyboard_revision_verified"
         if pendingTrace { event(.confirmed(pending, method: "caret_owned_keyboard_readback")) }
         return true
-      case .waiting: continue
+      case .waiting:
+        lastUnconfirmedRead = ProcessInfo.processInfo.systemUptime-pending.issuedAt
+        continue
       case .diverged:
+        lastUnconfirmedRead = ProcessInfo.processInfo.systemUptime-pending.issuedAt
         noteDivergence(value,pending:pending);lastDivergentValue=value
         // Contenteditable AX snapshots can expose an intermediate document
         // during a single Unicode write. Observe until it settles; never post
         // another edit or adopt a mismatching span while this send is pending.
-        if ProcessInfo.processInfo.systemUptime-pending.issuedAt >= 1.2 {
+        if !tolerant,ProcessInfo.processInfo.systemUptime-pending.issuedAt >= 1.2 {
           return block("target_value_diverged",actual:value)
         }
       }
     }
-    if attempts >= 20,let lastDivergentValue { return block("target_value_diverged",actual:lastDivergentValue) }
+    if !tolerant,attempts >= 20,let lastDivergentValue { return block("target_value_diverged",actual:lastDivergentValue) }
     status = "waiting_for_editor"
     return false
   }
@@ -803,6 +937,11 @@ final class DictationCaretInteractions: @unchecked Sendable {
       status = "verified_unchanged"; return true
     }
     guard !failed else { return false }
+    if let sent = unconfirmedFinal {
+      // The whole result was typed once and is never typed again.
+      if !finalizing || sent.utf16.elementsEqual(text.utf16) { return true }
+      return block("final_write_already_issued")
+    }
     guard !Task.isCancelled, isAllowed() else { return block("caret_or_focus_changed") }
     let settlingWrite = pending != nil
     guard await settle(attempts: finalizing || cancelling ? 48 : 1) else {
@@ -858,7 +997,16 @@ final class DictationCaretInteractions: @unchecked Sendable {
     if count > 0, !post({ delete(count) }) { return block("keyboard_delete_failed") }
     guard !Task.isCancelled, isAllowed() else { return block("caret_or_focus_changed") }
     if !mutation.editReplacement.isEmpty, !post({ type(mutation.editReplacement) }) { return block("keyboard_write_failed") }
-    guard await settle(attempts: finalizing || cancelling ? 48 : 3) else {
+    // A field that never shows typed text has still received this single
+    // write. Nothing was sent before it and nothing follows it.
+    let tolerant = acceptsUnconfirmedFinal && finalizing && firstKeyboardWrite
+    guard await settle(attempts: finalizing || cancelling ? 48 : 3,
+      window: tolerant ? finalConfirmationWindow : nil, tolerant: tolerant) else {
+      if tolerant && !failed {
+        unconfirmedFinal = text
+        status = Self.unconfirmedFinalStatus
+        return true
+      }
       if !failed && (finalizing || cancelling) { return block("editor_write_timeout") }
       return !failed
     }

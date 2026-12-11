@@ -708,7 +708,10 @@ struct DictationFocusLookup: @unchecked Sendable {
 
 @MainActor final class TextInsertion {
   private let pasteboard: NSPasteboard
-  init(pasteboard: NSPasteboard = .general) { self.pasteboard = pasteboard }
+  private let memory: DictationTargetMemory
+  init(pasteboard: NSPasteboard = .general, memory: DictationTargetMemory = .shared) {
+    self.pasteboard = pasteboard; self.memory = memory
+  }
   var target: AXUIElement?
   var targetPID: pid_t = 0
   private var targetPlaceholder: String?
@@ -744,10 +747,21 @@ struct DictationFocusLookup: @unchecked Sendable {
   private var bridgeAttempted = false
   private var focusFault: DictationFocusFault?
   private(set) var focusRecoveryObservation: [String: Int] = [:]
+  private var targetIsBrowser = false
+  private var targetSignature: DictationTargetSignature?
+  private var rememberedTarget: DictationTargetMemory.State?
+  private var writesOnceAtRelease = false
+  private var caretOutsideValue = false
   var preparationRefreshes: Int { preparation.refreshes }
-  var commitsFinalOnly: Bool { DictationKeyboardCompatibility.commitsFinalOnly(application: bundleIdentifier) }
+  var commitsFinalOnly: Bool {
+    writesOnceAtRelease || DictationKeyboardCompatibility.commitsFinalOnly(application: bundleIdentifier)
+  }
   var targetPreparation: [String: Int] {
     ["caret_owned_keyboard": caretWriter == nil ? 0 : 1,
+     "once_at_release": writesOnceAtRelease ? 1 : 0,
+     "caret_outside_value": caretOutsideValue ? 1 : 0,
+     "browser": targetIsBrowser ? 1 : 0,
+     "remembered_target": rememberedTarget == nil ? 0 : rememberedTarget == .showsText ? 1 : 2,
      "tracked_revision": revision == nil ? 0 : 1,
      "initial_selection_location": initialRange?.location ?? -1,
      "initial_selection_length": initialRange?.length ?? -1,
@@ -906,7 +920,12 @@ struct DictationFocusLookup: @unchecked Sendable {
     }
     if let writer = caretWriter {
       liveRevisionChosen = true
+      let signature = targetSignature
       let updated = await writer.update(text, finalizing: finalizing, cancelling: cancelling)
+      if let signature, let lesson = DictationTargetMemory.lesson(confirmed: writer.hasConfirmed,
+        status: writer.status, unconfirmedAge: writer.unconfirmedWriteAge) {
+        memory.record(lesson, for: signature)
+      }
       liveRevisionWritten = writer.hasSent; liveRevisionConfirmed = writer.hasConfirmed
       insertedUTF16 = writer.revision.range.length
       liveRevisionStatus = writer.status
@@ -1046,6 +1065,10 @@ struct DictationFocusLookup: @unchecked Sendable {
     let interaction = caretGeneration ?? DictationCaretInteractions.shared.generation
     targetIdentity = UUID()
     caretWriter = nil
+    targetSignature = nil
+    rememberedTarget = nil
+    writesOnceAtRelease = false
+    caretOutsideValue = false
     revisionEpoch += 1
     liveRevisionConfirmed = false
     observedLiveSelection = nil
@@ -1072,6 +1095,7 @@ struct DictationFocusLookup: @unchecked Sendable {
     targetPID = front?.processIdentifier ?? 0
     appName = front?.localizedName ?? ""
     bundleIdentifier = front?.bundleIdentifier ?? ""
+    targetIsBrowser = DictationBrowsers.contains(bundleIdentifier: bundleIdentifier, bundleURL: front?.bundleURL)
     focusFault = DictationFocusProbe.shared.take(bundle: bundleIdentifier)
     focusRecovery = DictationFocusRecovery(pid: targetPID, caretGeneration: interaction)
     focusReadContext = readContext
@@ -1208,11 +1232,36 @@ struct DictationFocusLookup: @unchecked Sendable {
         initialRange = CFRange(location: selection.location, length: selection.length)
         revision = TrackedTextRevision(value: value, range: selection)
         if let span = Range(selection, in: value) { originalSelection = String(value[span]) }
-        if DictationKeyboardCompatibility.usesOwnedCaret(application: bundleIdentifier, method: rule.method),
-          let revision {
+        let keyboard = DictationKeyboardCompatibility.usesOwnedCaret(application: bundleIdentifier, method: rule.method)
+        if keyboard, revision == nil, let lock = DictationKeyboardCompatibility.lock(
+          application: bundleIdentifier, value: value, selection: selection) {
+          revision = lock.revision
+          caretOutsideValue = !lock.caretInsideValue
+        }
+        if keyboard, let revision {
           let identity = targetIdentity
           let reader = FocusedEditorReader(element: element, pid: targetPID, placeholder: targetPlaceholder)
+          // Two more facts about this same element name the kind of field it
+          // is. A page's hidden input differs from its ordinary text boxes.
+          var domIdentifier: CFTypeRef?
+          var domClasses: CFTypeRef?
+          AXUIElementCopyAttributeValue(element, "AXDOMIdentifier" as CFString, &domIdentifier)
+          AXUIElementCopyAttributeValue(element, "AXDOMClassList" as CFString, &domClasses)
+          let signature = DictationTargetSignature(application: bundleIdentifier,
+            role: elementRole as? String ?? "", domIdentifier: domIdentifier as? String ?? "",
+            domClasses: domClasses as? [String] ?? [])
+          targetSignature = signature
+          rememberedTarget = memory.state(for: signature)
+          var confirmationWindow = 1.2
+          if case .onceAtRelease(let known) = DictationKeyboardCompatibility.commit(
+            application: bundleIdentifier, browser: targetIsBrowser, remembered: rememberedTarget,
+            caretInsideValue: !caretOutsideValue) {
+            writesOnceAtRelease = true
+            // A field already known to hide its text is not waited on for long.
+            if known { confirmationWindow = 0.25 }
+          }
           caretWriter = CaretOwnedDictationWriter(revision: revision, commitsFinalOnly: commitsFinalOnly,
+            acceptsUnconfirmedFinal: writesOnceAtRelease, finalConfirmationWindow: confirmationWindow,
             allowed: { [weak self] in
               guard let self, self.targetIdentity == identity,
                 DictationCaretInteractions.shared.generation == interaction else { return false }
