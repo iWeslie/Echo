@@ -17,9 +17,9 @@ def run(args):
     from breeze_quantized_rejection import QuantizedRejection
     from breeze_native_prefix import NativePrefix
     from breeze_rejection_frame import filtered
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
-    from voicedock.breeze_backbone import _DecodeCache
+    from echo.models import models
+    from echo.breeze_options import validate
+    from echo.breeze_backbone import _DecodeCache
     args.output.mkdir(parents=True,exist_ok=False)
     _,reference,text,identity,_=origin(args)
     assert json.loads((args.cache/'identity.json').read_text())==identity
@@ -77,8 +77,8 @@ def run(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--dataset',type=Path,default=Path('Artifacts/qa/breeze-integration-2026-10-25/dataset'));parser.add_argument('--cache',type=Path,default=Path('Artifacts/qa/speech-residency-2026-10-26/proposal-data'));parser.add_argument('--output',type=Path,required=True);parser.add_argument('--frames',type=int,default=2);args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,(args,))

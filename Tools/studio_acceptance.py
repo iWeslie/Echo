@@ -5,10 +5,10 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-os.environ.update(VOICEDOCK_DATA=str(ROOT/'Build/TestData'), HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',
-    VOICEDOCK_FFMPEG=str(ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'), VOICEDOCK_FFPROBE=str(ROOT/'Build/ffmpeg-runtime/bin/ffprobe'))
+os.environ.update(ECHO_DATA=str(ROOT/'Build/TestData'), HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',
+    ECHO_FFMPEG=str(ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'), ECHO_FFPROBE=str(ROOT/'Build/ffmpeg-runtime/bin/ffprobe'))
 sys.path.insert(0,str(ROOT/'Engine'))
-from voicedock import store, studio
+from echo import store, studio
 
 source = Path(json.loads((ROOT/'Build/TestData/qa-state.json').read_text()).get('source',ROOT/'Artifacts/qa/studio-source.wav'))
 if not source.exists():
@@ -32,7 +32,7 @@ project=store.create_project('工作室复验 · 系统参考录音')
 media=studio.add_media(project['id'],str(source))
 job, work=studio.start_job('pipeline',studio.pipeline,project['id'],media['id'],dict(clean_recording='--separate' not in sys.argv,single_speaker=True))
 if '--pause' in sys.argv:
-    from voicedock.models import models
+    from echo.models import models
     align=models.align
     def pause_after_first(*args):
         result=align(*args)

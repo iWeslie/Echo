@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import soundfile as sf
 import pytest
-from voicedock import separation_worker as worker
+from echo import separation_worker as worker
 
 
 def batch(tmp_path,monkeypatch):

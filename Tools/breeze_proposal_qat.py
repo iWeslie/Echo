@@ -19,8 +19,8 @@ def run(args):
     from mlx.utils import tree_flatten,tree_map
     from breeze_proposal_distill import origin,teacher_scores,feature_name,slot,write_json,save_tensors
     from breeze_cdf_calibration import probabilities
-    from voicedock.breeze_stream import load_model
-    from voicedock.breeze_lora import select
+    from echo.breeze_stream import load_model
+    from echo.breeze_lora import select
     args.output.mkdir(parents=True,exist_ok=False);began=time.perf_counter()
     manifest,reference,transcript,identity,path=origin(args)
     parent=json.loads((args.calibration/'recipe.json').read_text());assert parent['identity']==identity and parent['bits']==4
@@ -101,8 +101,8 @@ def run(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--dataset',type=Path,default=Path('Artifacts/qa/breeze-integration-2026-10-25/dataset'));parser.add_argument('--cache',type=Path,default=Path('Artifacts/qa/speech-residency-2026-10-26/proposal-data'));parser.add_argument('--calibration',type=Path,required=True);parser.add_argument('--output',type=Path,required=True);parser.add_argument('--rank',type=int,default=32);parser.add_argument('--steps',type=int,default=1000);parser.add_argument('--batch',type=int,default=4);parser.add_argument('--evaluate-every',type=int,default=100);parser.add_argument('--learning-rate',type=float,default=3e-4);args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x11).run(run,(args,))

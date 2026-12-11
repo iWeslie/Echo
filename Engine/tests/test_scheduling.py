@@ -1,5 +1,5 @@
 import pytest
-from voicedock import scheduling
+from echo import scheduling
 
 
 @pytest.mark.parametrize('status',[0,3])

@@ -9,12 +9,12 @@ from breeze_scalar_verifier import ScalarVerifier
 
 def run(args):
     import mlx.core as mx
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
     args.output.mkdir(parents=True,exist_ok=False)
     archived=Path(__file__).resolve().parents[1]/'Artifacts/qa/breeze-performance-2026-10-26/experiments/breeze_speculative.py'
-    namespace={'__name__':'voicedock.qa_verified_depth','__package__':'voicedock'}
+    namespace={'__name__':'echo.qa_verified_depth','__package__':'echo'}
     exec(compile(archived.read_text(),str(archived),'exec'),namespace)
     Parent=namespace['VerifiedDepth']
     class ExactDepth(Parent):
@@ -74,8 +74,8 @@ if __name__=='__main__':
     parser.add_argument('--frames',type=int,default=4)
     parser.add_argument('--text',default='现在先生成草稿，再继续修改。')
     args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,(args,))

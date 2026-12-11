@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 import pytest
-from voicedock import store,studio
-from voicedock.media_files import relocate,storage
+from echo import store,studio
+from echo.media_files import relocate,storage
 
 
 def register(pid,mid,path):

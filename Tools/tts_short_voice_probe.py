@@ -22,7 +22,7 @@ os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
 
 @contextmanager
 def variant_control(whole_reference, temperature, decoder_snapshot=None, repetition=1.5):
-    from voicedock import qwen_sampling
+    from echo import qwen_sampling
     original = qwen_sampling.first_codebook
     def sample(mx, logits, generated, suppress, key):
         if generated and repetition != 1.5:
@@ -38,7 +38,7 @@ def variant_control(whole_reference, temperature, decoder_snapshot=None, repetit
         # transform before the original sampler preserves every other decision.
         # Do not rescale penalties after top-k or alter the residual predictor.
         return original(mx, logits * (.5 / temperature), generated, suppress, key)
-    from voicedock.qwen_stream import QwenStream
+    from echo.qwen_stream import QwenStream
     restore = QwenStream._restore_decoder
     def restore_full_decoder(runtime, decoder):
         reference = runtime.reference
@@ -50,9 +50,9 @@ def variant_control(whole_reference, temperature, decoder_snapshot=None, repetit
     from contextlib import nullcontext
     decoder_control = (patch.object(QwenStream, '_restore_decoder', restore_full_decoder)
                        if decoder_snapshot else nullcontext())
-    with patch('voicedock.qwen_sampling.first_codebook', sample), decoder_control:
+    with patch('echo.qwen_sampling.first_codebook', sample), decoder_control:
         if whole_reference:
-            with patch('voicedock.reference_window.prepare', return_value=None):
+            with patch('echo.reference_window.prepare', return_value=None):
                 yield
         else:
             yield
@@ -62,9 +62,9 @@ def run(args):
     import numpy as np
     import soundfile as sf
     from scipy.signal import resample_poly
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.analysis import embedding
+    from echo import store
+    from echo.models import models
+    from echo.analysis import embedding
     args.output.mkdir(parents=True, exist_ok=False)
     texts = ['等等，这个结果不对！', '我们再试一次。',
              '真的成功了？', '太好了！', '请先生成年度报告，再生成长期计划。']
@@ -142,8 +142,8 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--variants', help='Comma-separated isolated controls to run')
     args = parser.parse_args()
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority, SpeechResidency
+    from echo.process_activity import ProcessActivity
     residency = SpeechResidency()
     residency.acquire(6144)
     try:

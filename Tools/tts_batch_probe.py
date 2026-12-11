@@ -24,14 +24,14 @@ def probe(args):
     import mlx.core as mx
     import numpy as np
     import soundfile as sf
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.qwen_stream import FrameCache
-    from voicedock.qwen_sampling import first_codebook
-    from voicedock.tts import model_text, readout_seed
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
-    from voicedock.process_activity import ProcessActivity
-    from voicedock.speech_packets import PacketSchedule
+    from echo import store
+    from echo.models import models
+    from echo.qwen_stream import FrameCache
+    from echo.qwen_sampling import first_codebook
+    from echo.tts import model_text, readout_seed
+    from echo.scheduling import SpeechPriority, SpeechResidency
+    from echo.process_activity import ProcessActivity
+    from echo.speech_packets import PacketSchedule
 
     args.output.mkdir(parents=True, exist_ok=False)
     voice = store.voice(args.voice_id)
@@ -129,7 +129,7 @@ def probe(args):
     generated, code_rows, waves = [[], []], [[], []], [[], []]
     done, pending, lengths, arrivals, gaps = [False, False], [], [], [], []
     cancelled = getattr(args, 'cancelled', None) or threading.Event()
-    from voicedock.paired_pcm import OrderedPairPCM
+    from echo.paired_pcm import OrderedPairPCM
     ordered_packets = []
     def ordered_output(lane, wave, sample_rate):
         ordered_packets.append(dict(lane=lane, samples=len(wave), arrived_ms=(time.perf_counter()-started)*1000))
@@ -227,7 +227,7 @@ def probe(args):
         start = time.perf_counter()
         meta = models.synthesize(text, path, ref['text'], lambda a, sr: None, threading.Event())
         after.append(dict(elapsed_s=time.perf_counter()-start, synthesis=meta))
-    from voicedock.memory_usage import process_memory, available_memory_mb, system_memory_pressure_level, mlx_memory
+    from echo.memory_usage import process_memory, available_memory_mb, system_memory_pressure_level, mlx_memory
     report = dict(texts=texts, preparation=preparation, batch_shape_warm_ms=warm_ms,
         prepared_target_audio=False, prompt_lengths=prompt_lengths, solo=solo, lanes=records, elapsed_s=elapsed,
         solo_after=after,
@@ -257,8 +257,8 @@ def main():
     parser.add_argument('--text-file', type=Path)
     parser.add_argument('--cancel-after-packets', type=int, default=0)
     args = parser.parse_args()
-    from voicedock.process_activity import ProcessActivity
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
+    from echo.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority, SpeechResidency
     residency = SpeechResidency()
     residency.acquire(6144)
     try:

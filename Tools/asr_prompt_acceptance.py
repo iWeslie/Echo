@@ -22,7 +22,7 @@ class Events:
     async def send(self,kind,**data): self.items.append((time.monotonic(),kind,data))
 
 async def trial(name,audio,context,*,two_pass=False,expect_speech=True):
-    from voicedock import asr
+    from echo import asr
     ws,events=Socket(),Events()
     pcm=(np.clip(audio,-1,1)*32767).astype('<i2').tobytes()
     began=time.monotonic()
@@ -53,7 +53,7 @@ async def trial(name,audio,context,*,two_pass=False,expect_speech=True):
     return report
 
 async def run(vocabulary_only=False):
-    from voicedock import asr
+    from echo import asr
     chinese,rate=sf.read(ROOT/'Artifacts/qa/asr-prompt-chinese16.wav',dtype='float32')
     mixed,sr=sf.read(ROOT/'Artifacts/qa/context-mixed16.wav',dtype='float32')
     assert rate==sr==16000 and len(chinese)>16000
@@ -81,7 +81,7 @@ async def run(vocabulary_only=False):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--vocabulary-only',action='store_true');args=parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix='voicedock-prompt-acceptance-') as temp:
+    with tempfile.TemporaryDirectory(prefix='echo-prompt-acceptance-') as temp:
         data=Path(temp);(data/'models').symlink_to((Path(__file__).resolve().parents[1]/'Build/TestData')/'models',target_is_directory=True)
-        os.environ.update(VOICEDOCK_DATA=str(data),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
+        os.environ.update(ECHO_DATA=str(data),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
         asyncio.run(run(args.vocabulary_only))

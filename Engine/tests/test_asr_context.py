@@ -1,5 +1,5 @@
 """Application metadata must never become an acoustic recognition prompt."""
-from voicedock.models import context_hint
+from echo.models import context_hint
 
 
 def test_application_and_window_metadata_are_not_recognition_hints():

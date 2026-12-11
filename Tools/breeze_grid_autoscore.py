@@ -4,7 +4,7 @@ For every clip of a grid run (Tools/breeze_filler_generate.py) it combines the
 voice_metrics.py output written beside the run (<QA>/<run>-metrics.json: CAM++
 similarity to the 167-clip centroid, ASR transcript, VAD edges) with acoustic
 island, spectral tilt, pitch and pause checks, and raises flags named after the
-listener's reject reasons (VoiceDock/Resources/VoiceReviewReasons.json), so
+listener's reject reasons (Echo/Resources/VoiceReviewReasons.json), so
 machine and listener can be compared with Tools/voice_review_reasons.py:
 
   identity.whole    similarity to the user's centroid < 0.48, or on clips with >= 6
@@ -145,7 +145,7 @@ def spectral_stats(wave, rate=24000):
 def half_similarity(wave16, center):
     """CAM++ similarity of each half to the centroid (None when too short)."""
     import numpy as np
-    from voicedock.analysis import embedding
+    from echo.analysis import embedding
     if wave16 is None or center is None or len(wave16) < 2.0 * 16000:
         return None
     middle = len(wave16) // 2
@@ -172,7 +172,7 @@ def evaluate_clip(wave, rate, text, group='', similarity=None, best_sim=None,
     import numpy as np
     import voice_metrics as vm
     import breeze_long_detect as detect
-    from voicedock.sentence_pcm import decompose_islands, expected_max_islands
+    from echo.sentence_pcm import decompose_islands, expected_max_islands
 
     flags = []
     isls, peak_db, _ = decompose_islands(wave, rate)

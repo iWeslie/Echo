@@ -1,5 +1,5 @@
 [project]
-name = "voicedock-client"
+name = "echo-client"
 version = "0.1.0"
 requires-python = ">=3.10"
 dependencies = ["websockets>=14,<18", "httpx>=0.28,<0.29"]

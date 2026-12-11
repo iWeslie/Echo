@@ -3,12 +3,12 @@ import json,os,sys,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'Artifacts/qa/video-match-v2/current-video'
 DATA=(Path(__file__).resolve().parents[1]/'Build/TestData')
-os.environ.update(VOICEDOCK_DATA=str(OUT/'data'),HF_HOME=str(DATA/'models/huggingface'),HF_HUB_OFFLINE='1',
-    TRANSFORMERS_OFFLINE='1',VOICEDOCK_FFMPEG=str(ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'),
-    VOICEDOCK_FFPROBE=str(ROOT/'Build/ffmpeg-runtime/bin/ffprobe'),VOICEDOCK_OCR=str(ROOT/'Build/SubtitleOCR'))
+os.environ.update(ECHO_DATA=str(OUT/'data'),HF_HOME=str(DATA/'models/huggingface'),HF_HUB_OFFLINE='1',
+    TRANSFORMERS_OFFLINE='1',ECHO_FFMPEG=str(ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'),
+    ECHO_FFPROBE=str(ROOT/'Build/ffmpeg-runtime/bin/ffprobe'),ECHO_OCR=str(ROOT/'Build/SubtitleOCR'))
 sys.path.insert(0,str(ROOT/'Engine'))
-from voicedock import store,studio,video_studio as video,video_matching as matching
-from voicedock.separation import MODEL
+from echo import store,studio,video_studio as video,video_matching as matching
+from echo.separation import MODEL
 import soundfile as sf
 model=store.ROOT/'models/separation';model.mkdir(exist_ok=True)
 if not (model/MODEL).exists():(model/MODEL).symlink_to(DATA/'models/separation'/MODEL)

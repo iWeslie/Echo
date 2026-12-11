@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 
 ROOT=Path(__file__).resolve().parents[1]
-APP=ROOT/'Build/VoiceDock.app'
+APP=ROOT/'Build/Echo.app'
 
 
 def main():
@@ -21,7 +21,7 @@ def main():
     report['deep_signature_valid']=True
     # Every resource Xcode built (BreezeFillers.json, VoiceReviewReasons.json, ...) must
     # be in the package, byte for byte; --reuse-runtime once shipped without them.
-    built=ROOT/'Build/release-build/Build/Products/Release/VoiceDock.app/Contents/Resources'
+    built=ROOT/'Build/release-build/Build/Products/Release/Echo.app/Contents/Resources'
     if built.exists():
         missing=[item.name for item in built.iterdir() if item.is_file() and not (
             (APP/'Contents/Resources'/item.name).is_file()
@@ -29,9 +29,9 @@ def main():
         if missing:
             raise SystemExit('Packaged app is missing or has stale resources: '+', '.join(sorted(missing)))
         report['built_resources_packaged']=sorted(item.name for item in built.iterdir())
-    with tempfile.TemporaryDirectory(prefix='voicedock-relocation-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='echo-relocation-') as temporary:
         directory=Path(temporary)
-        relocated=directory/'VoiceDock.app'
+        relocated=directory/'Echo.app'
         shutil.copytree(APP,relocated,symlinks=True)
         resources=relocated/'Contents/Resources'
         python=resources/'Runtime/bin/python3.12'
@@ -39,15 +39,15 @@ def main():
         env=dict(os.environ,PATH='/usr/bin:/bin:/usr/sbin:/sbin',
                  PYTHONDONTWRITEBYTECODE='1',PYTHONUNBUFFERED='1',
                  PYTHONPATH=str(resources/'PythonPackages')+':'+str(resources/'Engine'),
-                 VOICEDOCK_DATA=str(data),HF_HOME=str(data/'models/huggingface'),
+                 ECHO_DATA=str(data),HF_HOME=str(data/'models/huggingface'),
                  HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
-                 VOICEDOCK_FFMPEG=str(resources/'Bin/ffmpeg'),VOICEDOCK_FFPROBE=str(resources/'Bin/ffprobe'),
-                 VOICEDOCK_OPUS=str(resources/'Libraries/libopus.0.dylib'))
+                 ECHO_FFMPEG=str(resources/'Bin/ffmpeg'),ECHO_FFPROBE=str(resources/'Bin/ffprobe'),
+                 ECHO_OPUS=str(resources/'Libraries/libopus.0.dylib'))
         code='''import json,torch,mlx_lm,mlx_qwen3_asr,audio_separator
 from pathlib import Path
-from voicedock.opus import OpusCodec
-from voicedock.separation import CONFIG
-import voicedock.separation as separation
+from echo.opus import OpusCodec
+from echo.separation import CONFIG
+import echo.separation as separation
 assert (Path(separation.__file__).with_name("assets")/CONFIG).is_file()
 encoder=OpusCodec(16000,encode=True);decoder=OpusCodec(16000)
 assert len(decoder.process(encoder.process(b"\\0"*640)))==640
@@ -59,7 +59,7 @@ print(json.dumps(dict(runtime_imports=True,separation_config=True,bundled_opus=T
         result=subprocess.check_output([str(resources/'Bin/ffprobe'),'-v','error','-show_entries','format=duration','-of','json',str(ROOT/'Artifacts/qa/reference.wav')],env=env,text=True)
         report['bundled_ffprobe_duration_s']=float(json.loads(result)['format']['duration'])
         with (ROOT/'Artifacts/relocated-engine.log').open('w') as log:
-            engine=subprocess.Popen([str(python),'-m','voicedock'],cwd=resources/'Engine',env=env,stdout=subprocess.PIPE,stderr=log,text=True)
+            engine=subprocess.Popen([str(python),'-m','echo'],cwd=resources/'Engine',env=env,stdout=subprocess.PIPE,stderr=log,text=True)
             try:
                 selector=selectors.DefaultSelector();selector.register(engine.stdout,selectors.EVENT_READ)
                 if not selector.select(timeout=20): raise RuntimeError('Relocated engine handshake timed out')

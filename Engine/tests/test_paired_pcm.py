@@ -1,7 +1,7 @@
 import threading
 import numpy as np
 import pytest
-from voicedock.paired_pcm import OrderedPairPCM
+from echo.paired_pcm import OrderedPairPCM
 
 
 def test_current_streams_immediately_future_is_ordered_and_owned():

@@ -46,16 +46,16 @@ def sha(path):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=False)
-    os.environ.update(VOICEDOCK_DATA=str(OUT / 'data'),
+    os.environ.update(ECHO_DATA=str(OUT / 'data'),
                       HF_HOME=str(ORIGINAL / 'models/huggingface'),
                       HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
     sys.path.insert(0, str(ROOT / 'Engine'))
     import numpy as np
     import soundfile as sf
     import mlx.core as mx
-    from voicedock import store
-    from voicedock.models import models, EXECUTOR
-    from voicedock.scheduling import SpeechPriority
+    from echo import store
+    from echo.models import models, EXECUTOR
+    from echo.scheduling import SpeechPriority
     os.nice(10)
 
     source = ORIGINAL / 'voices' / VOICE

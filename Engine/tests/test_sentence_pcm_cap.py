@@ -1,7 +1,7 @@
 """SilenceCap: long quiet stretches inside a Breeze sentence are capped, speech never changes."""
 import numpy as np
 
-from voicedock.sentence_pcm import SilenceCap, SentenceBoundaryPCM
+from echo.sentence_pcm import SilenceCap, SentenceBoundaryPCM
 
 RATE = 24000
 

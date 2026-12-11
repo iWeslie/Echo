@@ -2,7 +2,7 @@ import hashlib
 import numpy as np
 import soundfile as sf
 import pytest
-from voicedock.reference_window import choose, prepare
+from echo.reference_window import choose, prepare
 
 
 TEXT = "今天来测试这个声音，明天接着说。"

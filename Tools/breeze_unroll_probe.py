@@ -19,9 +19,9 @@ os.environ.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',USE_TORCH='0')
 def run(args):
     import mlx.core as mx
     import numpy as np
-    from voicedock import store
-    from voicedock.breeze_options import validate
-    from voicedock.models import models
+    from echo import store
+    from echo.breeze_options import validate
+    from echo.models import models
     from breeze_performance import experiment
     original=mx.quantized_matmul
     args.output.mkdir(parents=True,exist_ok=False)
@@ -79,8 +79,8 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,(args,))

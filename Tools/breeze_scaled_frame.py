@@ -9,9 +9,9 @@ os.environ.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',USE_TORCH='0')
 def run(args):
     import mlx.core as mx
     import numpy as np
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
     from breeze_proposal_distill import slot
     from breeze_scaled_gemv import Accelerator
     args.output.mkdir(parents=True,exist_ok=False)
@@ -73,8 +73,8 @@ def run(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--output',type=Path,required=True);parser.add_argument('--frames',type=int,default=3);parser.add_argument('--split',action='store_true');parser.add_argument('--groups',type=int,default=4);parser.add_argument('--synthesize',action='store_true');parser.add_argument('--text',default='现在先生成草稿，再继续修改。请保持同一个人的声音，每一句都要清楚、自然，持续播放时也不要中途停下来。');args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,(args,))

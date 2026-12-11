@@ -1,5 +1,5 @@
 import pytest
-from voicedock.calibration import curve
+from echo.calibration import curve
 
 
 def test_recall_threshold_and_roc_use_actual_positive_negative_counts():
@@ -16,21 +16,21 @@ def test_calibration_refuses_missing_class_or_nonfinite_score():
     for samples in [[dict(target=True,score=1)], [dict(target=True,score=float('nan')),dict(target=False,score=0)]]:
         with pytest.raises(ValueError): curve(samples)
 def test_calibration_rejects_invalid_penalty():
-    from voicedock.calibration import calibrate
+    from echo.calibration import calibrate
     import pytest
     for value in [-1, 2, float('nan')]:
         with pytest.raises(ValueError, match='负样本'): calibrate('unused', value)
 
 
 def test_negative_bank_cannot_increase_a_score():
-    from voicedock.studio import match_score
+    from echo.studio import match_score
     assert match_score([1.,0.], [[1.,0.]], [[-1.,0.]]) == match_score([1.,0.], [[1.,0.]])
 
 
 def test_independent_calibration_persists_report_with_synthetic_vectors():
     import json
-    from voicedock import store
-    from voicedock.calibration import calibrate
+    from echo import store
+    from echo.calibration import calibrate
     project = store.create_project('synthetic calibration math fixture')
     with store.project_db(project['id']) as db:
         for index in range(101):

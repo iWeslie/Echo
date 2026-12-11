@@ -3,7 +3,7 @@ import io
 import json
 from pathlib import Path
 import pytest
-from voicedock import downloads
+from echo import downloads
 
 
 class Response(io.BytesIO):
@@ -40,7 +40,7 @@ def test_ignored_range_restarts_and_invalid_content_never_replaces_working_file(
 
 
 def test_modelscope_manifests_pin_all_mlx_models_to_release_revisions():
-    from voicedock.models import CATALOG
+    from echo.models import CATALOG
     entries=json.loads(Path(downloads.__file__).with_name('model-files.json').read_text())
     assert set(entries)=={entry['id'] for entry in CATALOG if entry['repo'].startswith('mlx-community/')}
     for entry in CATALOG:

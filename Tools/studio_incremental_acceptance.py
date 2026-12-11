@@ -13,11 +13,11 @@ import time
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'Artifacts/qa/video-import-v1/incremental'
 OUT.mkdir(parents=True,exist_ok=False)
-os.environ.update(VOICEDOCK_DATA=str(OUT/'data'),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
-    VOICEDOCK_FFMPEG=str(ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'),
-    VOICEDOCK_FFPROBE=str(ROOT/'Build/ffmpeg-runtime/bin/ffprobe'),VOICEDOCK_OCR=str(ROOT/'Build/SubtitleOCR'))
+os.environ.update(ECHO_DATA=str(OUT/'data'),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
+    ECHO_FFMPEG=str(ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'),
+    ECHO_FFPROBE=str(ROOT/'Build/ffmpeg-runtime/bin/ffprobe'),ECHO_OCR=str(ROOT/'Build/SubtitleOCR'))
 sys.path.insert(0,str(ROOT/'Engine'))
-from voicedock import store,studio,video_studio as video
+from echo import store,studio,video_studio as video
 previous=json.loads((ROOT/'Artifacts/qa/studio-timeline-acceptance.json').read_text())
 pid=previous['project']['id'];mids=[r['id'] for r in previous['media']]
 shutil.copytree(ROOT/'Artifacts/qa/studio-timeline-data/projects'/pid,store.ROOT/'projects'/pid)

@@ -15,7 +15,7 @@ if '--allow-transformers-torch' in sys.argv:os.environ['USE_TORCH']='1'
 
 def experiment(name):
     import importlib.util
-    identity='voicedock.'+name
+    identity='echo.'+name
     if identity in sys.modules:return sys.modules[identity]
     path=Path(__file__).resolve().parents[1]/'Artifacts/qa/breeze-performance-2026-10-26/experiments'/(name+'.py')
     spec=importlib.util.spec_from_file_location(identity,path)
@@ -38,10 +38,10 @@ def run(args):
                 return gemv(inputs,weights,scales)
             return ordinary(inputs,weights,scales,biases,**kwargs)
         mx.quantized_matmul=accelerated
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
-    from voicedock.memory_usage import process_memory, available_memory_mb, system_memory_pressure_level
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
+    from echo.memory_usage import process_memory, available_memory_mb, system_memory_pressure_level
 
     args.output.mkdir(parents=True, exist_ok=False)
     voice = store.voice(args.voice_id)
@@ -64,7 +64,7 @@ def run(args):
     if args.pipeline:
         experiment('breeze_pipeline').install(runtime)
     if args.compiled_main:
-        from voicedock.breeze_backbone import Backbone
+        from echo.breeze_backbone import Backbone
         backbone=Backbone(model)
         original_main=type(model.backbone_model).__call__
         def main(raw,input_ids=None,*,input_embeddings=None,cache=None):
@@ -79,7 +79,7 @@ def run(args):
         runtime._depth_frame=verified.frame
         report['verified_depth_frames']=verified.stats
     if args.packed_main:
-        from voicedock.breeze_depth import DepthBlock
+        from echo.breeze_depth import DepthBlock
         from mlx_audio.lm.models.base import create_attention_mask
         backbone=model.backbone_model
         blocks=tuple(DepthBlock(layer) for layer in backbone.layers)
@@ -211,8 +211,8 @@ if __name__ == '__main__':
     parser.add_argument('--task-throughput',action='store_true')
     parser.add_argument('--task-role',type=int,choices=(1,9))
     args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority, SpeechResidency
+    from echo.process_activity import ProcessActivity
     def execute():
         if args.task_throughput or args.task_role is not None:
             import ctypes

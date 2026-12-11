@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from safetensors import safe_open
 from safetensors.numpy import load_file, save_file
-from voicedock import qwen_reference as cache
+from echo import qwen_reference as cache
 
 
 class MX:

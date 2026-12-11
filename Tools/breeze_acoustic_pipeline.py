@@ -23,7 +23,7 @@ class Acoustic:
             return frame,key,hidden,unconditional
         settings=(capacity,hidden.dtype,options['temperature'],options['top_p'],options['top_k'],options['repetition_penalty'])
         if settings not in self.kernels:
-            from voicedock.breeze_backbone import _DecodeCache
+            from echo.breeze_backbone import _DecodeCache
             depth_frame=rt.compiled_depth
             def compute(hidden,buffers,offset,seen,key):
                 logits=model.lm_head(hidden);penalty=options['repetition_penalty']

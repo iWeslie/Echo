@@ -10,7 +10,7 @@ import numpy as np
 import soundfile as sf
 
 ROOT=Path(__file__).resolve().parents[1]
-os.environ.update(VOICEDOCK_DATA=str(ROOT/'Build/TestData'),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',VOICEDOCK_ROBOT_TOKEN=secrets.token_urlsafe(32))
+os.environ.update(ECHO_DATA=str(ROOT/'Build/TestData'),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',ECHO_ROBOT_TOKEN=secrets.token_urlsafe(32))
 sys.path[:0]=[str(ROOT/'Engine'),str(ROOT/'SDK/Python')]
 blocked=[]
 def audit(event,args):
@@ -19,9 +19,9 @@ def audit(event,args):
 sys.addaudithook(audit)
 import httpx
 import uvicorn
-from voicedock.server import app, TOKEN
-from voicedock.bridge import robot_app
-from voicedock_client import VoiceDock
+from echo.server import app, TOKEN
+from echo.bridge import robot_app
+from echo_client import Echo
 
 async def main():
     listeners=[]; tasks=[]; sockets=[]
@@ -41,7 +41,7 @@ async def main():
             assert r.status_code==404
         for format in ['pcm_s16le','opus']:
             events=[]
-            sdk=VoiceDock(base,os.environ['VOICEDOCK_ROBOT_TOKEN'],voice_id=voice,robot=True,audio_format=format,play_on="robot",on_event=events.append)
+            sdk=Echo(base,os.environ['ECHO_ROBOT_TOKEN'],voice_id=voice,robot=True,audio_format=format,play_on="robot",on_event=events.append)
             pcm=await sdk.say('你好，这是本地机器人接口验收。')
             assert len(pcm)>24000
             sf.write(ROOT/f'Artifacts/qa/robot-{format}.wav',np.frombuffer(pcm,dtype='<i2'),24000,subtype='PCM_16')

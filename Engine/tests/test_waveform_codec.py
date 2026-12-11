@@ -1,8 +1,8 @@
 import numpy as np
 import soundfile as sf
 import pytest
-from voicedock import waveform
-from voicedock.opus import OpusCodec
+from echo import waveform
+from echo.opus import OpusCodec
 
 
 def test_waveform_range_and_sample_zoom_keep_absolute_time(tmp_path):
@@ -44,7 +44,7 @@ def test_real_opus_roundtrip_has_fixed_frames_and_compression(rate):
 
 def test_streaming_speed_changes_duration_and_preserves_pitch():
     import threading
-    from voicedock.tempo import StreamingTempo
+    from echo.tempo import StreamingTempo
     output = []
     stretch = StreamingTempo(0.8, lambda audio, rate: output.append(audio), threading.Event())
     tone = np.sin(np.arange(24000*2)*2*np.pi*440/24000).astype(np.float32)*0.3

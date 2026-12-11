@@ -3,7 +3,7 @@ import threading
 import numpy as np
 import pytest
 
-from voicedock.breeze_pair import _SequencedOutput, expected_frames
+from echo.breeze_pair import _SequencedOutput, expected_frames
 
 
 def test_sequenced_output_streams_current_and_releases_held_sentences_in_order():

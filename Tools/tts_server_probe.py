@@ -20,8 +20,8 @@ async def run_cases(args):
         sys.path.insert(0, str(ROOT / 'Engine'))
     import numpy as np
     import soundfile as sf
-    from voicedock import server, store
-    from voicedock.models import models, compute, INTERACTIVE
+    from echo import server, store
+    from echo.models import models, compute, INTERACTIVE
     text = args.text_file.read_text().strip()
     voice = store.voice(args.voice_id)
     ref = voice['references'][0]
@@ -68,7 +68,7 @@ async def run_cases(args):
 async def run(args):
     if not args.installed:
         sys.path.insert(0, str(ROOT / 'Engine'))
-    from voicedock import server
+    from echo import server
     async with contextlib.AsyncExitStack() as stack:
         poll = None
         if args.lifespan:

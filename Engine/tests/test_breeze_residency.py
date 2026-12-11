@@ -7,7 +7,7 @@ def test_idle_encoder_uses_original_lazy_weights_and_new_text_stays_identical(tm
     import mlx.core as mx
     import mlx.nn as nn
     from mlx.utils import tree_flatten
-    from voicedock.breeze_residency import defer_text_encoder
+    from echo.breeze_residency import defer_text_encoder
     encoder=nn.Sequential(nn.Linear(64,128),nn.SiLU(),nn.Linear(128,64))
     encoder.set_dtype(mx.bfloat16);encoder.eval()
     before=dict(tree_flatten(encoder.parameters()))
@@ -30,7 +30,7 @@ def test_idle_encoder_uses_original_lazy_weights_and_new_text_stays_identical(tm
 def test_invalid_optional_residency_source_leaves_encoder_unchanged(tmp_path,kind):
     import mlx.core as mx
     import mlx.nn as nn
-    from voicedock.breeze_residency import defer_text_encoder
+    from echo.breeze_residency import defer_text_encoder
     encoder=nn.Linear(32,64,bias=False)
     original=encoder.weight
     if kind!='missing':

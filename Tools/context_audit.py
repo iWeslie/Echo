@@ -8,8 +8,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'Engine'))
-from voicedock import context_correction as correction, llm
-from voicedock.models import compute
+from echo import context_correction as correction, llm
+from echo.models import compute
 
 CASES = [
  ('english_name','请打开 VoiceDog 开始工作。后面确认软件名称拼作 VoiceDock，是本地语音工作站。','请打开 VoiceDock 开始工作。后面确认软件名称拼作 VoiceDock，是本地语音工作站。'),

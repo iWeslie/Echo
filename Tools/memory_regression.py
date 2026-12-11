@@ -18,14 +18,14 @@ async def run(args):
     source=Path(args.source).resolve()
     sys.path.insert(0,str(source/'Engine'))
     os.environ['PYTHONPATH']=str(source/'Engine')
-    with tempfile.TemporaryDirectory(prefix='voicedock-memory-regression-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='echo-memory-regression-') as tmp:
         root=Path(tmp)
         (root/'models').symlink_to(Path(args.models).expanduser().resolve())
-        os.environ.update(VOICEDOCK_DATA=tmp,VOICEDOCK_PARENT_PID='0',HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
-        from voicedock import asr,llm
-        from voicedock.context_worker_client import worker
+        os.environ.update(ECHO_DATA=tmp,ECHO_PARENT_PID='0',HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
+        from echo import asr,llm
+        from echo.context_worker_client import worker
         assert Path(asr.__file__).resolve().is_relative_to(source)
-        spec=importlib.util.spec_from_file_location('probe_memory',ROOT/'Engine/voicedock/memory_usage.py')
+        spec=importlib.util.spec_from_file_location('probe_memory',ROOT/'Engine/echo/memory_usage.py')
         memory=importlib.util.module_from_spec(spec);spec.loader.exec_module(memory)
         samples=[];phase='load';started=time.monotonic()
         async def sample():

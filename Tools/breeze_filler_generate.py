@@ -1,6 +1,6 @@
 """Silently render the emotion × filler list as a grid listening-review run.
 
-Reads VoiceDock/Resources/BreezeFillers.json (the same list the 高级试听 panel shows),
+Reads Echo/Resources/BreezeFillers.json (the same list the 高级试听 panel shows),
 starts a disposable source engine on Build/TestData, loads Breeze, and synthesizes every line
 (1–3 s each) for each seed with the voice's Breeze adapter, emotion preset and the group's
 instruction. Clips are written back to back (0.3 s apart) into one audio.wav with a run.json
@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'Tools'))
 from qwen_stream_bench import Engine, RATE, STATION  # noqa: E402
 
-FILLERS = ROOT / 'VoiceDock/Resources/BreezeFillers.json'
+FILLERS = ROOT / 'Echo/Resources/BreezeFillers.json'
 GAP = 0.3
 QA = ROOT / 'Artifacts/qa/breeze-fillers-2026-11'
 

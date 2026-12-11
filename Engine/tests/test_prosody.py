@@ -2,8 +2,8 @@ import sys
 
 import pytest
 
-from voicedock import prosody
-from voicedock.tts import SpeechSplitter, speech_text, model_text
+from echo import prosody
+from echo.tts import SpeechSplitter, speech_text, model_text
 
 
 @pytest.mark.parametrize('text,expected', [

@@ -96,7 +96,7 @@ class RejectionTransition(TransitionFrame):
                     head=mx.minimum(start+index,14)
                     embeds=depth.inputs_embeds_projector(depth.embed_tokens(token.reshape(1,1)+head*depth.vocab_size).astype(depth.norm.weight.dtype))[:,0,:]
                     if self.causal:
-                        from voicedock.breeze_backbone import _DecodeCache
+                        from echo.breeze_backbone import _DecodeCache
                         state=_DecodeCache(head,*auxiliary)
                         feature=self.proposal(feature[:,None,:],embeds[:,None,:],head,state,condition=condition)[:,0,:]
                         auxiliary=(state.keys,state.values)
@@ -179,11 +179,11 @@ if __name__=='__main__':
     if (args.proposal is None)==(args.draft_bits is None):parser.error('Choose exactly one proposal checkpoint or private quantized draft')
     import mlx.core as mx
     import numpy as np
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     from breeze_proposal_distill import slot
     args.output.mkdir(parents=True,exist_ok=False)
     report=dict(production_enabled=False,audio_played=False,same_seed_pcm_required=False,native_matrix_rounding=args.native_batch,sampling_identity=sampling_identity(),cases=[])

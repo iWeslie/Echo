@@ -11,10 +11,10 @@ os.environ.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',USE_TORCH='0')
 def run():
     import numpy as np
     import mlx.core as mx
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
-    from voicedock.qwen_stream import FrameCache
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
+    from echo.qwen_stream import FrameCache
     from mlx_audio.lm.models.base import create_attention_mask
     root=Path('Artifacts/qa/breeze-performance-2026-10-26/jacobi')
     root.mkdir(parents=True,exist_ok=False)
@@ -82,8 +82,8 @@ def run():
         mx.eval(hidden)
 
 if __name__=='__main__':
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     residency=SpeechResidency();residency.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,())

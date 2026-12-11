@@ -20,9 +20,9 @@ async def run(args):
     import soundfile as sf
     import uvicorn
     import websockets
-    from voicedock import server, store
-    from voicedock.models import models, compute
-    from voicedock.tts import SpeechSplitter
+    from echo import server, store
+    from echo.models import models, compute
+    from echo.tts import SpeechSplitter
     args.output.mkdir(parents=True, exist_ok=False)
     text = args.text_file.read_text().strip()
     expected = SpeechSplitter().feed(text, final=True)
@@ -219,5 +219,5 @@ if __name__ == '__main__':
     if args.buffer_comparison and not args.native_executable:
         parser.error('Buffer comparison requires actual native playback')
     from unittest.mock import patch
-    with (patch('voicedock.reference_window.prepare', return_value=None) if args.full_reference else contextlib.nullcontext()):
+    with (patch('echo.reference_window.prepare', return_value=None) if args.full_reference else contextlib.nullcontext()):
         asyncio.run(run(args))

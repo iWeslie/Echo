@@ -10,9 +10,9 @@ import numpy as np
 import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[1]
-os.environ["VOICEDOCK_DATA"] = str(ROOT / "Build/TestData")
+os.environ["ECHO_DATA"] = str(ROOT / "Build/TestData")
 sys.path.insert(0, str(ROOT / "Engine"))
-from voicedock import store, studio, waveform
+from echo import store, studio, waveform
 
 path = ROOT / "Artifacts/qa/three-hour-synthetic.flac"
 if not path.exists():

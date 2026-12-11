@@ -54,8 +54,8 @@ def run(args):
     import mlx.core as mx
     import mlx.nn as nn
     from breeze_proposal_distill import origin,teacher_scores,save_tensors,write_json,slot
-    from voicedock.breeze_stream import load_model
-    from voicedock.breeze_lora import select
+    from echo.breeze_stream import load_model
+    from echo.breeze_lora import select
     args.output.mkdir(parents=True,exist_ok=False)
     manifest,reference,transcript,identity,path=origin(args)
     assert json.loads((args.cache/'identity.json').read_text())==identity
@@ -126,8 +126,8 @@ def run(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--dataset',type=Path,default=Path('Artifacts/qa/breeze-integration-2026-10-25/dataset'));parser.add_argument('--cache',type=Path,default=Path('Artifacts/qa/speech-residency-2026-10-26/proposal-data'));parser.add_argument('--output',type=Path,required=True);parser.add_argument('--bits',type=int,choices=(3,4),default=3);parser.add_argument('--clips',type=int,default=8);parser.add_argument('--frames',type=int,default=8);parser.add_argument('--samples',type=int,default=96);parser.add_argument('--mse',action='store_true');args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x11).run(run,(args,))

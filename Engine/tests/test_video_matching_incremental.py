@@ -2,7 +2,7 @@ import json
 import numpy as np
 import pytest
 import soundfile as sf
-from voicedock import store,studio,video_studio as video
+from echo import store,studio,video_studio as video
 
 
 def project(monkeypatch,reference_media=('media_one',)):

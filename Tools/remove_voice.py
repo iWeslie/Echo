@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main(args):
     data = args.data.resolve()
-    os.environ['VOICEDOCK_DATA'] = str(data)
+    os.environ['ECHO_DATA'] = str(data)
     sys.path.insert(0, str(ROOT / 'Engine'))
     voices = data / 'voices'
     old = voices / args.voice_id
@@ -46,7 +46,7 @@ def main(args):
                 raise SystemExit(f'{folder.name} does not yet contain {len(missing)} inherited exclusions; not removing')
             heirs.append((folder, hashlib.sha256(review_file.read_bytes()).hexdigest()))
     stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
-    trash = Path.home() / '.Trash' / f'VoiceDock-{data.name}-{args.voice_id}-{stamp}'
+    trash = Path.home() / '.Trash' / f'Echo-{data.name}-{args.voice_id}-{stamp}'
     trash.mkdir(parents=True)
     for folder, _ in heirs:
         provenance = folder / f'inherited-review-{args.voice_id}.json'
@@ -63,8 +63,8 @@ def main(args):
     check = db.execute('PRAGMA quick_check').fetchone()[0]
     remaining = [r[0] for r in db.execute('SELECT id FROM voices')]
     db.close()
-    from voicedock import store, breeze_lora, voice_lora
-    from voicedock.models import models
+    from echo import store, breeze_lora, voice_lora
+    from echo.models import models
     adapters = {}
     for folder, before in heirs:
         voice = store.voice(folder.name)

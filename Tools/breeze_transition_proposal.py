@@ -178,8 +178,8 @@ def train(args):
     import numpy as np
     import mlx.optimizers as optim
     from mlx.utils import tree_flatten,tree_map
-    from voicedock.breeze_stream import load_model
-    from voicedock.breeze_lora import select
+    from echo.breeze_stream import load_model
+    from echo.breeze_lora import select
     manifest,reference,transcript,identity,path=origin(args)
     assert json.loads((args.cache/'identity.json').read_text())==identity
     args.output.mkdir(parents=True,exist_ok=True)

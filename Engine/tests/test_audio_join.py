@@ -1,6 +1,6 @@
 import numpy as np
 import soundfile as sf
-from voicedock.audio_join import join
+from echo.audio_join import join
 
 
 def test_crossfade_preserves_samples_and_full_duration(tmp_path):

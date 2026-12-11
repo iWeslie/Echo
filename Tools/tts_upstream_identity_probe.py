@@ -87,14 +87,14 @@ def main(args):
     import mlx.core as mx
     import numpy as np
     import soundfile as sf
-    from voicedock import store
-    from voicedock.memory_usage import available_memory_mb, mlx_memory
-    from voicedock.models import models
+    from echo import store
+    from echo.memory_usage import available_memory_mb, mlx_memory
+    from echo.models import models
     from mlx_audio.utils import load_audio
-    from voicedock.qwen_sampling import first_codebook
-    from voicedock.qwen_stream import QwenStream
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
-    from voicedock.tts import model_text, readout_seed
+    from echo.qwen_sampling import first_codebook
+    from echo.qwen_stream import QwenStream
+    from echo.scheduling import SpeechPriority, SpeechResidency
+    from echo.tts import model_text, readout_seed
 
     status = store.ROOT / 'dictation-status.json'
 
@@ -121,7 +121,7 @@ def main(args):
     args.output.mkdir(parents=True, exist_ok=args.resume)
     voice = store.voice(args.voice_id)
     if args.adapter:
-        from voicedock.voice_training_data import require_training_ready
+        from echo.voice_training_data import require_training_ready
         review_path=store.ROOT/'voices'/voice['id']/'source-review.json'
         require_training_ready(json.loads(review_path.read_text()) if review_path.exists() else None)
     ref = voice['references'][0]

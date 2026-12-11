@@ -1,4 +1,4 @@
-from voicedock.subtitles import parse_srt, compare
+from echo.subtitles import parse_srt, compare
 
 def test_subtitle_timing_markup_and_multiline():
     cues=parse_srt('\ufeff1\n00:00:01,250 --> 00:00:04,500\n<i>你好</i> &amp; hello\n第二行\n\n2\n00:00:05.000 --> 00:00:06.000\nNext sentence.\n\n3\n00:00:09,000 --> 00:00:08,000\ninvalid')
@@ -14,7 +14,7 @@ def test_reference_is_evidence_not_recognition():
 
 def test_job_progress_survives_engine_restart():
     import json
-    from voicedock import store, studio
+    from echo import store, studio
     project=store.create_project('restart recovery')
     record=dict(id='job_interrupted',state='running',progress=0.7,message='transcribing',created_at=store.now())
     with store.project_db(project['id']) as db: db.execute('INSERT INTO jobs VALUES(?,?)',(record['id'],json.dumps(record)))
@@ -24,7 +24,7 @@ def test_job_progress_survives_engine_restart():
 def test_exact_trim_quality_uses_exported_vocal_source(monkeypatch):
     import numpy as np
     import soundfile as sf
-    from voicedock import store, studio, analysis
+    from echo import store, studio, analysis
     project=store.create_project('sample-accurate quality')
     folder=store.ROOT/'projects'/project['id']/'media'/'test_media';folder.mkdir(parents=True)
     x=np.sin(np.arange(19200)*2*np.pi*440/16000).astype('float32')

@@ -11,7 +11,7 @@ from functools import lru_cache
 @lru_cache(maxsize=1)
 def kernel():
     import mlx.core as mx
-    return mx.fast.metal_kernel(name='voicedock_scalar_causal_verify_v1',
+    return mx.fast.metal_kernel(name='echo_scalar_causal_verify_v1',
         input_names=['x', 'weights', 'scales'], output_names=['y'],
         source='''
         uint lane=thread_index_in_simdgroup;
@@ -83,7 +83,7 @@ def streamed_kernel(vectors):
     '''
     for name,value in [('SUBTOTALS',subtotals),('TOTALS',totals),('PRODUCTS',products),('ADDITIONS',additions),('OUTPUTS',outputs)]:
         source=source.replace(name,value)
-    return mx.fast.metal_kernel(name=f'voicedock_scalar_stream_verify_v1_{vectors}',
+    return mx.fast.metal_kernel(name=f'echo_scalar_stream_verify_v1_{vectors}',
         input_names=['x','weights','scales'],output_names=['y'],source=source,
         compile_options={'math_mode':'safe'})
 
@@ -232,7 +232,7 @@ class PrefixVerifier(ScalarVerifier):
 
     def initial_features(self,states):
         import mlx.core as mx
-        from voicedock.qwen_stream import FrameCache
+        from echo.qwen_stream import FrameCache
         from mlx_audio.lm.models.base import create_attention_mask
         depth=self.model.depth_decoder.model
         caches=[FrameCache(mx) for _ in depth.layers]
@@ -276,10 +276,10 @@ def main(args):
     import mlx.core as mx
     import numpy as np
     from mlx_audio.lm.models.base import create_attention_mask
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
-    from voicedock.qwen_stream import FrameCache
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
+    from echo.qwen_stream import FrameCache
     args.output.mkdir(parents=True,exist_ok=False)
     voice=store.voice('voice_8aac2ca47ee940c0');ref=voice['references'][0]
     reference=store.ROOT/'voices'/voice['id']/ref['audio']
@@ -356,8 +356,8 @@ if __name__=='__main__':
     parser.add_argument('--sweep',action='store_true')
     parser.add_argument('--text',default='现在先生成草稿，再继续修改。')
     args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity(): SpeechPriority(live_quality=0x21).run(main,(args,))

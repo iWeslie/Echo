@@ -25,7 +25,7 @@ os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
 @contextmanager
 def conditioning_candidate(name):
     """Only this test process: same original speaker, optional stronger ICL."""
-    from voicedock.qwen_stream import QwenStream, FrameCache
+    from echo.qwen_stream import QwenStream, FrameCache
     repeat = 2 if name.startswith('repeat-reference') else 1
     residual = .5 if name.endswith('residual-half') or name == 'residual-half' else .9
     original_reference = QwenStream._reference
@@ -57,7 +57,7 @@ def conditioning_candidate(name):
         runtime.prefix_variants.clear()
     with ExitStack() as stack:
         if name in ('rolling-context', 'pinned-first-context'):
-            import voicedock.qwen_stream as stream_module
+            import echo.qwen_stream as stream_module
             source = textwrap.dedent(inspect.getsource(QwenStream.generate))
             marker = 'self.codes_digest = hashlib.sha256(np.asarray(values).tobytes()).hexdigest()'
             assert source.count(marker) == 1
@@ -121,7 +121,7 @@ def canonical_speaker(path):
     if path is None:
         yield
         return
-    from voicedock.qwen_stream import QwenStream
+    from echo.qwen_stream import QwenStream
     from mlx_audio.utils import load_audio
     original_reference = QwenStream._reference
     def reference(runtime, *args, **kwargs):
@@ -137,9 +137,9 @@ def canonical_speaker(path):
 
 def load_probe_adapter(folder, model_id, voice_id, reference_digest):
     """QA only, strictly bound to the original voice, base revision and shapes."""
-    from voicedock.models import models
-    from voicedock import store
-    from voicedock.voice_training_data import review_digest
+    from echo.models import models
+    from echo import store
+    from echo.voice_training_data import review_digest
     import mlx.core as mx
     from mlx.utils import tree_flatten
     from mlx_lm.tuner.lora import LoRALinear
@@ -199,12 +199,12 @@ def main(args):
     import numpy as np
     import soundfile as sf
     from scipy.signal import resample_poly
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.tts import readout_seed
-    from voicedock.process_activity import ProcessActivity
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
-    from voicedock.analysis import embedding
+    from echo import store
+    from echo.models import models
+    from echo.tts import readout_seed
+    from echo.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority, SpeechResidency
+    from echo.analysis import embedding
     args.output.mkdir(parents=True, exist_ok=False)
     voice = store.voice(args.voice_id)
     ref = voice['references'][0]
@@ -223,13 +223,13 @@ def main(args):
     rows = []
     residency, priority = SpeechResidency(), SpeechPriority(live_quality=0x21)
     residency.acquire(6144)
-    from voicedock.qwen_stream import QwenStream
+    from echo.qwen_stream import QwenStream
     original_init = QwenStream.__init__
     def no_shared_reference_cache(runtime, model, mx, cache_path=None, identity='', window=None):
         # A QA-derived reference must never evict the app's persistent prompt.
         original_init(runtime, model, mx, cache_path=None, identity=identity, window=window)
     try:
-        with ProcessActivity(), patch.object(QwenStream, '__init__', no_shared_reference_cache), canonical_speaker(canonical_path if args.canonical_speaker else None), (patch('voicedock.reference_window.prepare',return_value=None) if args.reference else nullcontext()):
+        with ProcessActivity(), patch.object(QwenStream, '__init__', no_shared_reference_cache), canonical_speaker(canonical_path if args.canonical_speaker else None), (patch('echo.reference_window.prepare',return_value=None) if args.reference else nullcontext()):
             for model in args.models:
                 models.active_tts = model
                 adapter = priority.run(load_probe_adapter, (args.adapter, model, voice['id'], digest)) if args.adapter else None
@@ -249,7 +249,7 @@ def main(args):
                           runtime.prefix_states = None
                           runtime.prefix_variants.clear()
                       chosen = (seed+offset) & 0xffffffff
-                      with patch('voicedock.tts.readout_seed', return_value=chosen):
+                      with patch('echo.tts.readout_seed', return_value=chosen):
                         for index, text in enumerate(texts):
                             chunks = []
                             began = time.perf_counter()

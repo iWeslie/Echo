@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from voicedock.breeze_options import DEFAULTS, REVISION, instruction, text, validate
-from voicedock.tts import SpeechSplitter
+from echo.breeze_options import DEFAULTS, REVISION, instruction, text, validate
+from echo.tts import SpeechSplitter
 
 
 @pytest.mark.parametrize('options', [
@@ -29,7 +29,7 @@ def test_clone_cannot_accidentally_become_voice_design():
 
 
 def test_readout_cues_preserve_visible_words_and_native_events():
-    from voicedock.breeze_options import model_text
+    from echo.breeze_options import model_text
     value = '(sigh) 现在先生成草稿，再继续修改。'
     assert text(value) == value
     assert model_text(value) == '(sigh) 现在先\u2060生成草稿，再继续修改。'
@@ -52,7 +52,7 @@ def test_native_vocal_events_survive_every_network_packet_boundary():
 
 @pytest.fixture
 def breeze_api(monkeypatch, tmp_path):
-    from voicedock import server
+    from echo import server
     monkeypatch.setattr(server.models, 'active_tts', 'tts-breeze')
     config = {**server.CONFIG, 'tts_model': 'tts-breeze', 'breeze': dict(DEFAULTS)}
     monkeypatch.setattr(server, 'CONFIG', config)
@@ -159,7 +159,7 @@ def test_model_identity_changes_only_after_serial_preparation_drains(breeze_api,
 def test_training_is_reserved_before_async_model_release(breeze_api, monkeypatch):
     import asyncio
     from fastapi import HTTPException
-    from voicedock import breeze_training
+    from echo import breeze_training
     server, _ = breeze_api
     monkeypatch.setattr(server.studio, 'JOBS', {})
     monkeypatch.setattr(server.store, 'voice', lambda vid: {'id': vid})
@@ -188,8 +188,8 @@ def test_training_is_reserved_before_async_model_release(breeze_api, monkeypatch
 
 
 def test_breeze_model_is_pinned_and_has_a_complete_download_manifest():
-    from voicedock.models import Models
-    from voicedock.downloads import manifest
+    from echo.models import Models
+    from echo.downloads import manifest
     entry = Models().entry('tts-breeze')
     saved = manifest('tts-breeze')
     assert entry['revision'] == REVISION == saved['revision']
@@ -204,7 +204,7 @@ def test_cached_depth_retains_all_codebooks_and_matches_full_greedy_model(tmp_pa
     import mlx.nn as nn
     from mlx_audio.tts.models.breeze_tts.breeze_tts import _DepthDecoder
     from mlx_audio.tts.models.breeze_tts.config import ModelConfig
-    from voicedock.breeze_stream import BreezeStream
+    from echo.breeze_stream import BreezeStream
     config = ModelConfig(hidden_size=64, audio_embed_size=64, num_codebooks=16, vocab_size=67,
         depth_decoder_config=dict(vocab_size=67, num_codebooks=16, audio_embed_size=64,
                                   backbone_hidden_size=64, hidden_size=32, intermediate_size=64,
@@ -244,7 +244,7 @@ def test_cached_depth_retains_all_codebooks_and_matches_full_greedy_model(tmp_pa
 
 
 def test_breeze_adapter_is_never_read_when_disabled(tmp_path):
-    from voicedock.breeze_lora import configuration
+    from echo.breeze_lora import configuration
     reference = tmp_path/'not-a-voice.wav'
     reference.write_bytes(b'reference')
     assert configuration(reference, 'reference', enabled=False) is None
@@ -257,7 +257,7 @@ def test_real_training_loss_supervises_last_codebook_and_has_finite_lora_gradien
     from mlx_lm.tuner.lora import LoRALinear
     from mlx_audio.tts.models.breeze_tts.breeze_tts import _Backbone, _DepthDecoder
     from mlx_audio.tts.models.breeze_tts.config import ModelConfig
-    from voicedock.breeze_training import acoustic_loss
+    from echo.breeze_training import acoustic_loss
     config = ModelConfig(hidden_size=64, intermediate_size=128, num_hidden_layers=2,
         num_attention_heads=4, num_key_value_heads=2, head_dim=16, audio_embed_size=64,
         num_codebooks=16, vocab_size=67,
@@ -290,8 +290,8 @@ def test_real_training_loss_supervises_last_codebook_and_has_finite_lora_gradien
 
 
 def test_foreign_training_candidate_cannot_replace_voice(breeze_api, tmp_path):
-    from voicedock import store
-    from voicedock.breeze_training import install, write_json
+    from echo import store
+    from echo.breeze_training import install, write_json
     voice = dict(id='voice_breeze_install', name='voice', source={},
                  references=[dict(audio='ref/calm.wav', text='reference')])
     folder = store.ROOT/'voices'/voice['id']/'ref'

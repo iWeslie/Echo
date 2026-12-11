@@ -2,7 +2,7 @@
 
 This creates QA checkpoints only. It never enables a voice or installs an app.
 
-Datasets prepared by voicedock.breeze_training.prepare_dataset for a reference assembled
+Datasets prepared by echo.breeze_training.prepare_dataset for a reference assembled
 from confirmed clips (anchor_clip_id None, reference_binding set; 2026-11-03) are accepted
 too: they are re-validated with breeze_training.validate_dataset (review, exclusions,
 split, confirmed material, file hashes) and confirmed-material samples are checked
@@ -99,20 +99,20 @@ def paused_training_slot(root,available_memory_mb,system_memory_pressure_level,t
 
 def main(args):
     # Engine cache selection must precede any Hugging Face library import.
-    from voicedock import store
-    from voicedock.voice_training_data import require_training_ready
+    from echo import store
+    from echo.voice_training_data import require_training_ready
     manifest_path=args.dataset/'dataset.json';manifest=json.loads(manifest_path.read_text())
     voice=store.voice(manifest['voice_id']);ref=voice['references'][0]
     current_review_path=store.ROOT/'voices'/voice['id']/'source-review.json'
     require_training_ready(json.loads(current_review_path.read_text()) if current_review_path.exists() else None)
     # A user deferral is checked before importing/initializing Metal or loading
     # any model, so rejected old datasets consume no GPU resources.
-    from voicedock.models import models
-    from voicedock.memory_usage import available_memory_mb,system_memory_pressure_level
-    from voicedock.scheduling import SpeechPriority
-    from voicedock.voice_adapter import teacher_forcing,loss
-    from voicedock.voice_training_data import split_reviewed,review_digest,review_exclusions,review_confirmations,check_current_review,require_training_ready,source_pcm
-    from voicedock.tts import model_text
+    from echo.models import models
+    from echo.memory_usage import available_memory_mb,system_memory_pressure_level
+    from echo.scheduling import SpeechPriority
+    from echo.voice_adapter import teacher_forcing,loss
+    from echo.voice_training_data import split_reviewed,review_digest,review_exclusions,review_confirmations,check_current_review,require_training_ready,source_pcm
+    from echo.tts import model_text
     import mlx.core as mx
     import mlx.nn as nn
     import mlx.optimizers as optim
@@ -139,12 +139,12 @@ def main(args):
     confirmations=review_confirmations(source_review,voice['id'],manifest['project_id'],reference_digest)
     confirmed_hashes={source['id']:source['sha256'] for source in confirmations or []}
     assembled=manifest.get('anchor_clip_id') is None and manifest.get('reference_binding')
-    from voicedock import confirmed_material
+    from echo import confirmed_material
     voice_folder=store.ROOT/'voices'/voice['id']
     material={x['id']:x for x in (confirmed_material.load(voice_folder) or {}).get('sources',[])}
     def revalidate():
         if assembled:
-            from voicedock.breeze_training import validate_dataset
+            from echo.breeze_training import validate_dataset
             validate_dataset(manifest,args.dataset)
             if hashlib.sha256(reference.read_bytes()).hexdigest()!=reference_digest:raise ValueError('原参考已改变')
             return
@@ -266,7 +266,7 @@ def main(args):
         # cache. Avoid priming its unused waveform decoder again during training;
         # disable all cache writes even when a miss needs fresh computation.
         from unittest.mock import patch
-        with patch('voicedock.qwen_reference.save'):
+        with patch('echo.qwen_reference.save'):
             background_call(runtime.prepare,reference,ref['text'],'chinese')
         report['reference_condition_cache']=dict(source=runtime.reference_source,read_only=True,sha256=cache_sha)
         if cache_sha and hashlib.sha256(cache_path.read_bytes()).hexdigest()!=cache_sha:

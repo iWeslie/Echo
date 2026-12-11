@@ -1,7 +1,7 @@
 import json
 import pytest
 from tokenizers.pre_tokenizers import ByteLevel
-from voicedock.qwen_loader import QwenTokenizer
+from echo.qwen_loader import QwenTokenizer
 
 
 def tokenizer_files(path):

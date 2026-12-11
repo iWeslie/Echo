@@ -12,8 +12,8 @@ def run(args):
     from breeze_proposal_distill import origin,teacher_scores,feature_name,slot,write_json,save_tensors
     from breeze_draft_calibration import apply_calibration
     from breeze_cdf_calibration import probabilities
-    from voicedock.breeze_stream import load_model
-    from voicedock.breeze_lora import select
+    from echo.breeze_stream import load_model
+    from echo.breeze_lora import select
     args.output.mkdir(parents=True,exist_ok=False);began=time.perf_counter()
     manifest,reference,transcript,identity,path=origin(args)
     assert json.loads((args.cache/'identity.json').read_text())==identity
@@ -66,8 +66,8 @@ def run(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--dataset',type=Path,default=Path('Artifacts/qa/breeze-integration-2026-10-25/dataset'));parser.add_argument('--cache',type=Path,default=Path('Artifacts/qa/speech-residency-2026-10-26/proposal-data'));parser.add_argument('--calibration',type=Path,required=True);parser.add_argument('--output',type=Path,required=True);args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x11).run(run,(args,))

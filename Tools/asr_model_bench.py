@@ -52,8 +52,8 @@ def worker(mid, data):
     sys.path.insert(0, str(ROOT / 'Tools'))
     import voice_metrics as vm
     vm.setup(data)
-    from voicedock.memory_usage import process_memory, mlx_memory
-    from voicedock.models import models
+    from echo.memory_usage import process_memory, mlx_memory
+    from echo.models import models
     pid = os.getpid()
     rows = items(data)
     audio = [vm.load16(r['path'], r.get('start'), r.get('end')) for r in rows]

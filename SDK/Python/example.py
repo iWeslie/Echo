@@ -1,18 +1,18 @@
-"""VOICEDOCK_URL, VOICEDOCK_TOKEN, VOICEDOCK_VOICE_ID must come from your private local handshake."""
+"""ECHO_URL, ECHO_TOKEN, ECHO_VOICE_ID must come from your private local handshake."""
 
 import asyncio
 import os
 import wave
-from voicedock_client import VoiceDock
+from echo_client import Echo
 
 
 async def main():
-    client = VoiceDock(
-        os.environ["VOICEDOCK_URL"],
-        os.environ["VOICEDOCK_TOKEN"],
-        os.environ["VOICEDOCK_VOICE_ID"],
-        robot=os.environ.get("VOICEDOCK_ROBOT") == "1",
-        audio_format=os.environ.get("VOICEDOCK_AUDIO_FORMAT", "pcm_s16le"),
+    client = Echo(
+        os.environ["ECHO_URL"],
+        os.environ["ECHO_TOKEN"],
+        os.environ["ECHO_VOICE_ID"],
+        robot=os.environ.get("ECHO_ROBOT") == "1",
+        audio_format=os.environ.get("ECHO_AUDIO_FORMAT", "pcm_s16le"),
         play_on="robot",
     )
 

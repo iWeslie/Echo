@@ -22,10 +22,10 @@ def run(args):
     import mlx.core as mx
     import numpy as np
     import soundfile as sf
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
-    from voicedock.memory_usage import process_memory,available_memory_mb,system_memory_pressure_level
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
+    from echo.memory_usage import process_memory,available_memory_mb,system_memory_pressure_level
     args.output.mkdir(parents=True,exist_ok=False)
     voice=store.voice(args.voice_id);ref=voice['references'][0]
     folder=store.ROOT/'voices'/voice['id'];reference=folder/ref['audio']
@@ -79,8 +79,8 @@ if __name__=='__main__':
     parser.add_argument('--texts',nargs='+',default=['现在先生成草稿，再继续修改。','完成后，请检查断句是否自然，读音是否连贯，并保持同一个声音持续播放。'])
     parser.add_argument('--order',nargs='+',choices=['tts-quality','tts-breeze'],default=['tts-quality','tts-breeze','tts-breeze','tts-quality'])
     args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,(args,))

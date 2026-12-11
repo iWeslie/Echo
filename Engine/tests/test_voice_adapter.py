@@ -2,7 +2,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from voicedock.voice_adapter import teacher_forcing, loss
+from echo.voice_adapter import teacher_forcing, loss
 
 
 def fixture():

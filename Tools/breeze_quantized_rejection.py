@@ -15,7 +15,7 @@ class QuantizedRejection:
         import mlx.core as mx
         import mlx.nn as nn
         from mlx.utils import tree_unflatten
-        from voicedock.breeze_depth import DepthBlock
+        from echo.breeze_depth import DepthBlock
         self.runtime,self.model=runtime,runtime.owner();self.original=runtime._depth_frame
         self.length=length;self.stats=[]
         self.draft=copy.deepcopy(self.model.depth_decoder)
@@ -51,7 +51,7 @@ class QuantizedRejection:
                 verifier=(SharedPrefix if shared_target else NativePrefix)(runtime,n,2,streamed=False,batch_norm=True,batch_rope=True,parallel_attention=True,native_attention=native_attention,adaptive=shared_target)
             else:verifier=PrefixVerifier(runtime,n,2,streamed=True,batch_norm=True,batch_rope=True,parallel_attention=True)
             def block(token,caches,key,start,n=n,verifier=verifier):
-                from voicedock.breeze_backbone import _DecodeCache
+                from echo.breeze_backbone import _DecodeCache
                 raw=self.draft.model;states=[_DecodeCache(start+1,k,v) for k,v in caches]
                 proposals=[];probabilities=[];draws=[];keys=[];previous=token
                 for index in range(n):

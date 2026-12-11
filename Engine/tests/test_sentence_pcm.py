@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from voicedock.sentence_pcm import SentenceBoundaryPCM, pause_after
+from echo.sentence_pcm import SentenceBoundaryPCM, pause_after
 
 
 def pcm(values):

@@ -46,12 +46,12 @@ def full_prefix(runtime, reference, transcript, language, cancelled=None):
 def main(args):
     import numpy as np
     import soundfile as sf
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.qwen_stream import QwenStream
-    from voicedock.tts import SpeechSplitter
-    from voicedock.process_activity import ProcessActivity
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
+    from echo import store
+    from echo.models import models
+    from echo.qwen_stream import QwenStream
+    from echo.tts import SpeechSplitter
+    from echo.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority, SpeechResidency
     args.output.mkdir(parents=True, exist_ok=False)
     texts = SpeechSplitter().feed(args.text_file.read_text().strip(), final=True)
     voice = store.voice(args.voice_id)

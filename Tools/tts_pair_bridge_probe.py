@@ -34,9 +34,9 @@ def verify_transport(folder, cancelled):
 async def run(args):
     import numpy as np
     import soundfile as sf
-    from voicedock.pcm_bridge import PCMBridge
-    from voicedock.process_activity import ProcessActivity
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
+    from echo.pcm_bridge import PCMBridge
+    from echo.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority, SpeechResidency
     cancelled = args.cancelled = threading.Event()
     loop = asyncio.get_running_loop()
     bridge = PCMBridge(loop, cancelled)

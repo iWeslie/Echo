@@ -1,4 +1,4 @@
-from voicedock.speech_packets import PacketSchedule
+from echo.speech_packets import PacketSchedule
 
 
 def test_startup_does_not_starve_the_first_eighty_milliseconds():

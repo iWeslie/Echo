@@ -2,7 +2,7 @@
 import asyncio
 import numpy as np
 import pytest
-from voicedock import asr
+from echo import asr
 
 
 class Socket:
@@ -44,7 +44,7 @@ async def direct(fn, *args): return fn(*args)
 @pytest.mark.parametrize('buffered', [0, 321])
 def test_final_review_reopens_the_earlier_fast_prefix_once_without_losing_audio(monkeypatch, buffered):
     from mlx_qwen3_asr import streaming
-    from voicedock.asr_language import SnapshotGuard
+    from echo.asr_language import SnapshotGuard
     decoder = asr.Decoder.__new__(asr.Decoder)
     decoder.state = streaming.init_streaming(model='unused', language='Chinese', unfixed_token_num=4)
     decoder.state.audio_accum = np.full(16000, .02, dtype=np.float32)
@@ -68,8 +68,8 @@ def test_final_review_reopens_the_earlier_fast_prefix_once_without_losing_audio(
 @pytest.mark.parametrize('buffered',[0,320])
 def test_forward_pause_commit_preserves_every_sample_without_redecoding_a_past_cut(monkeypatch,buffered):
     from mlx_qwen3_asr import streaming
-    from voicedock.asr_acceleration import DecodePacing
-    from voicedock.asr_language import SnapshotGuard
+    from echo.asr_acceleration import DecodePacing
+    from echo.asr_language import SnapshotGuard
     decoder=asr.Decoder.__new__(asr.Decoder)
     decoder.state=streaming.init_streaming(model='unused',language='Chinese',chunk_size_sec=.32,max_context_sec=30)
     decoder.state.audio_accum=np.full(round(28.9*16000),.02,dtype=np.float32)
@@ -463,7 +463,7 @@ def test_pressure_skips_optional_passes_but_keeps_every_word_and_final(monkeypat
     calls, temporary=install_fakes(monkeypatch)
     monkeypatch.setattr(asr.correction_worker,'memory_pressure',True)
     async def forbidden_cleanup(*args):raise AssertionError('Cleanup cannot compete with pressured ASR')
-    from voicedock import llm
+    from echo import llm
     monkeypatch.setattr(llm,'tidy',forbidden_cleanup)
     async def run():
         ws,events=Socket(),Events()
@@ -484,7 +484,7 @@ def test_pressure_arriving_in_final_decoder_flush_cannot_start_cleanup(monkeypat
         asr.correction_worker.memory_pressure=True
         return '这一段已经完整识别。',{}
     monkeypatch.setattr(Decoder,'finish',finish)
-    from voicedock import llm
+    from echo import llm
     async def forbidden_cleanup(*args):raise AssertionError('Late pressure must win over optional cleanup')
     monkeypatch.setattr(llm,'tidy',forbidden_cleanup)
     async def run():
@@ -545,7 +545,7 @@ def test_pressure_during_hot_cleanup_keeps_original_final_and_cancels_work(monke
     install_fakes(monkeypatch)
     monkeypatch.setattr(asr.correction_worker,'memory_pressure',False)
     monkeypatch.setitem(asr.models.loaded,asr.models.active_llm,object())
-    from voicedock import llm
+    from echo import llm
     async def pressured_cleanup(text,cancelled):
         asr.correction_worker.memory_pressure=True
         assert cancelled.is_set()
@@ -564,7 +564,7 @@ def test_pressure_during_hot_cleanup_keeps_original_final_and_cancels_work(monke
 def test_optional_cleanup_cannot_cold_load_a_large_model_between_holds(monkeypatch):
     install_fakes(monkeypatch)
     monkeypatch.setattr(asr.models,'loaded',{})
-    from voicedock import llm
+    from echo import llm
     async def forbidden_cleanup(*args):raise AssertionError('Cold cleanup would block the next Fn')
     monkeypatch.setattr(llm,'tidy',forbidden_cleanup)
     async def run():
@@ -606,7 +606,7 @@ def test_refinement_error_keeps_completed_stream_and_closes_private_audio(monkey
 
 
 def test_optional_cleanup_failure_preserves_all_completed_segments(monkeypatch):
-    from voicedock import llm
+    from echo import llm
     install_fakes(monkeypatch)
     monkeypatch.setitem(asr.models.loaded,asr.models.active_llm,object())
     async def unavailable(*args): raise RuntimeError('optional cleanup unavailable')
@@ -645,7 +645,7 @@ def test_one_failed_accuracy_segment_does_not_skip_later_segments(monkeypatch):
 def test_token_limited_second_pass_cannot_replace_the_complete_live_transcript(monkeypatch):
     import sys
     from types import SimpleNamespace
-    from voicedock.models import Models
+    from echo.models import Models
     model = Models()
     monkeypatch.setattr(model, 'load', lambda *args: None)
     model.loaded[model.active_asr] = object()
@@ -656,7 +656,7 @@ def test_token_limited_second_pass_cannot_replace_the_complete_live_transcript(m
 
 
 def test_refinement_time_budget_preserves_the_complete_paragraph(monkeypatch):
-    from voicedock.asr_language import DecodeBudgetExceeded
+    from echo.asr_language import DecodeBudgetExceeded
     calls, temporary=install_fakes(monkeypatch)
     def limited(*args):
         calls.append(True)
@@ -778,7 +778,7 @@ def test_long_decode_pacing_preserves_partial_batches_and_fast_session_start(mon
 
 def test_later_phrase_corrects_earlier_segment_without_blocking_live_asr(monkeypatch):
     import json
-    from voicedock import context_correction
+    from echo import context_correction
     calls, temporary = install_fakes(monkeypatch)
     created = []
     class ContextDecoder:
@@ -861,7 +861,7 @@ def test_context_layer_keeps_fast_acoustic_batching_unchanged(monkeypatch):
 
 
 def test_foreign_second_pass_and_cleanup_never_reach_final_or_partial(monkeypatch):
-    from voicedock import llm
+    from echo import llm
     install_fakes(monkeypatch)
     monkeypatch.setitem(asr.models.loaded,asr.models.active_llm,object())
     monkeypatch.setattr(asr.models,'transcribe',lambda *args:'ภาษาไทย')
@@ -888,7 +888,7 @@ def test_loud_non_speech_cannot_decode_or_echo_the_prompt(monkeypatch):
     created = []
     class Echo:
         def __init__(self, context):
-            from voicedock.models import context_hint
+            from echo.models import context_hint
             created.append(True)
             self.text = context_hint(context)
         def feed(self, audio, catch_up=False): return self.text, self.text

@@ -27,10 +27,10 @@ def main(args):
     manifest = json.loads((training / 'manifest.json').read_text())
     vid = manifest['voice_id']
     source_voice = training.parents[3] if training.parent.parent.name == 'runs' else None
-    os.environ['VOICEDOCK_DATA'] = str(target)
+    os.environ['ECHO_DATA'] = str(target)
     sys.path.insert(0, str(ROOT / 'Engine'))
-    from voicedock import confirmed_material as cm
-    from voicedock import breeze_training, store
+    from echo import confirmed_material as cm
+    from echo import breeze_training, store
     folder = store.ROOT / 'voices' / vid
     if manifest.get('material_sha256'):
         origin = args.material_from.resolve() if args.material_from else source_voice

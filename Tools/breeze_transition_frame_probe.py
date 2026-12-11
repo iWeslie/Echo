@@ -32,7 +32,7 @@ class TransitionFrame:
                     head=mx.minimum(start+index,14)
                     embeds=depth.inputs_embeds_projector(depth.embed_tokens(token.reshape(1,1)+head*depth.vocab_size).astype(depth.norm.weight.dtype))[:,0,:]
                     if self.causal:
-                        from voicedock.breeze_backbone import _DecodeCache
+                        from echo.breeze_backbone import _DecodeCache
                         state=_DecodeCache(head,*auxiliary)
                         feature=self.proposal(feature[:,None,:],embeds[:,None,:],head,state,condition=condition)[:,0,:]
                         auxiliary=(state.keys,state.values)
@@ -85,9 +85,9 @@ def run(args):
     import mlx.core as mx
     import numpy as np
     import threading
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
     from breeze_proposal_distill import slot as training_slot
     # Ready-model, bounded inference needs the same 4 GiB reserve as the
     # production ready-TTS policy, rather than optional gradient work's 6 GiB.
@@ -140,8 +140,8 @@ def run(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--proposal',type=Path,required=True);parser.add_argument('--output',type=Path,required=True);parser.add_argument('--frames',type=int,default=4);parser.add_argument('--block-length',type=int,choices=(2,4),default=4);parser.add_argument('--text',default='现在先生成草稿，再继续修改。');parser.add_argument('--synthesize',action='store_true');args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,(args,))

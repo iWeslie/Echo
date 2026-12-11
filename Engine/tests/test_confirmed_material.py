@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 import soundfile as sf
-from voicedock import confirmed_material as cm
+from echo import confirmed_material as cm
 
 
 def make(folder, count=12, rate=44100):
@@ -77,8 +77,8 @@ def test_digest_changes_with_any_correction(tmp_path):
 
 def test_breeze_adapter_bound_to_material_is_refused_after_the_record_changes():
     """An adapter trained on a material version must not survive a later correction."""
-    from voicedock import breeze_lora, store
-    from voicedock.breeze_options import MODEL_ID, REVISION, ACTIVATION_POLICY
+    from echo import breeze_lora, store
+    from echo.breeze_options import MODEL_ID, REVISION, ACTIVATION_POLICY
     folder = store.ROOT/'voices'/'voice_x'
     (folder/'ref').mkdir(parents=True)
     (folder/'ref/calm.wav').write_bytes(b'reference')

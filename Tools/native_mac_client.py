@@ -5,14 +5,14 @@ import sys
 import wave
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'SDK/Python'))
-from voicedock_client import VoiceDock
+from echo_client import Echo
 
 async def main():
     config=json.load(sys.stdin)
     records=[]
     for encoding in ['pcm_s16le','opus']:
         events=[]
-        client=VoiceDock(config['base'],config['token'],voice_id=config['voice'],robot=True,audio_format=encoding,on_event=events.append)
+        client=Echo(config['base'],config['token'],voice_id=config['voice'],robot=True,audio_format=encoding,on_event=events.append)
         audio=await client.say('你好，这是在 Mac 上播放的本地接口验收。')
         assert not audio
         assert any(event['type']=='ready' and event.get('play_on')=='mac' for event in events)

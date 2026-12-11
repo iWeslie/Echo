@@ -92,7 +92,7 @@ private final class PlaybackResult: @unchecked Sendable {
         let event = try JSONSerialization.jsonObject(with: Data(raw.utf8)) as! [String: Any]
         events.append(event)
         if event["type"] as? String == "error" {
-          throw NSError(domain: "VoiceDockProbe", code: 1,
+          throw NSError(domain: "EchoProbe", code: 1,
             userInfo: [NSLocalizedDescriptionKey: event["message"] as? String ?? "Speech failed"])
         }
       }
@@ -106,7 +106,7 @@ private final class PlaybackResult: @unchecked Sendable {
     let inputReceipts = try await feeder.value
     let playback = sink.snapshot()
     guard state.finished, playback.scheduled > 0, playback.played == playback.scheduled else {
-      throw NSError(domain: "VoiceDockProbe", code: 2,
+      throw NSError(domain: "EchoProbe", code: 2,
         userInfo: [NSLocalizedDescriptionKey: "Native playback did not completely drain"])
     }
     let snapshot = try JSONSerialization.jsonObject(with: JSONEncoder().encode(playback))

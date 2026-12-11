@@ -11,7 +11,7 @@ def run(args):
     import mlx.core as mx
     import numpy as np
     from breeze_proposal_distill import origin
-    from voicedock.qwen_codec import repair_streaming_upsamples
+    from echo.qwen_codec import repair_streaming_upsamples
     args.output.mkdir(parents=True,exist_ok=args.reuse);_,_,_,identity,path=origin(args)
     from mlx_audio.tts.models.breeze_tts.breeze_tts import Model
     raw=Model._load_audio_tokenizer(path/'audio_tokenizer').decoder;repair_streaming_upsamples(raw);mx.eval(raw.parameters())

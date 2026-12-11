@@ -1,7 +1,7 @@
 import asyncio
 import pytest
 from fastapi import WebSocketDisconnect
-from voicedock import playback
+from echo import playback
 
 class Native:
     def __init__(self,accept=True,finish=True):
@@ -27,7 +27,7 @@ def test_mac_route_requires_native_sink(monkeypatch):
     async def run():
         monkeypatch.setattr(playback,'hub',playback.MacPlayback())
         socket=playback.MacAudioSocket(Client(),'say')
-        with pytest.raises(RuntimeError,match='打开 VoiceDock'): await socket.begin({})
+        with pytest.raises(RuntimeError,match='打开 Echo'): await socket.begin({})
         assert playback.hub.active is None
     asyncio.run(run())
 
@@ -44,7 +44,7 @@ def test_audio_routes_to_native_and_waits_for_finished_callback(monkeypatch):
             await socket.send_json(dict(type='ready'))
             await socket.send_json(dict(type='playback_plan', startup_buffer_ms=3000))
             await socket.send_bytes(b'\0'*960)
-            from voicedock.server import Events
+            from echo.server import Events
             await Events(socket).send('done')
             assert native.audio==[b'\0'*960] and client.audio==[]
             assert client.events[0]['play_on']=='mac' and client.events[-1]['type']=='done'
@@ -71,7 +71,7 @@ def test_busy_native_rejects_before_inference(monkeypatch):
 
 def test_barge_in_is_not_blocked_by_native_playback_completion(monkeypatch):
     async def run():
-        from voicedock.server import Events
+        from echo.server import Events
         monkeypatch.setattr(playback,'hub',playback.MacPlayback())
         native,client=Native(finish=False),Client()
         attached=asyncio.create_task(playback.hub.attach(native));await asyncio.sleep(0)

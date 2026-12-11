@@ -111,7 +111,7 @@ class Events:
 
 
 async def replay(module, samples, name, reference, memory_control=None):
-    from voicedock.memory_usage import process_memory, mlx_memory
+    from echo.memory_usage import process_memory, mlx_memory
     ws, events = Socket(), Events()
     def memory_load():
         return json.loads(memory_control.read_text()) if memory_control else None
@@ -164,12 +164,12 @@ async def replay(module, samples, name, reference, memory_control=None):
 
 
 async def run(args):
-    from voicedock import asr
-    from voicedock.context_worker_client import worker
-    from voicedock.memory_usage import configure_cache
+    from echo import asr
+    from echo.context_worker_client import worker
+    from echo.memory_usage import configure_cache
     modules = {'candidate': asr}
     if args.baseline:
-        spec = importlib.util.spec_from_file_location('voicedock.asr_acceptance_baseline', args.baseline)
+        spec = importlib.util.spec_from_file_location('echo.asr_acceptance_baseline', args.baseline)
         baseline = importlib.util.module_from_spec(spec); spec.loader.exec_module(baseline)
         modules = {'baseline': baseline, **modules}
     mixed = audio(ROOT/'Artifacts/qa/context-mixed16.wav')
@@ -237,7 +237,7 @@ async def run(args):
             baseline_report_sha256=hashlib.sha256(args.baseline_report.read_bytes()).hexdigest() if args.baseline_report else None,
             alignment_sha256=hashlib.sha256(args.word_alignment.read_bytes()).hexdigest() if args.word_alignment else None,
             latency_gate='Every aligned word hypothesis in the last 20 percent <=1000 ms after estimated spoken end; p95 text updates <=800 ms; stop-to-final <=1000 ms; per-case final reference errors must not increase. Whole-utterance and first-correct maxima remain reported separately.' if alignments else 'Raw last-20-percent update gaps, audio processing lag and stop-to-final <=1000 ms',
-            source_sha256={name:hashlib.sha256((ROOT/'Engine/voicedock'/name).read_bytes()).hexdigest() for name in ['asr.py','asr_acceleration.py','asr_language.py','scheduling.py','context_worker_client.py']},
+            source_sha256={name:hashlib.sha256((ROOT/'Engine/echo'/name).read_bytes()).hexdigest() for name in ['asr.py','asr_acceleration.py','asr_language.py','scheduling.py','context_worker_client.py']},
             runtime={p:importlib.metadata.version(p) for p in ['mlx','mlx-metal','mlx-qwen3-asr']}),ensure_ascii=False,indent=2)+'\n')
 
 
@@ -253,6 +253,6 @@ if __name__=='__main__':
     args = parser.parse_args();args.output=args.output.resolve();args.output.parent.mkdir(parents=True,exist_ok=True)
     data=args.output.parent/(args.output.stem+'-runtime');data.mkdir(exist_ok=True)
     if not (data/'models').exists(): (data/'models').symlink_to((Path(__file__).resolve().parents[1]/'Build/TestData')/'models',target_is_directory=True)
-    os.environ.update(VOICEDOCK_DATA=str(data),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',PYTHONDONTWRITEBYTECODE='1')
+    os.environ.update(ECHO_DATA=str(data),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',PYTHONDONTWRITEBYTECODE='1')
     sys.path.insert(0,str(ROOT/'Engine'))
     asyncio.run(run(args))

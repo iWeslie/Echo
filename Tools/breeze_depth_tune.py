@@ -11,11 +11,11 @@ os.environ.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',USE_TORCH='0')
 def run():
     import mlx.core as mx
     import numpy as np
-    from voicedock import store
+    from echo import store
     from breeze_performance import experiment
     breeze_kernels=experiment('breeze_kernels')
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
+    from echo.models import models
+    from echo.breeze_options import validate
     out=Path('Artifacts/qa/breeze-performance-2026-10-26/depth-layouts.json')
     options=validate(dict(mode='clone'))
     voice=store.voice('voice_8aac2ca47ee940c0');ref=voice['references'][0]
@@ -61,8 +61,8 @@ def run():
     mx.quantized_matmul=ordinary
 
 if __name__=='__main__':
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     residency=SpeechResidency();residency.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,())

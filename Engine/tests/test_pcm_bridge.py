@@ -2,7 +2,7 @@ import asyncio
 import threading
 import time
 
-from voicedock.pcm_bridge import PCMBridge
+from echo.pcm_bridge import PCMBridge
 
 
 class DelayedLoop:
@@ -122,7 +122,7 @@ def test_full_abandoned_bridge_publishes_one_terminal_without_a_waiting_task():
 def test_disconnected_synthesis_drains_packets_even_after_worker_completes(monkeypatch):
     import numpy as np
     import pytest
-    from voicedock import server, pcm_bridge, scheduling
+    from echo import server, pcm_bridge, scheduling
 
     bridges = []
     class TrackedBridge(PCMBridge):

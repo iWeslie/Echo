@@ -3,7 +3,7 @@ import json
 from types import SimpleNamespace
 import numpy as np
 import pytest
-from voicedock import asr_language as p
+from echo import asr_language as p
 
 
 @pytest.mark.parametrize('text',[
@@ -67,7 +67,7 @@ def test_optional_decode_budget_restores_model_for_the_next_live_session(monkeyp
 
 def test_offline_recognition_forces_language_and_rejects_foreign_result(monkeypatch):
     import sys
-    from voicedock.models import models
+    from echo.models import models
     seen=[]
     def transcribe(audio,**kwargs):
         seen.append(kwargs);return SimpleNamespace(text='ภาษาไทย')
@@ -79,7 +79,7 @@ def test_offline_recognition_forces_language_and_rejects_foreign_result(monkeypa
 
 
 def test_rejected_partial_is_withheld_and_does_not_poison_the_next_decoder_prefix():
-    from voicedock.asr import Decoder
+    from echo.asr import Decoder
     decoder=Decoder.__new__(Decoder);decoder.language_guard=p.SnapshotGuard()
     decoder.state=SimpleNamespace(text='前文：Hello Mac',stable_text='前文：',committed_text='前文：',window_text='Hello Mac',_window_raw_ids=[1,2],_window_chunk_id=4,_window_language='Chinese')
     assert decoder._text()[0]=='前文：Hello Mac'

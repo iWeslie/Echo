@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 import pytest
-from voicedock import store, studio, video_studio as video
+from echo import store, studio, video_studio as video
 
 
 def registered(tmp_path, *, extension='mp4', video_codec='h264', audio_count=1, audio_stream=0):
@@ -99,7 +99,7 @@ def test_cancelled_extraction_does_not_publish_partial_audio(tmp_path,monkeypatc
 
 
 def test_preparation_reports_phase_costs_and_reuses_complete_work(tmp_path,monkeypatch):
-    from voicedock import waveform
+    from echo import waveform
     pid,mid,folder,_=registered(tmp_path)
     calls=[];monkeypatch.setattr(studio,'run',output_writer(calls))
     def build(folder,check):

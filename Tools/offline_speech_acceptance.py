@@ -10,7 +10,7 @@ import numpy as np
 import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[1]
-os.environ.update(VOICEDOCK_DATA=str(ROOT / "Build/TestData"), HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+os.environ.update(ECHO_DATA=str(ROOT / "Build/TestData"), HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
 sys.path.insert(0, str(ROOT / "Engine"))
 blocked = []
 
@@ -21,14 +21,14 @@ def audit(event, args):
 
 sys.addaudithook(audit)
 from fastapi.testclient import TestClient
-from voicedock.server import app, TOKEN, CONFIG_PATH
+from echo.server import app, TOKEN, CONFIG_PATH
 import atexit
 original_settings = CONFIG_PATH.read_bytes() if CONFIG_PATH.exists() else None
 def restore_settings():
     if original_settings is None: CONFIG_PATH.unlink(missing_ok=True)
     else: CONFIG_PATH.write_bytes(original_settings)
 atexit.register(restore_settings)
-from voicedock.models import models
+from echo.models import models
 
 models.active_asr = "asr-light"
 x, sr = sf.read(ROOT / "Artifacts/qa/reference16.wav", dtype="float32")

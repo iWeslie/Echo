@@ -10,10 +10,10 @@ import time
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'Artifacts/qa/video-import-v1/ocr'
 OUT.mkdir(parents=True,exist_ok=True)
-os.environ.update(VOICEDOCK_DATA=str(OUT/'data'),VOICEDOCK_FFMPEG=str(ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'),
-    VOICEDOCK_FFPROBE=str(ROOT/'Build/ffmpeg-runtime/bin/ffprobe'),VOICEDOCK_OCR=str(ROOT/'Build/SubtitleOCR'))
+os.environ.update(ECHO_DATA=str(OUT/'data'),ECHO_FFMPEG=str(ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'),
+    ECHO_FFPROBE=str(ROOT/'Build/ffmpeg-runtime/bin/ffprobe'),ECHO_OCR=str(ROOT/'Build/SubtitleOCR'))
 sys.path.insert(0,str(ROOT/'Engine'))
-from voicedock import store,studio,video_studio as video
+from echo import store,studio,video_studio as video
 stop=threading.Event()
 def foreground():
     status=(Path(__file__).resolve().parents[1]/'Assets')/'dictation-status.json'

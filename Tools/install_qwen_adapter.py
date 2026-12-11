@@ -28,11 +28,11 @@ def main():
     parser.add_argument('--data', type=Path, required=True)
     parser.add_argument('--training', type=Path, required=True)
     args = parser.parse_args()
-    os.environ['VOICEDOCK_DATA'] = str(args.data.resolve())
+    os.environ['ECHO_DATA'] = str(args.data.resolve())
     sys.path.insert(0, str(ROOT / 'Engine'))
-    from voicedock import store
-    from voicedock.voice_lora import configuration
-    from voicedock.models import models
+    from echo import store
+    from echo.voice_lora import configuration
+    from echo.models import models
     report = json.loads((args.training / 'acceptance.json').read_text())
     weights = args.training / 'adapter.safetensors'
     digest = hashlib.sha256(weights.read_bytes()).hexdigest()

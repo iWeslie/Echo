@@ -1,5 +1,5 @@
 [project]
-name = "voicedock-engine"
+name = "echo-engine"
 version = "0.1.0"
 description = "Local Apple Silicon voice workstation"
 requires-python = ">=3.12,<3.13"

@@ -13,18 +13,18 @@ from websockets.asyncio.client import connect
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "SDK/Python"))
-from voicedock_client import VoiceDock
+from echo_client import Echo
 
 
 async def main():
     env = dict(
         os.environ,
-        VOICEDOCK_DATA=str(ROOT / "Build/TestData"),
+        ECHO_DATA=str(ROOT / "Build/TestData"),
         PYTHONPATH=str(ROOT / "Engine"),
     )
     log = (ROOT / "Artifacts/qa/engine-bench.log").open("w")
     process = subprocess.Popen(
-        [str(ROOT / "Engine/.venv/bin/python"), "-m", "voicedock"],
+        [str(ROOT / "Engine/.venv/bin/python"), "-m", "echo"],
         cwd=ROOT / "Engine",
         env=env,
         stdout=subprocess.PIPE,
@@ -53,7 +53,7 @@ async def main():
             await http.post("/v1/config", json={"asr_model": "asr-light"})
             voice = json.loads((ROOT / "Build/TestData/qa-state.json").read_text())["voice"]
             events = []
-            client = VoiceDock(base, handshake["token"], voice, on_event=events.append)
+            client = Echo(base, handshake["token"], voice, on_event=events.append)
             records = []
             for trial in range(3):
                 events.clear()

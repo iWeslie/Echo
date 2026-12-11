@@ -34,7 +34,7 @@ def copied_cache(model, original):
 
 def test_compiled_decode_preserves_prefix_and_handles_capacity_growth():
     import mlx.core as mx
-    from voicedock.breeze_backbone import Backbone
+    from echo.breeze_backbone import Backbone
     mx.random.seed(2401)
     model=tiny_model()
     ordinary=model.backbone_model.make_cache()
@@ -58,7 +58,7 @@ def test_compiled_decode_preserves_prefix_and_handles_capacity_growth():
 @pytest.mark.parametrize('lengths',[(6,20),(245,259),(254,199)])
 def test_guidance_batch_keeps_independent_prefix_positions_padding_and_growth(lengths):
     import mlx.core as mx
-    from voicedock.breeze_backbone import Backbone
+    from echo.breeze_backbone import Backbone
     mx.random.seed(2407)
     model=tiny_model();ordinary=[];paired=[]
     for length in lengths:
@@ -92,7 +92,7 @@ def test_guidance_kernel_matches_two_scalar_products_without_changing_weights(ad
     import mlx.core as mx
     import mlx.nn as nn
     from mlx_lm.tuner.lora import LoRALinear
-    from voicedock.breeze_guidance import projection
+    from echo.breeze_guidance import projection
     mx.random.seed(2413)
     base=nn.QuantizedLinear.from_linear(nn.Linear(256,512,bias=False),
         group_size=32,bits=8,mode='mxfp8')
@@ -111,7 +111,7 @@ def test_guidance_kernel_matches_two_scalar_products_without_changing_weights(ad
 
 def test_prefill_snapshot_reuse_does_not_append_audio_or_mutate_previous_context(tmp_path):
     import mlx.core as mx
-    from voicedock.breeze_stream import BreezeStream
+    from echo.breeze_stream import BreezeStream
     model=tiny_model()
     runtime=BreezeStream(model,tmp_path,'test')
     prompt=mx.random.normal((1,20,64)).astype(mx.bfloat16)
@@ -129,7 +129,7 @@ def test_prefill_snapshot_reuse_does_not_append_audio_or_mutate_previous_context
 
 def test_prefill_retention_is_bounded_and_cancelled_work_is_not_cached(tmp_path):
     import mlx.core as mx
-    from voicedock.breeze_stream import BreezeStream,_Cancelled
+    from echo.breeze_stream import BreezeStream,_Cancelled
     model=tiny_model()
     runtime=BreezeStream(model,tmp_path,'test')
     prompts=[mx.full((1,20,64),index,mx.bfloat16) for index in range(7)]
@@ -144,8 +144,8 @@ def test_prefill_retention_is_bounded_and_cancelled_work_is_not_cached(tmp_path)
 
 def test_prepared_later_phrases_retain_original_context_and_contract_at_pressure(tmp_path,monkeypatch):
     import mlx.core as mx
-    from voicedock import memory_usage
-    from voicedock.breeze_stream import BreezeStream
+    from echo import memory_usage
+    from echo.breeze_stream import BreezeStream
     model=tiny_model()
     runtime=BreezeStream(model,tmp_path,'test')
     monkeypatch.setattr(memory_usage,'available_memory_mb',lambda:8192)
@@ -180,8 +180,8 @@ def test_prepared_later_phrases_retain_original_context_and_contract_at_pressure
     (1,8192,True,4), (1,3000,False,4), (2,8192,True,2), (None,None,False,4)])
 def test_context_admission_leaves_room_for_both_guidance_conditions(
         tmp_path,monkeypatch,pressure,available,guided,phrases):
-    from voicedock import memory_usage
-    from voicedock.breeze_stream import BreezeStream
+    from echo import memory_usage
+    from echo.breeze_stream import BreezeStream
     model=tiny_model();runtime=BreezeStream(model,tmp_path,'test')
     monkeypatch.setattr(memory_usage,'available_memory_mb',lambda:available)
     monkeypatch.setattr(memory_usage,'system_memory_pressure_level',lambda:pressure)
@@ -191,8 +191,8 @@ def test_context_admission_leaves_room_for_both_guidance_conditions(
 @pytest.mark.parametrize('complete,count,deferred',[(True,4,True),(False,4,False),(True,0,False),(True,9,False)])
 def test_encoder_release_is_only_for_complete_admitted_previews(tmp_path,monkeypatch,complete,count,deferred):
     import mlx.core as mx
-    from voicedock import memory_usage,breeze_residency
-    from voicedock.breeze_stream import BreezeStream
+    from echo import memory_usage,breeze_residency
+    from echo.breeze_stream import BreezeStream
     class Decoder:
         def reset_streaming_state(self):pass
         def streaming_step(self,codes):return mx.zeros((1,1,1920),mx.float32)
@@ -215,8 +215,8 @@ def test_encoder_release_is_only_for_complete_admitted_previews(tmp_path,monkeyp
 
 def test_changing_voice_clears_prefill_and_compiled_decode_state(tmp_path,monkeypatch):
     import mlx.core as mx
-    from voicedock import breeze_lora
-    from voicedock.breeze_stream import BreezeStream
+    from echo import breeze_lora
+    from echo.breeze_stream import BreezeStream
     model=tiny_model()
     runtime=BreezeStream(model,tmp_path,'test')
     runtime._prefill(mx.zeros((1,3,64),mx.bfloat16),None)
@@ -230,7 +230,7 @@ def test_changing_voice_clears_prefill_and_compiled_decode_state(tmp_path,monkey
 @pytest.mark.parametrize('interrupt',[False,True])
 def test_preparation_warms_stateful_codec_branch_and_always_clears_fake_history(tmp_path,monkeypatch,interrupt):
     import mlx.core as mx
-    from voicedock.breeze_stream import BreezeStream
+    from echo.breeze_stream import BreezeStream
     stop=threading.Event();compiled_shapes=set()
     class Decoder:
         state=None

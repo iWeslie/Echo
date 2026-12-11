@@ -15,12 +15,12 @@ from breeze_proposal_distill import origin,call,slot,save_tensors,write_json
 def run(args):
     import mlx.core as mx
     import numpy as np
-    from voicedock.breeze_stream import load_model,BreezeStream
-    from voicedock.breeze_lora import select
-    from voicedock.qwen_stream import FrameCache
-    from voicedock.breeze_depth import DepthBlock
-    from voicedock.breeze_options import validate
-    from voicedock import store
+    from echo.breeze_stream import load_model,BreezeStream
+    from echo.breeze_lora import select
+    from echo.qwen_stream import FrameCache
+    from echo.breeze_depth import DepthBlock
+    from echo.breeze_options import validate
+    from echo import store
     from mlx_audio.lm.models.base import create_attention_mask
     manifest,reference,transcript,identity,path=origin(args)
     source=json.loads((args.on_policy/'manifest.json').read_text())

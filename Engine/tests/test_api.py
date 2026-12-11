@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from jsonschema import validate
-from voicedock.server import app, TOKEN
-from voicedock import store, studio
+from echo.server import app, TOKEN
+from echo import store, studio
 
 client = TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"})
 schema = json.loads(
@@ -64,8 +64,8 @@ def test_missing_voice_errors_without_fake_audio():
 
 
 def test_voice_preparation_has_no_audio_and_defers_to_foreground_speech(monkeypatch):
-    from voicedock import server, memory_usage
-    from voicedock.models import models
+    from echo import server, memory_usage
+    from echo.models import models
     voice = dict(id="voice_prepare", name="Prepare", references=[dict(audio="ref.wav", text="参考声音")])
     store.save_voice(voice)
     calls = []
@@ -95,7 +95,7 @@ def test_standalone_tts_releases_only_competing_models_when_memory_is_tight(
     monkeypatch, pressure, headroom, expected
 ):
     import asyncio
-    from voicedock import server, memory_usage
+    from echo import server, memory_usage
 
     loaded = {mid: object() for mid in
               ['asr-standard', 'tts-standard', 'vad', 'llm-local', 'aligner', 'overlap']}
@@ -140,7 +140,7 @@ def test_breeze_retains_warm_recognition_only_when_measured_budget_covers_it(
     monkeypatch, resident, headroom, pressure, retained
 ):
     import asyncio
-    from voicedock import server, memory_usage
+    from echo import server, memory_usage
     recognition = object()
     loaded = {'asr-standard': recognition, 'vad': object()}
     if resident:
@@ -162,7 +162,7 @@ def test_breeze_retains_warm_recognition_only_when_measured_budget_covers_it(
 
 def test_tts_rechecks_actual_headroom_after_optional_chat_is_released(monkeypatch):
     import asyncio
-    from voicedock import server, memory_usage
+    from echo import server, memory_usage
     recognition = object()
     loaded = {'asr-standard': recognition, 'tts-breeze': object(), 'llm-local': object()}
     monkeypatch.setattr(server.models, 'loaded', loaded)
@@ -179,7 +179,7 @@ def test_tts_rechecks_actual_headroom_after_optional_chat_is_released(monkeypatc
 
 def test_tts_withdraws_asr_admission_if_pressure_becomes_critical_after_optional_release(monkeypatch):
     import asyncio
-    from voicedock import server, memory_usage
+    from echo import server, memory_usage
     loaded={'asr-standard':object(),'tts-breeze':object(),'llm-local':object()}
     readings=iter((2,4))
     monkeypatch.setattr(server.models,'loaded',loaded)
@@ -194,7 +194,7 @@ def test_tts_withdraws_asr_admission_if_pressure_becomes_critical_after_optional
 
 
 def test_preview_plans_complete_spoken_phrases_without_synthesizing(monkeypatch):
-    from voicedock import server, memory_usage
+    from echo import server, memory_usage
     voice = dict(id="voice_preview", references=[dict(audio="ref.wav", text="参考声音")])
     store.save_voice(voice)
     calls = []
@@ -222,7 +222,7 @@ def test_preview_plans_complete_spoken_phrases_without_synthesizing(monkeypatch)
     (2, 5120, True), (2, None, False), (4, 24000, False),
 ])
 def test_voice_warmup_respects_real_headroom_under_memory_pressure(monkeypatch, pressure, headroom, prepared):
-    from voicedock import server, memory_usage
+    from echo import server, memory_usage
     voice = dict(id="voice_headroom", name="Headroom", references=[dict(audio="ref.wav", text="参考声音")])
     store.save_voice(voice)
     calls = []
@@ -240,7 +240,7 @@ def test_voice_warmup_respects_real_headroom_under_memory_pressure(monkeypatch, 
 
 
 def test_pair_preview_warms_shapes_without_sampling_target_audio(monkeypatch):
-    from voicedock import server, memory_usage
+    from echo import server, memory_usage
     store.save_voice(dict(id='pair_preview', references=[dict(audio='ref.wav', text='参考')]))
     calls = []
     monkeypatch.setattr(server.models, 'prepare_tts', lambda *a, **kw: dict(prepared=True))
@@ -262,7 +262,7 @@ def test_pair_preview_warms_shapes_without_sampling_target_audio(monkeypatch):
 
 @pytest.mark.parametrize('headroom,expected', [(2047, False), (2048, True)])
 def test_resident_voice_can_prepare_bounded_text_under_warning(monkeypatch, headroom, expected):
-    from voicedock import server, memory_usage
+    from echo import server, memory_usage
     voice = dict(id='voice_resident', references=[dict(audio='ref.wav', text='参考')])
     store.save_voice(voice)
     monkeypatch.setattr(server.models, 'loaded', {server.models.active_tts: object()})
@@ -274,7 +274,7 @@ def test_resident_voice_can_prepare_bounded_text_under_warning(monkeypatch, head
 
 
 def test_optional_correction_yields_before_warmup_admission(monkeypatch):
-    from voicedock import server, memory_usage
+    from echo import server, memory_usage
     voice = dict(id='voice_yield_first', references=[dict(audio='ref.wav', text='参考')])
     store.save_voice(voice)
     released = []
@@ -291,7 +291,7 @@ def test_optional_correction_yields_before_warmup_admission(monkeypatch):
 
 def test_preparation_ready_time_includes_yielding_background_worker(monkeypatch):
     import asyncio
-    from voicedock import server, memory_usage
+    from echo import server, memory_usage
     voice = dict(id='voice_total_ready', references=[dict(audio='ref.wav', text='参考')])
     store.save_voice(voice)
     async def close(): await asyncio.sleep(.03)
@@ -312,7 +312,7 @@ def test_preparation_ready_time_includes_yielding_background_worker(monkeypatch)
 ])
 def test_pressure_preserves_short_voice_lease_but_critical_always_wins(monkeypatch, level, headroom, leased, active, kept):
     import time, threading
-    from voicedock import server, memory_usage
+    from echo import server, memory_usage
     loaded = {mid: object() for mid in ['asr-standard', 'vad', 'tts-quality', 'aligner']}
     monkeypatch.setattr(server.models, 'loaded', loaded)
     monkeypatch.setattr(server.models, 'active_tts', 'tts-quality')
@@ -333,7 +333,7 @@ def test_pressure_preserves_short_voice_lease_but_critical_always_wins(monkeypat
 
 def test_active_voice_lease_counts_overlapping_work_and_releases_after_cancellation(monkeypatch):
     import asyncio
-    from voicedock import server
+    from echo import server
     monkeypatch.setattr(server, '_TTS_ACTIVE', 0)
     monkeypatch.setattr(server, '_TTS_WARM_UNTIL', 0)
     async def check():
@@ -354,7 +354,7 @@ def test_active_voice_lease_counts_overlapping_work_and_releases_after_cancellat
 @pytest.mark.parametrize('active', [0, 1])
 def test_critical_releases_tts_even_when_the_shared_interactive_flag_is_set(monkeypatch, active):
     import threading
-    from voicedock import server, memory_usage
+    from echo import server, memory_usage
     loaded = {mid: object() for mid in ['asr-standard', 'vad', 'tts-quality']}
     monkeypatch.setattr(server.models, 'loaded', loaded)
     monkeypatch.setattr(server.models, 'active_tts', 'tts-quality')
@@ -371,7 +371,7 @@ def test_critical_releases_tts_even_when_the_shared_interactive_flag_is_set(monk
 
 def test_unknown_pressure_cannot_clear_critical_preparation_stop(monkeypatch):
     import threading
-    from voicedock import server, memory_usage
+    from echo import server, memory_usage
     stopped = threading.Event(); stopped.set()
     monkeypatch.setattr(server, '_TTS_WARM_CANCELLED', stopped)
     monkeypatch.setattr(memory_usage, 'available_memory_mb', lambda: 12000)
@@ -384,7 +384,7 @@ def test_unknown_pressure_cannot_clear_critical_preparation_stop(monkeypatch):
 
 def test_critical_during_warm_load_releases_model_missed_by_initial_snapshot(monkeypatch):
     import threading
-    from voicedock import server, memory_usage
+    from echo import server, memory_usage
     voice = dict(id='voice_critical_race', references=[dict(audio='ref.wav', text='参考')])
     store.save_voice(voice)
     stopped = threading.Event(); loaded = {}
@@ -404,8 +404,8 @@ def test_critical_during_warm_load_releases_model_missed_by_initial_snapshot(mon
 
 
 def test_multiple_tts_sentences_do_not_cancel_after_first(monkeypatch):
-    from voicedock import server
-    from voicedock.models import models
+    from echo import server
+    from echo.models import models
 
     voice = dict(
         id="voice_test",
@@ -448,8 +448,8 @@ def test_multiple_tts_sentences_do_not_cancel_after_first(monkeypatch):
 @pytest.mark.parametrize('final', [True, False])
 def test_final_text_announces_sentence_count_before_audio(monkeypatch, final):
     """高级试听 buffers the whole take: one final text gives the total up front."""
-    from voicedock import server
-    from voicedock.models import models
+    from echo import server
+    from echo.models import models
     store.save_voice(dict(id="voice_plan", name="Plan", references=[dict(audio="ref.wav", text="测试参考")]))
     monkeypatch.setattr(models, "synthesize",
                         lambda text, reference, ref_text, output, cancelled, speed: output(np.zeros(2400, dtype=np.float32), 24000))
@@ -488,8 +488,8 @@ def test_final_text_announces_sentence_count_before_audio(monkeypatch, final):
 
 @pytest.mark.parametrize('paired,speed,unsupported', [(True, 1, False), (False, 1, False), (True, .8, False), (True, 1, True)])
 def test_pair_candidate_preserves_events_order_fallback_and_scalar_first(monkeypatch, paired, speed, unsupported):
-    from voicedock import server
-    from voicedock.qwen_pair import PairUnavailable
+    from echo import server
+    from echo.qwen_pair import PairUnavailable
     voice = dict(id='pair_api_voice', references=[dict(audio='ref.wav', text='参考')])
     store.save_voice(voice)
     calls = []
@@ -535,7 +535,7 @@ def test_pair_candidate_preserves_events_order_fallback_and_scalar_first(monkeyp
 
 
 def test_single_available_sentence_is_not_held_for_lookahead(monkeypatch):
-    from voicedock import server
+    from echo import server
     store.save_voice(dict(id='pair_first_now', references=[dict(audio='ref.wav', text='参考')]))
     def scalar(text, reference, ref_text, output, cancelled, speed):
         output(np.ones(1920, np.float32)*.1, 24000)
@@ -575,7 +575,7 @@ def test_single_available_sentence_is_not_held_for_lookahead(monkeypatch):
 @pytest.mark.parametrize('opening,closing',[('“','”'),('"','"'),('「','」')])
 def test_quoted_passage_starts_pcm_before_final_quote_or_input_end(monkeypatch,opening,closing):
     import asyncio
-    from voicedock import server
+    from echo import server
     store.save_voice(dict(id='quoted_stream_voice',references=[dict(audio='ref.wav',text='参考')]))
     generated=[]
     def synthesize(text,reference,ref_text,output,cancelled,speed):
@@ -614,7 +614,7 @@ def test_quoted_passage_starts_pcm_before_final_quote_or_input_end(monkeypatch,o
 
 
 def test_invalid_tts_stream_message_reaches_consumer_instead_of_hanging(monkeypatch):
-    from voicedock import server
+    from echo import server
     store.save_voice(dict(id='tts_invalid_message', references=[dict(audio='ref.wav', text='参考')]))
     async def release(): return []
     monkeypatch.setattr(server, '_release_competing_models_for_tts', release)
@@ -632,7 +632,7 @@ def test_tts_failure_terminal_cannot_leave_a_second_drain_waiting_forever(monkey
     import asyncio
     import threading
     from types import SimpleNamespace
-    from voicedock import server
+    from echo import server
     store.save_voice(dict(id='tts_failure_terminal', references=[dict(audio='ref.wav', text='参考')]))
     def failure(text, reference, ref_text, output, cancelled, speed):
         output(np.ones(1920, np.float32)*.1, 24000)
@@ -693,9 +693,9 @@ def test_robot_listener_stays_disabled_by_default():
 
 
 def test_robot_audio_upload_uses_independent_auth(monkeypatch):
-    from voicedock.bridge import robot_app
+    from echo.bridge import robot_app
 
-    monkeypatch.setenv("VOICEDOCK_ROBOT_TOKEN", "robot-token-for-internal-test-only")
+    monkeypatch.setenv("ECHO_ROBOT_TOKEN", "robot-token-for-internal-test-only")
     bridge = TestClient(
         robot_app,
         headers={"Authorization": "Bearer robot-token-for-internal-test-only"},
@@ -715,7 +715,7 @@ def test_robot_audio_upload_uses_independent_auth(monkeypatch):
         assert ws.receive_json()["text"] == ""
 
 def test_profile_includes_endpoint_detector_and_blocks_active_switch():
-    from voicedock.models import INTERACTIVE,models
+    from echo.models import INTERACTIVE,models
     result=client.post('/v1/profile',json={'profile':'standard'})
     assert 'vad' in result.json()['models']
     INTERACTIVE.set()
@@ -727,8 +727,8 @@ def test_profile_includes_endpoint_detector_and_blocks_active_switch():
 
 @pytest.mark.parametrize('active', [False, True])
 def test_memory_pressure_keeps_asr_and_vad_available(active, monkeypatch):
-    from voicedock import server
-    from voicedock.models import INTERACTIVE, models
+    from echo import server
+    from echo.models import INTERACTIVE, models
     loaded={mid:object() for mid in ['asr-standard','vad','llm-local','aligner','tts-standard']}
     monkeypatch.setattr(models,'loaded',loaded)
     monkeypatch.setattr(server,'_TTS_WARM_UNTIL',0)
@@ -766,7 +766,7 @@ def test_out_of_bounds_trim_preserves_saved_range():
 
 def test_invalid_robot_update_preserves_working_listener(monkeypatch):
     from types import SimpleNamespace
-    from voicedock.server import ROBOT
+    from echo.server import ROBOT
     current = SimpleNamespace(should_exit=False)
     monkeypatch.setitem(ROBOT, "server", current)
     monkeypatch.setitem(ROBOT, "port", 8765)
@@ -780,8 +780,8 @@ def test_invalid_robot_update_preserves_working_listener(monkeypatch):
 
 def test_manual_selection_uses_vocals_and_measures_quality(monkeypatch):
     import soundfile as sf
-    from voicedock.models import models
-    from voicedock import analysis
+    from echo.models import models
+    from echo import analysis
     project=store.create_project('manual sample selection')
     folder=store.ROOT/'projects'/project['id']/'media'/'selection_media'
     folder.mkdir(parents=True)
@@ -854,7 +854,7 @@ def test_batch_seed_updates_are_atomic():
 
 
 def test_project_migration_blocks_writes_but_allows_cancel():
-    from voicedock.project_location import MOVING
+    from echo.project_location import MOVING
     studio.JOBS['moving-fixture']=dict(id='moving-fixture',state='running')
     MOVING.set()
     try:
@@ -866,7 +866,7 @@ def test_project_migration_blocks_writes_but_allows_cancel():
 
 
 def test_migration_rejects_voice_or_running_jobs_and_invalid_destination():
-    from voicedock.models import INTERACTIVE
+    from echo.models import INTERACTIVE
     INTERACTIVE.set()
     try: assert client.post('/v1/projects/location',json=dict(path='/tmp/unused')).status_code==409
     finally: INTERACTIVE.clear()
@@ -874,8 +874,8 @@ def test_migration_rejects_voice_or_running_jobs_and_invalid_destination():
 
 
 def test_asr_prepare_warms_without_capturing_and_respects_active_speech(monkeypatch):
-    from voicedock import asr
-    from voicedock.models import INTERACTIVE
+    from echo import asr
+    from echo.models import INTERACTIVE
     calls = []
     monkeypatch.setattr(asr, 'prepare', lambda: calls.append(True) or {'prepared': True})
     assert client.post('/v1/asr/prepare').json()['prepared']
@@ -889,7 +889,7 @@ def test_asr_prepare_warms_without_capturing_and_respects_active_speech(monkeypa
 
 
 def test_context_review_can_be_disabled_without_loading_or_recording(monkeypatch):
-    from voicedock import server, asr
+    from echo import server, asr
     calls=[]
     monkeypatch.setattr(asr,'prepare',lambda:{'prepared':True})
     async def close():calls.append('closed')
@@ -903,8 +903,8 @@ def test_context_review_can_be_disabled_without_loading_or_recording(monkeypatch
 
 
 def test_memory_history_is_authenticated_and_readable_without_models(tmp_path,monkeypatch):
-    from voicedock import server
-    from voicedock.memory_usage import MemoryHistory
+    from echo import server
+    from echo.memory_usage import MemoryHistory
     memory=MemoryHistory(tmp_path/'memory.sqlite')
     memory.record()
     monkeypatch.setattr(server,'MEMORY_HISTORY',memory)
@@ -916,7 +916,7 @@ def test_memory_history_is_authenticated_and_readable_without_models(tmp_path,mo
 
 
 def test_memory_storage_failure_does_not_stop_speech_engine_health(monkeypatch):
-    from voicedock import server
+    from echo import server
     monkeypatch.setattr(server,'MEMORY_HISTORY',None)
     def unavailable(*args):raise OSError('No space')
     monkeypatch.setattr(server,'MemoryHistory',unavailable)
@@ -926,9 +926,9 @@ def test_memory_storage_failure_does_not_stop_speech_engine_health(monkeypatch):
 
 @pytest.mark.parametrize('unsupported', [False, True])
 def test_breeze_lane_stream_keeps_sentence_order_events_and_fallback(monkeypatch, unsupported):
-    from voicedock import server
-    from voicedock.breeze_pair import WAIT
-    from voicedock.qwen_pair import PairUnavailable
+    from echo import server
+    from echo.breeze_pair import WAIT
+    from echo.qwen_pair import PairUnavailable
     voice = dict(id='lane_api_voice', references=[dict(audio='ref.wav', text='参考')])
     store.save_voice(voice)
     calls = []
@@ -990,7 +990,7 @@ def test_breeze_lane_stream_keeps_sentence_order_events_and_fallback(monkeypatch
 
 def test_asr_model_choice_is_saved_and_reported_in_health(monkeypatch):
     """设置 → 听写识别: the choice persists in settings.json and health names the active model."""
-    from voicedock import server
+    from echo import server
     before = client.get('/v1/config').json()['asr_model']
     monkeypatch.setattr(server.models, 'active_asr', before)
     try:

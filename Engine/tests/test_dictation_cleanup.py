@@ -1,5 +1,5 @@
 import pytest
-from voicedock.dictation_cleanup import clean_disfluencies, clean_snapshot
+from echo.dictation_cleanup import clean_disfluencies, clean_snapshot
 
 @pytest.mark.parametrize('raw,expected',[
     ('呃，我现在测试。','我现在测试。'),

@@ -13,8 +13,8 @@ from breeze_proposal_distill import origin,call,slot,write_json,save_tensors,fea
 
 
 def load_depth(args):
-    from voicedock.breeze_stream import load_model
-    from voicedock.breeze_lora import select
+    from echo.breeze_stream import load_model
+    from echo.breeze_lora import select
     _,reference,transcript,identity,path=origin(args)
     model=load_model(path,'training');select(model,reference,transcript)
     depth=model.depth_decoder;model=None;gc.collect()

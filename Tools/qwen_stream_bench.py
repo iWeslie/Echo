@@ -2,7 +2,7 @@
 
 Starts one disposable source engine on the isolated Build/TestData data root, then for each
 model (tts-standard, tts-light, tts-quality by default) loads it, prepares the voice and
-streams the 4 fixed presets of VoiceDock/Resources/VoiceReviewScripts.json over the real
+streams the 4 fixed presets of Echo/Resources/VoiceReviewScripts.json over the real
 /v1/tts/stream socket, the same path the 试听 page uses. Nothing is played: packets are
 timed on arrival and a simulated player measures supply gaps (underruns) at several
 startup buffers. Two delivery modes:
@@ -25,7 +25,7 @@ import time
 import wave
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / 'VoiceDock/Resources/VoiceReviewScripts.json'
+SCRIPTS = ROOT / 'Echo/Resources/VoiceReviewScripts.json'
 STATION = Path('/Users/iweslie/Documents/Him/Eilik/private/station-tts/samples/weslie2-station-167/wav44k')
 RATE = 24000
 BUFFERS_MS = (0, 300, 600)
@@ -42,13 +42,13 @@ class Engine:
     async def __aenter__(self):
         import httpx
         env = dict(os.environ, PYTHONUNBUFFERED='1', PYTHONDONTWRITEBYTECODE='1',
-                   VOICEDOCK_PARENT_PID=str(os.getpid()), VOICEDOCK_DATA=str(self.data),
+                   ECHO_PARENT_PID=str(os.getpid()), ECHO_DATA=str(self.data),
                    HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
         self.stderr = self.log.open('wb')
         self.process = await asyncio.create_subprocess_exec(
             str(ROOT / 'Engine/.venv/bin/python'),
-            *(['-c', self.prelude + "\nimport runpy, sys\nsys.argv=['voicedock']\nrunpy.run_module('voicedock', run_name='__main__')"]
-              if self.prelude else ['-m', 'voicedock']), env=env, cwd=ROOT / 'Engine',
+            *(['-c', self.prelude + "\nimport runpy, sys\nsys.argv=['echo']\nrunpy.run_module('echo', run_name='__main__')"]
+              if self.prelude else ['-m', 'echo']), env=env, cwd=ROOT / 'Engine',
             stdout=asyncio.subprocess.PIPE, stderr=self.stderr)
         hello = json.loads(await asyncio.wait_for(self.process.stdout.readline(), 120))
         self.port, token = hello['port'], hello['token']
@@ -175,7 +175,7 @@ async def synthesize(args):
     out = args.output
     out.mkdir(parents=True, exist_ok=False)
     sys.path.insert(0, str(ROOT / 'Engine'))
-    from voicedock.memory_usage import process_memory
+    from echo.memory_usage import process_memory
     report = dict(voice_id=args.voice_id, data=str(args.data.resolve()), cps=args.cps,
                   trials=args.trials, buffers_ms=BUFFERS_MS, models={})
     items = []

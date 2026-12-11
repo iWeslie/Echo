@@ -1,5 +1,5 @@
 # XcodeGen spec. Regenerate the project with `xcodegen generate` after adding or moving files.
-name: VoiceDock
+name: Echo
 options:
   bundleIdPrefix: com.weslie
   deploymentTarget:
@@ -21,35 +21,35 @@ settings:
     MARKETING_VERSION: 0.1.0
     CURRENT_PROJECT_VERSION: 1
 targets:
-  VoiceDock:
+  Echo:
     type: application
     platform: macOS
-    sources: [VoiceDock]
+    sources: [Echo]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.weslie.voicedock
-        PRODUCT_NAME: VoiceDock
-        INFOPLIST_FILE: VoiceDock/Support/Info.plist
-        CODE_SIGN_ENTITLEMENTS: VoiceDock/Support/VoiceDock.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: com.weslie.echo
+        PRODUCT_NAME: Echo
+        INFOPLIST_FILE: Echo/Support/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Echo/Support/Echo.entitlements
         GENERATE_INFOPLIST_FILE: NO
-        SWIFT_OBJC_BRIDGING_HEADER: VoiceDock/Support/VoiceDock-Bridging-Header.h
+        SWIFT_OBJC_BRIDGING_HEADER: Echo/Support/Echo-Bridging-Header.h
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
       configs:
         # Debug builds run beside the installed app without sharing its
         # preferences, keychain items, privacy grants or data folder.
         Debug:
-          PRODUCT_BUNDLE_IDENTIFIER: com.weslie.voicedock.dev
+          PRODUCT_BUNDLE_IDENTIFIER: com.weslie.echo.dev
     scheme:
-      testTargets: [VoiceDockTests]
-  VoiceDockTests:
+      testTargets: [EchoTests]
+  EchoTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [VoiceDockTests]
+    sources: [EchoTests]
     dependencies:
-      - target: VoiceDock
+      - target: Echo
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: com.weslie.voicedock.tests
-        SWIFT_OBJC_BRIDGING_HEADER: VoiceDockTests/VoiceDockTests-Bridging-Header.h
+        PRODUCT_BUNDLE_IDENTIFIER: com.weslie.echo.tests
+        SWIFT_OBJC_BRIDGING_HEADER: EchoTests/EchoTests-Bridging-Header.h

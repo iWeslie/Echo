@@ -9,10 +9,10 @@ os.environ.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',USE_TORCH='0')
 def run(args):
     import numpy as np
     import soundfile as sf
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
-    from voicedock.memory_usage import process_memory,available_memory_mb,system_memory_pressure_level
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
+    from echo.memory_usage import process_memory,available_memory_mb,system_memory_pressure_level
     from breeze_proposal_distill import slot
     args.output.mkdir(parents=True,exist_ok=False);voice=store.voice('voice_8aac2ca47ee940c0');ref=voice['references'][0];reference=store.ROOT/'voices'/voice['id']/ref['audio']
     options=validate(dict(mode='clone'));models.active_tts='tts-breeze'
@@ -50,8 +50,8 @@ def run(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--output',type=Path,required=True);parser.add_argument('--text',nargs=2,default=['现在先生成草稿，再继续修改。','请保持同一个人的声音，每一句都要清楚、自然。']);parser.add_argument('--repeats',type=int,default=2);args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,(args,))

@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 import pytest
-from voicedock import diagnostics, studio
-from voicedock.models import INTERACTIVE
+from echo import diagnostics, studio
+from echo.models import INTERACTIVE
 
 
 def test_self_test_loads_real_checks_and_releases_only_new_models(monkeypatch):

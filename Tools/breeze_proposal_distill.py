@@ -23,8 +23,8 @@ def save_tensors(path,values):
 
 
 def slot(warning_minimum=6144):
-    from voicedock import store
-    from voicedock.memory_usage import available_memory_mb,system_memory_pressure_level
+    from echo import store
+    from echo.memory_usage import available_memory_mb,system_memory_pressure_level
     status=store.ROOT/'dictation-status.json'
     if status.exists():
         current=json.loads(status.read_text())
@@ -37,17 +37,17 @@ def slot(warning_minimum=6144):
 
 
 def call(function,*arguments):
-    from voicedock.scheduling import SpeechPriority
+    from echo.scheduling import SpeechPriority
     slot();value=SpeechPriority(live_quality=0x11).run(function,arguments);slot();return value
 
 
 def origin(args):
-    from voicedock import store
-    from voicedock.breeze_training import validate_dataset
-    from voicedock.breeze_lora import configuration
-    from voicedock.breeze_options import MODEL_ID,REVISION
-    from voicedock.downloads import local_path,manifest as model_manifest
-    from voicedock.models import models
+    from echo import store
+    from echo.breeze_training import validate_dataset
+    from echo.breeze_lora import configuration
+    from echo.breeze_options import MODEL_ID,REVISION
+    from echo.downloads import local_path,manifest as model_manifest
+    from echo.models import models
     from huggingface_hub import snapshot_download
     manifest=json.loads((args.dataset/'dataset.json').read_text());validate_dataset(manifest,args.dataset)
     voice=store.voice(manifest['voice_id']);ref=voice['references'][0]
@@ -84,8 +84,8 @@ def feature_name(row,layers):
 
 def features(args):
     import mlx.core as mx
-    from voicedock.breeze_stream import load_model
-    from voicedock.breeze_lora import select
+    from echo.breeze_stream import load_model
+    from echo.breeze_lora import select
     manifest,reference,transcript,identity,path=origin(args)
     assert json.loads((args.cache/'identity.json').read_text())==identity
     model=None
@@ -108,9 +108,9 @@ def features(args):
 
 def prepare(args):
     import mlx.core as mx
-    from voicedock.breeze_stream import load_model,BreezeStream
-    from voicedock.breeze_lora import select
-    from voicedock import store
+    from echo.breeze_stream import load_model,BreezeStream
+    from echo.breeze_lora import select
+    from echo import store
     manifest,reference,transcript,identity,path=origin(args)
     args.cache.mkdir(parents=True,exist_ok=True)
     info_file=args.cache/'identity.json'
@@ -196,8 +196,8 @@ def train(args):
     import mlx.optimizers as optim
     import numpy as np
     from mlx.utils import tree_flatten,tree_map
-    from voicedock.breeze_stream import load_model
-    from voicedock.breeze_lora import select
+    from echo.breeze_stream import load_model
+    from echo.breeze_lora import select
     manifest,reference,transcript,identity,path=origin(args)
     assert json.loads((args.cache/'identity.json').read_text())==identity
     rows=json.loads((args.cache/'samples.json').read_text())

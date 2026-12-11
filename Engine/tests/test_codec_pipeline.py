@@ -3,7 +3,7 @@ import threading
 import numpy as np
 import pytest
 
-from voicedock.codec_pipeline import CodecPipeline
+from echo.codec_pipeline import CodecPipeline
 
 
 class FakeCodec:
@@ -94,8 +94,8 @@ def test_float32_cpu_codec_matches_original_causal_decoder_and_resets(chunks):
     import torch
     from mlx_audio.tts.models.qwen3_tts.config import Qwen3TTSTokenizerDecoderConfig
     from mlx_audio.tts.models.qwen3_tts.speech_tokenizer import Qwen3TTSSpeechTokenizerDecoder
-    from voicedock.breeze_cpu_codec import CPUCodec
-    from voicedock.qwen_codec import repair_streaming_upsamples
+    from echo.breeze_cpu_codec import CPUCodec
+    from echo.qwen_codec import repair_streaming_upsamples
     torch.set_num_threads(1)
     mx.random.seed(27191)
     config = Qwen3TTSTokenizerDecoderConfig(latent_dim=16, codebook_dim=16,
@@ -130,7 +130,7 @@ def test_float32_cpu_codec_matches_original_causal_decoder_and_resets(chunks):
 
 
 def test_future_sentence_is_bounded_and_never_precedes_current_audio():
-    from voicedock.breeze_pair import _OrderedOutput
+    from echo.breeze_pair import _OrderedOutput
     output = []
     ordered = _OrderedOutput(lambda lane, audio, rate: output.append((lane, audio.tolist())), threading.Event(), 4)
     ordered.feed(1, np.array([2, 3], np.float32))
@@ -146,7 +146,7 @@ def test_future_sentence_is_bounded_and_never_precedes_current_audio():
 
 
 def test_cancel_discards_lookahead_instead_of_emitting_it_on_advance():
-    from voicedock.breeze_pair import _OrderedOutput
+    from echo.breeze_pair import _OrderedOutput
     output, cancelled = [], threading.Event()
     ordered = _OrderedOutput(lambda *values: output.append(values), cancelled, 10)
     ordered.feed(1, np.ones(3, np.float32))

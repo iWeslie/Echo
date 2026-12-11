@@ -1,5 +1,5 @@
 import numpy as np
-from voicedock.qwen_codec import overlap_add, compile_streaming_wave
+from echo.qwen_codec import overlap_add, compile_streaming_wave
 
 
 def test_overlap_add_matches_whole_transpose_convolution_for_arbitrary_packet_sizes():

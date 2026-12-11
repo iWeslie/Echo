@@ -1,5 +1,5 @@
 import pytest
-from voicedock import asr, memory_usage, scheduling, server
+from echo import asr, memory_usage, scheduling, server
 
 
 @pytest.fixture

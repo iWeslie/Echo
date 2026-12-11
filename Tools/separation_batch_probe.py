@@ -16,10 +16,10 @@ parser.add_argument('--name',default='separation')
 args=parser.parse_args()
 OUT=ROOT/'Artifacts/qa/video-import-v1'/args.name
 OUT.mkdir(parents=True,exist_ok=False)
-os.environ.update(VOICEDOCK_DATA=str(OUT/'data'),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
-    VOICEDOCK_FFMPEG=str(ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'))
+os.environ.update(ECHO_DATA=str(OUT/'data'),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
+    ECHO_FFMPEG=str(ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'))
 sys.path.insert(0,str(ROOT/'Engine'))
-from voicedock import studio
+from echo import studio
 import numpy as np
 import soundfile as sf
 
@@ -39,7 +39,7 @@ source=OUT/'source.wav'
 studio.run([studio.FFMPEG,'-y','-v','error','-i',str(Path(baseline['folder'])/'master.wav'),'-t',str(args.duration),str(source)])
 total=sf.info(source).duration
 models=(Path(__file__).resolve().parents[1]/'Build/TestData')/'models/separation'
-worker=ROOT/'Engine/voicedock/separation_worker.py'
+worker=ROOT/'Engine/echo/separation_worker.py'
 report=dict(duration_s=total,source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),legacy_parts=[])
 def save(): (OUT/'comparison.json').write_text(json.dumps(report,indent=2))
 

@@ -22,9 +22,9 @@ def main():
     import numpy as np
     import soundfile as sf
     from scipy.signal import resample_poly
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.analysis import embedding
+    from echo import store
+    from echo.models import models
+    from echo.analysis import embedding
     report = json.loads((args.folder / 'acceptance.json').read_text())
     output = args.folder / 'quality.json'
     if output.exists():

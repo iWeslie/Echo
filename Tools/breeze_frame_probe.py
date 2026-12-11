@@ -20,7 +20,7 @@ os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', USE_TORCH='0')
 class AcousticFrame:
     def __init__(self, runtime, options, capacity, dtype):
         import mlx.core as mx
-        from voicedock.breeze_backbone import _DecodeCache
+        from echo.breeze_backbone import _DecodeCache
         self.runtime = runtime
         model = runtime.owner()
         rt = runtime
@@ -49,9 +49,9 @@ def run(args):
     import mlx.core as mx
     import numpy as np
     import soundfile as sf
-    from voicedock import store
-    from voicedock.breeze_options import validate
-    from voicedock.models import models
+    from echo import store
+    from echo.breeze_options import validate
+    from echo.models import models
 
     args.output.mkdir(parents=True, exist_ok=False)
     voice = store.voice('voice_8aac2ca47ee940c0')
@@ -164,8 +164,8 @@ if __name__=='__main__':
     parser.add_argument('--micro-only',action='store_true')
     parser.add_argument('--texts',nargs='+',default=['现在先生成草稿，再继续修改。'])
     args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,(args,))

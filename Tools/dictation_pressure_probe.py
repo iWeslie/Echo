@@ -46,12 +46,12 @@ data_root.mkdir(exist_ok=True)
 models_link = data_root / 'models'
 if not models_link.exists():
     models_link.symlink_to(args.cache_root.resolve(), target_is_directory=True)
-os.environ.update(VOICEDOCK_DATA=str(data_root), HF_HOME=str(args.cache_root/'huggingface'),
+os.environ.update(ECHO_DATA=str(data_root), HF_HOME=str(args.cache_root/'huggingface'),
                   HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONDONTWRITEBYTECODE='1')
 sys.path.insert(0, str(args.module_root))
-from voicedock.memory_usage import available_memory_mb, process_memory, mlx_memory, configure_cache, system_memory_pressure_level
-from voicedock.context_worker_client import worker
-from voicedock import asr, scheduling
+from echo.memory_usage import available_memory_mb, process_memory, mlx_memory, configure_cache, system_memory_pressure_level
+from echo.context_worker_client import worker
+from echo import asr, scheduling
 import numpy as np
 import soundfile as sf
 import hashlib
@@ -287,7 +287,7 @@ async def main():
             reviewer_warmed=reviewer_warmed, all_balloon_memory_released=not balloon.blocks,
             speech_qos=scheduling.metrics(),
             speech_residency=asr.speech_memory.metrics(),
-            source_sha256={name:hashlib.sha256((args.module_root/'voicedock'/name).read_bytes()).hexdigest() for name in ['asr.py','asr_acceleration.py','asr_language.py','scheduling.py','context_worker_client.py']},
+            source_sha256={name:hashlib.sha256((args.module_root/'echo'/name).read_bytes()).hexdigest() for name in ['asr.py','asr_acceleration.py','asr_language.py','scheduling.py','context_worker_client.py']},
             scope='Real local model computation and bounded random memory allocation; no microphone or external editor; no system pressure injection',error=error)
         write_json(args.output, result)
 

@@ -15,7 +15,7 @@ import soundfile as sf
 from scipy.signal import resample_poly
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'Engine'))
-from voicedock.voice_training_data import split_reviewed, review_digest, review_exclusions, review_confirmations, require_training_ready
+from echo.voice_training_data import split_reviewed, review_digest, review_exclusions, review_confirmations, require_training_ready
 
 
 def save_reviewed_wave(path, wave, confirmed_sha256=None, cached_path=None):
@@ -42,7 +42,7 @@ def save_reviewed_wave(path, wave, confirmed_sha256=None, cached_path=None):
 
 
 def main(args):
-    root=Path(os.environ.get('VOICEDOCK_DATA',str((Path(__file__).resolve().parents[1]/'Build/TestData'))))
+    root=Path(os.environ.get('ECHO_DATA',str((Path(__file__).resolve().parents[1]/'Build/TestData'))))
     voice=json.loads((root/'voices'/args.voice_id/'voice.json').read_text())
     pid=(voice.get('source') or {}).get('project_id')
     if not pid:raise ValueError('该音色没有已审核的源项目')

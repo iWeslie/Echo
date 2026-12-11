@@ -10,9 +10,9 @@ def run():
     import numpy as np
     import mlx.core as mx
     from breeze_performance import experiment
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
     candidate=experiment('breeze_fma');ordinary=mx.quantized_matmul
     voice=store.voice('voice_8aac2ca47ee940c0');ref=voice['references'][0]
     reference=store.ROOT/'voices'/voice['id']/ref['audio']
@@ -40,8 +40,8 @@ def run():
 
 
 if __name__=='__main__':
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     residency=SpeechResidency();residency.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,())

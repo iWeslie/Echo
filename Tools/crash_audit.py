@@ -1,4 +1,4 @@
-"""Summarize local VoiceDock macOS crash reports without copying private payloads."""
+"""Summarize local Echo macOS crash reports without copying private payloads."""
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def binary_uuids(app):
-    binary = Path(app) / "Contents/MacOS/VoiceDock"
+    binary = Path(app) / "Contents/MacOS/Echo"
     if not binary.exists():
         return []
     output = subprocess.check_output(["xcrun", "dwarfdump", "--uuid", str(binary)], text=True)
@@ -38,10 +38,10 @@ def summarize(path, installed, candidate):
         kind = "window_constraint_cycle"
     else:
         kind = "unclassified"
-    uuids = [im.get("uuid", "").lower() for im in images if im.get("name", "").startswith("VoiceDock")]
+    uuids = [im.get("uuid", "").lower() for im in images if im.get("name", "").startswith("Echo")]
     return dict(report=path.name, captured_at=report.get("captureTime"),
                 exception=report.get("exception", {}).get("type"), category=kind,
-                test_process=any(im.get("name") == "VoiceDockTests" for im in images),
+                test_process=any(im.get("name") == "EchoTests" for im in images),
                 matches_installed_binary=bool(set(uuids) & set(installed)),
                 matches_candidate_binary=bool(set(uuids) & set(candidate)))
 
@@ -49,13 +49,13 @@ def summarize(path, installed, candidate):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reports", type=Path, default=Path.home()/"Library/Logs/DiagnosticReports")
-    parser.add_argument("--installed", type=Path, default=Path("/Applications/VoiceDock.app"))
-    parser.add_argument("--candidate", type=Path, default=ROOT/"Build/VoiceDock.app")
+    parser.add_argument("--installed", type=Path, default=Path("/Applications/Echo.app"))
+    parser.add_argument("--candidate", type=Path, default=ROOT/"Build/Echo.app")
     parser.add_argument("--out", type=Path, default=ROOT/"Artifacts/qa/crash-audit.json")
     args = parser.parse_args()
     installed, candidate = binary_uuids(args.installed), binary_uuids(args.candidate)
     records, failures = [], []
-    for path in sorted(args.reports.rglob("VoiceDock*.ips")):
+    for path in sorted(args.reports.rglob("Echo*.ips")):
         try:
             records.append(summarize(path, installed, candidate))
         except (OSError, ValueError, KeyError, IndexError) as error:

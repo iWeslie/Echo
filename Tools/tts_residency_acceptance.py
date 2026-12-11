@@ -3,20 +3,20 @@
 Uses a temporary data folder. Does not launch the GUI, download models, record
 microphone audio, read editors, or change another process's priority. The wired
 limit is tested only in the disposable child process and restored before exit.
-Set VOICEDOCK_ACCEPTANCE_APP / VOICEDOCK_ACCEPTANCE_REPORT to override paths.
+Set ECHO_ACCEPTANCE_APP / ECHO_ACCEPTANCE_REPORT to override paths.
 """
 from pathlib import Path
 import os,sys,subprocess,tempfile,json
-r=Path(__file__).resolve().parents[1];resources=Path(os.environ.get('VOICEDOCK_ACCEPTANCE_APP','/Applications/VoiceDock.app'))/'Contents/Resources';out=Path(os.environ.get('VOICEDOCK_ACCEPTANCE_REPORT',str(r/'Artifacts/qa/tts-residency-lifecycle.json')));out.parent.mkdir(parents=True,exist_ok=True)
+r=Path(__file__).resolve().parents[1];resources=Path(os.environ.get('ECHO_ACCEPTANCE_APP','/Applications/Echo.app'))/'Contents/Resources';out=Path(os.environ.get('ECHO_ACCEPTANCE_REPORT',str(r/'Artifacts/qa/tts-residency-lifecycle.json')));out.parent.mkdir(parents=True,exist_ok=True)
 if len(sys.argv)==1:
  with tempfile.TemporaryDirectory(prefix='vd-residency-lifecycle-') as folder:
-  env=dict(os.environ,VOICEDOCK_DATA=folder,PYTHONDONTWRITEBYTECODE='1',PYTHONPATH=str(resources/'PythonPackages')+':'+str(resources/'Engine'),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
+  env=dict(os.environ,ECHO_DATA=folder,PYTHONDONTWRITEBYTECODE='1',PYTHONPATH=str(resources/'PythonPackages')+':'+str(resources/'Engine'),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
   subprocess.run([str(resources/'Runtime/bin/python3.12'),__file__,'child'],env=env,check=True)
 else:
  import asyncio,time,threading,mlx.core as mx
- from voicedock import server,asr
- from voicedock.models import compute
- from voicedock.memory_usage import process_memory
+ from echo import server,asr
+ from echo.models import compute
+ from echo.memory_usage import process_memory
  async def run():
   loop=asyncio.get_running_loop();states=[];attempts=[];restorer=asr.speech_memory.restore_if_idle
   def restore(generation):
@@ -54,6 +54,6 @@ else:
   assert asr.speech_memory.sessions==0 and asr.speech_memory.previous is None
   report=dict(states=states,restore_attempts=attempts,critical_signalled_before_owner_released=signalled_before_owner,all_passed=True,scope='Actual signed Runtime/Engine and MLX wired-limit API; isolated temporary data, no voice or target speech loaded; validates lease/control lifecycle only',process=process_memory(os.getpid()))
   import hashlib
-  report['engine_sha256']={name:hashlib.sha256((resources/'Engine/voicedock'/name).read_bytes()).hexdigest() for name in ['server.py','scheduling.py']}
+  report['engine_sha256']={name:hashlib.sha256((resources/'Engine/echo'/name).read_bytes()).hexdigest() for name in ['server.py','scheduling.py']}
   out.write_text(json.dumps(report,indent=2));print('Actual original wired limit restored after idle; stale timer rejected',flush=True)
  asyncio.run(run())

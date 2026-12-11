@@ -11,10 +11,10 @@ def run(args):
     import mlx.core as mx
     import numpy as np
     import soundfile as sf
-    from voicedock import store,breeze_stream
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
-    from voicedock.qwen_codec import compile_streaming_wave
+    from echo import store,breeze_stream
+    from echo.models import models
+    from echo.breeze_options import validate
+    from echo.qwen_codec import compile_streaming_wave
     args.output.mkdir(parents=True,exist_ok=False)
     voice=store.voice('voice_8aac2ca47ee940c0');ref=voice['references'][0]
     reference=store.ROOT/'voices'/voice['id']/ref['audio']
@@ -59,8 +59,8 @@ def run(args):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     residency=SpeechResidency();residency.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x19).run(run,(args,))

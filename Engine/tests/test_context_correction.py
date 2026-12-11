@@ -2,17 +2,17 @@ import asyncio
 import json
 import threading
 import pytest
-from voicedock import context_correction as c
+from echo import context_correction as c
 
 
 @pytest.fixture(autouse=True)
 def stable_test_memory_headroom(monkeypatch):
-    from voicedock import context_worker_client
+    from echo import context_worker_client
     monkeypatch.setattr(context_worker_client,'available_memory_mb',lambda:8192)
 
 
 def test_live_system_pressure_without_native_notification_pauses_review_and_recovers_after_cooldown(monkeypatch):
-    from voicedock import context_worker_client as client
+    from echo import context_worker_client as client
     clock=[100.0];level=[2];closed=[]
     monkeypatch.setattr(client.time,'monotonic',lambda:clock[0])
     monkeypatch.setattr(client,'system_memory_pressure_level',lambda:level[0])
@@ -34,7 +34,7 @@ def test_live_system_pressure_without_native_notification_pauses_review_and_reco
 
 
 def test_cold_review_model_is_not_loaded_with_insufficient_working_memory(monkeypatch):
-    from voicedock import context_worker_client
+    from echo import context_worker_client
     worker=context_worker_client.CorrectionWorker()
     monkeypatch.setattr(context_worker_client,'available_memory_mb',lambda:512)
     monkeypatch.setattr(c.models,'loaded',{})
@@ -45,7 +45,7 @@ def test_cold_review_model_is_not_loaded_with_insufficient_working_memory(monkey
 
 
 def test_pressure_arriving_during_main_model_warmup_stops_waiting(monkeypatch):
-    from voicedock.context_worker_client import CorrectionWorker
+    from echo.context_worker_client import CorrectionWorker
     async def run():
         worker=CorrectionWorker()
         monkeypatch.setattr(c.models,'main_llm_loading',True)
@@ -60,8 +60,8 @@ def test_pressure_arriving_during_main_model_warmup_stops_waiting(monkeypatch):
 
 
 def test_pressure_cancels_correction_using_an_already_loaded_main_model(monkeypatch):
-    from voicedock import llm
-    from voicedock.context_worker_client import CorrectionWorker
+    from echo import llm
+    from echo.context_worker_client import CorrectionWorker
     async def run():
         worker=CorrectionWorker();started=asyncio.Event();tokens=[]
         monkeypatch.setattr(c.models,'loaded',{c.models.active_llm:object()})
@@ -81,7 +81,7 @@ def test_pressure_cancels_correction_using_an_already_loaded_main_model(monkeypa
 
 
 def test_low_working_memory_releases_ready_review_without_os_warning(monkeypatch):
-    from voicedock import context_worker_client
+    from echo import context_worker_client
     async def run():
         worker=context_worker_client.CorrectionWorker();closed=[]
         monkeypatch.setattr(context_worker_client,'available_memory_mb',lambda:2048)
@@ -196,7 +196,7 @@ def test_missing_model_leaves_recognition_unchanged_and_never_downloads(monkeypa
 
 
 def test_cancelled_pipe_reply_cannot_be_used_by_next_session(monkeypatch):
-    from voicedock.context_worker_client import CorrectionWorker
+    from echo.context_worker_client import CorrectionWorker
     class Writer:
         def __init__(self):self.writes=[]
         def write(self,line):self.writes.append(json.loads(line))
@@ -219,7 +219,7 @@ def test_cancelled_pipe_reply_cannot_be_used_by_next_session(monkeypatch):
 
 
 def test_cancel_interrupts_worker_generation_and_next_request_still_runs():
-    from voicedock.context_worker import serve_requests
+    from echo.context_worker import serve_requests
     async def run():
         incoming = asyncio.Queue()
         started, stopped, second = asyncio.Event(), asyncio.Event(), asyncio.Event()
@@ -248,7 +248,7 @@ def test_cancel_interrupts_worker_generation_and_next_request_still_runs():
 
 
 def test_memory_pressure_does_not_reload_review_after_old_timeout_expires():
-    from voicedock.context_worker_client import CorrectionWorker
+    from echo.context_worker_client import CorrectionWorker
     async def run():
         worker=CorrectionWorker()
         await worker.set_memory_pressure(True)
@@ -262,7 +262,7 @@ def test_memory_pressure_does_not_reload_review_after_old_timeout_expires():
 
 
 def test_normal_notification_on_fresh_engine_does_not_pause_healthy_review():
-    from voicedock.context_worker_client import CorrectionWorker
+    from echo.context_worker_client import CorrectionWorker
     async def run():
         worker=CorrectionWorker()
         await worker.set_memory_pressure(False)
@@ -271,7 +271,7 @@ def test_normal_notification_on_fresh_engine_does_not_pause_healthy_review():
 
 
 def test_asr_backlog_releases_review_and_requires_sustained_recovery(monkeypatch):
-    from voicedock.context_worker_client import CorrectionWorker
+    from echo.context_worker_client import CorrectionWorker
     async def run():
         worker=CorrectionWorker();closed=[]
         async def close():closed.append(True)
@@ -288,7 +288,7 @@ def test_asr_backlog_releases_review_and_requires_sustained_recovery(monkeypatch
 
 @pytest.mark.parametrize('elapsed,audio,backlog,paused',[(280,320,14,True),(130,320,6,False),(300,1280,16,False)])
 def test_review_yields_before_the_speech_lane_exhausts_its_latency_budget(monkeypatch,elapsed,audio,backlog,paused):
-    from voicedock.context_worker_client import CorrectionWorker
+    from echo.context_worker_client import CorrectionWorker
     async def run():
         worker=CorrectionWorker();closed=[]
         monkeypatch.setattr(worker,'check_memory_budget',lambda **kwargs:None)
@@ -301,7 +301,7 @@ def test_review_yields_before_the_speech_lane_exhausts_its_latency_budget(monkey
 
 
 def test_changing_selected_local_model_replaces_the_old_worker(monkeypatch):
-    from voicedock.context_worker_client import CorrectionWorker
+    from echo.context_worker_client import CorrectionWorker
     async def run():
         worker=CorrectionWorker();worker.process=object();worker.ready=True;worker.model_id='previous-model'
         calls=[]
@@ -369,7 +369,7 @@ def test_literal_identifiers_are_preserved_even_when_the_model_proposes_a_fix(te
 
 
 def test_prewarming_refreshes_idle_time_so_maintenance_does_not_close_a_newly_warmed_worker(monkeypatch):
-    from voicedock import context_worker_client as client
+    from echo import context_worker_client as client
     async def run():
         worker=client.CorrectionWorker();worker.ready=True;worker.process=type('P',(),{'returncode':None})();worker.model_id=c.models.active_llm
         worker.last_request=1
@@ -380,7 +380,7 @@ def test_prewarming_refreshes_idle_time_so_maintenance_does_not_close_a_newly_wa
 
 
 def test_foreground_speech_yields_optional_review_without_changing_user_preference(monkeypatch):
-    from voicedock.context_worker_client import CorrectionWorker
+    from echo.context_worker_client import CorrectionWorker
     async def run():
         worker = CorrectionWorker()
         closed = []
@@ -399,7 +399,7 @@ def test_foreground_speech_yields_optional_review_without_changing_user_preferen
 
 
 def test_cancelled_background_shutdown_cannot_leave_speech_reservation_stuck(monkeypatch):
-    from voicedock.context_worker_client import CorrectionWorker
+    from echo.context_worker_client import CorrectionWorker
     async def run():
         worker = CorrectionWorker()
         entered = asyncio.Event()
@@ -419,7 +419,7 @@ def test_cancelled_background_shutdown_cannot_leave_speech_reservation_stuck(mon
 
 
 def test_synthesis_failure_releases_optional_review_reservation(monkeypatch):
-    from voicedock.context_worker_client import CorrectionWorker
+    from echo.context_worker_client import CorrectionWorker
     async def run():
         worker = CorrectionWorker()
         async def close(): pass
@@ -432,7 +432,7 @@ def test_synthesis_failure_releases_optional_review_reservation(monkeypatch):
 
 
 def test_first_packet_clock_includes_optional_worker_shutdown(monkeypatch):
-    from voicedock import server
+    from echo import server
     async def run():
         async def close(): await asyncio.sleep(.03)
         async def synthesize(*args):

@@ -13,10 +13,10 @@ PASSAGE = ['现在先生成草稿，再继续修改。', '请保持同一个人�
 
 def run(args):
     import numpy as np
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
-    from voicedock.breeze_pair import WAIT
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
+    from echo.breeze_pair import WAIT
     args.output.mkdir(parents=True, exist_ok=False)
     voice = store.voice(args.voice_id); ref = voice['references'][0]
     reference = store.ROOT/'voices'/voice['id']/ref['audio']
@@ -100,8 +100,8 @@ if __name__ == '__main__':
                         help='text arrival rates per trial; 0 means every sentence is available at once')
     parser.add_argument('--cancel-after', type=float, default=0, help='first run one stream cancelled after this many seconds')
     args = parser.parse_args()
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority, SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease = SpeechResidency(); lease.acquire(6144)
     try:
         with ProcessActivity():

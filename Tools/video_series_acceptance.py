@@ -1,14 +1,14 @@
 """Real 14-record batch acceptance using labelled short generated videos, not real episodes."""
 import os,sys,json
 from pathlib import Path
-r=Path.cwd();resources=r/'Build/VoiceDock.app/Contents/Resources';data=r/'Artifacts/qa/video-studio-series14-data'
-os.environ.update(VOICEDOCK_DATA=str(data),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
-    VOICEDOCK_FFMPEG=str(resources/'Bin/ffmpeg'),VOICEDOCK_FFPROBE=str(resources/'Bin/ffprobe'),VOICEDOCK_OCR=str(resources/'Bin/SubtitleOCR'))
+r=Path.cwd();resources=r/'Build/Echo.app/Contents/Resources';data=r/'Artifacts/qa/video-studio-series14-data'
+os.environ.update(ECHO_DATA=str(data),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
+    ECHO_FFMPEG=str(resources/'Bin/ffmpeg'),ECHO_FFPROBE=str(resources/'Bin/ffprobe'),ECHO_OCR=str(resources/'Bin/SubtitleOCR'))
 data.mkdir(exist_ok=True)
 if not (data/'models').exists():(data/'models').symlink_to(r/'Build/TestData/models',target_is_directory=True)
 sys.path.insert(0,str(resources/'Engine'))
-from voicedock import store,studio,video_studio as video
-from voicedock.server import app,TOKEN
+from echo import store,studio,video_studio as video
+from echo.server import app,TOKEN
 from fastapi.testclient import TestClient
 client=TestClient(app,headers={'Authorization':'Bearer '+TOKEN})
 project=store.create_project('十四段视频批处理验收 · 重用生成测试素材')

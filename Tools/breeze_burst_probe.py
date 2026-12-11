@@ -23,7 +23,7 @@ os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', USE_TORCH='0')
 class BurstFrame:
     def __init__(self, runtime, options, capacity, count):
         import mlx.core as mx
-        from voicedock.breeze_backbone import _DecodeCache
+        from echo.breeze_backbone import _DecodeCache
         model = runtime.owner()
         dtype = model.backbone_model.norm.weight.dtype
         depth = runtime.compiled_depth
@@ -63,9 +63,9 @@ def run(args):
     import mlx.core as mx
     import numpy as np
     import soundfile as sf
-    from voicedock import store
-    from voicedock.breeze_options import validate
-    from voicedock.models import models
+    from echo import store
+    from echo.breeze_options import validate
+    from echo.models import models
 
     args.output.mkdir(parents=True, exist_ok=False)
     voice = store.voice('voice_8aac2ca47ee940c0')
@@ -190,8 +190,8 @@ if __name__ == '__main__':
     parser.add_argument('--texts', nargs='+', default=['现在先生成草稿，再继续修改。', '完成后，请检查断句是否自然，读音是否连贯，并保持同一个声音持续播放。'])
     parser.add_argument('--routes', nargs='+', choices=('original', 'burst'), default=['original', 'burst', 'burst', 'original'])
     args = parser.parse_args()
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority, SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease = SpeechResidency()
     lease.acquire(6144)
     try:

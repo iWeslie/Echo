@@ -22,9 +22,9 @@ def main():
     args = parser.parse_args()
     import mlx.core as mx
     import numpy as np
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.scheduling import SpeechPriority
+    from echo import store
+    from echo.models import models
+    from echo.scheduling import SpeechPriority
     voice = store.voice(args.voice_id)
     ref = voice['references'][0]
     path = store.ROOT / 'voices' / voice['id'] / ref['audio']

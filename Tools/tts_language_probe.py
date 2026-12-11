@@ -21,11 +21,11 @@ class ForegroundSpeech(Exception):
 
 
 def main(args):
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.memory_usage import available_memory_mb
-    from voicedock.qwen_stream import QwenStream
-    from voicedock.scheduling import SpeechPriority
+    from echo import store
+    from echo.models import models
+    from echo.memory_usage import available_memory_mb
+    from echo.qwen_stream import QwenStream
+    from echo.scheduling import SpeechPriority
 
     status = store.ROOT / 'dictation-status.json'
 

@@ -8,9 +8,9 @@ os.environ.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',USE_TORCH='0')
 def run(args):
     import numpy as np
     import soundfile as sf
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
     from breeze_performance import experiment
     args.output.mkdir(parents=True,exist_ok=False)
     voice=store.voice('voice_8aac2ca47ee940c0');ref=voice['references'][0]
@@ -56,10 +56,10 @@ if __name__=='__main__':
     parser.add_argument('--routes',nargs='+',choices=('scalar','pair'),default=['scalar','pair','pair','scalar'])
     parser.add_argument('--texts',nargs='+',default=['现在先生成草稿，再继续修改。','请检查断句是否自然，读音是否连贯。'])
     args=parser.parse_args()
-    if args.production and not (Path(__file__).resolve().parents[1]/'Engine/voicedock/breeze_pair.py').exists():
+    if args.production and not (Path(__file__).resolve().parents[1]/'Engine/echo/breeze_pair.py').exists():
         parser.error('多句候选未通过连续播放验收，正式路径未启用；先阅读 outputs/qa/breeze-performance-2026-10-26/phrase-batch-candidate/README.md')
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     residency=SpeechResidency();residency.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,(args,))

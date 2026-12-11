@@ -2,8 +2,8 @@ import hashlib,json
 from pathlib import Path
 from types import SimpleNamespace
 import pytest
-from voicedock import store,voice_lora
-from voicedock.voice_training_data import review_digest,source_pcm
+from echo import store,voice_lora
+from echo.voice_training_data import review_digest,source_pcm
 
 
 def voice(vid=None):
@@ -71,8 +71,8 @@ def test_training_source_rejects_unseparated_audio_and_preserves_short_ranges():
 
 def test_retraining_restores_base_and_cannot_reuse_adapted_prompt(monkeypatch):
     import sys
-    from voicedock.models import Models
-    from voicedock import qwen_stream,reference_window
+    from echo.models import Models
+    from echo import qwen_stream,reference_window
     core=SimpleNamespace()
     monkeypatch.setitem(sys.modules,'mlx',SimpleNamespace(core=core))
     monkeypatch.setitem(sys.modules,'mlx.core',core)
@@ -93,8 +93,8 @@ def test_retraining_restores_base_and_cannot_reuse_adapted_prompt(monkeypatch):
 
 def test_normal_playback_still_selects_voice_adapter_by_default(monkeypatch):
     import sys
-    from voicedock.models import Models
-    from voicedock import qwen_stream,reference_window
+    from echo.models import Models
+    from echo import qwen_stream,reference_window
     core=SimpleNamespace()
     monkeypatch.setitem(sys.modules,'mlx',SimpleNamespace(core=core))
     monkeypatch.setitem(sys.modules,'mlx.core',core)

@@ -1,7 +1,7 @@
 from pathlib import Path
 import sqlite3
 import pytest
-from voicedock import project_location
+from echo import project_location
 
 
 def test_project_relocation_keeps_original_and_includes_committed_wal(tmp_path):
@@ -38,10 +38,10 @@ def test_cancelled_relocation_leaves_original_available(tmp_path):
     (root/'projects/keep').write_bytes(b'keep')
     with pytest.raises(InterruptedError): project_location.move(tmp_path/'destination',dict(cancel=True),root=root)
     assert not (root/'projects').is_symlink() and (root/'projects/keep').read_bytes()==b'keep'
-    assert not list(tmp_path.glob('.voicedock-transfer-*'))
+    assert not list(tmp_path.glob('.echo-transfer-*'))
 def test_unplugged_project_drive_does_not_block_speech_data_layout(tmp_path):
-    from voicedock import store
-    from voicedock.project_location import location
+    from echo import store
+    from echo.project_location import location
     missing=tmp_path/'unmounted'/'projects'
     (tmp_path/'projects').symlink_to(missing,target_is_directory=True)
     store.ensure_layout(tmp_path)

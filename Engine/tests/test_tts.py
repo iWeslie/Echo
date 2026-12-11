@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from voicedock.tts import SpeechSplitter, speech_text, readout_seed, reference_stream, repeatable
+from echo.tts import SpeechSplitter, speech_text, readout_seed, reference_stream, repeatable
 
 
 @pytest.mark.parametrize("source,expected", [
@@ -159,7 +159,7 @@ def test_random_state_restored_on_interruption():
 
 @pytest.mark.parametrize("audio,rate", [(np.array([float("nan")]), 24000), (np.zeros((1, 4)), 24000), (np.ones(4), 16000)])
 def test_invalid_generated_audio_is_not_forwarded(monkeypatch, tmp_path, audio, rate):
-    from voicedock.models import Models
+    from echo.models import Models
     model, _, prepare, mx = fixture_model()
     mx.random = SimpleNamespace(state=[19], seed=lambda n: None)
     monkeypatch.setitem(sys.modules, "mlx.core", mx)
@@ -179,7 +179,7 @@ def test_invalid_generated_audio_is_not_forwarded(monkeypatch, tmp_path, audio, 
 
 
 def test_numeric_synthesis_history_contains_no_reference_or_spoken_text(tmp_path):
-    from voicedock.tts import record_synthesis
+    from echo.tts import record_synthesis
     (tmp_path / "logs").mkdir()
     row = dict(session="one", seed=34, peak=0.8, duration_s=3.2)
     record_synthesis(tmp_path, row)
@@ -187,7 +187,7 @@ def test_numeric_synthesis_history_contains_no_reference_or_spoken_text(tmp_path
 
 
 def test_frame_diagnostics_cannot_turn_completed_audio_into_an_error(monkeypatch, tmp_path):
-    from voicedock.models import Models
+    from echo.models import Models
     model, _, _, mx = fixture_model()
     monkeypatch.setitem(sys.modules, 'mlx.core', mx)
     model.generate = lambda text: None
@@ -211,7 +211,7 @@ def test_frame_diagnostics_cannot_turn_completed_audio_into_an_error(monkeypatch
 
 @pytest.mark.parametrize('failing', [False, True])
 def test_tts_owner_lease_is_balanced_even_when_generation_fails(monkeypatch, failing):
-    from voicedock import server, asr
+    from echo import server, asr
     calls=[];armed=[]
     lease=SimpleNamespace(limit=6144*1048576,
         acquire=lambda value:calls.append(('acquire',value)),
@@ -246,7 +246,7 @@ def test_even_failed_decoder_cleanup_restores_original_model():
 
 def test_cancelling_stream_closes_generator_and_discards_reference_context(monkeypatch, tmp_path):
     import threading
-    from voicedock.models import Models
+    from echo.models import Models
     model, decoder, prepare, mx = fixture_model()
     mx.random = SimpleNamespace(state=[19], seed=lambda n: None)
     monkeypatch.setitem(sys.modules, "mlx.core", mx)

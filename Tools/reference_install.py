@@ -47,9 +47,9 @@ def main():
     parser.add_argument('--drop', action='append', default=[], help='label of a reference to take out of the list')
     parser.add_argument('--make-default', action='store_true')
     args = parser.parse_args()
-    os.environ['VOICEDOCK_DATA'] = str(args.data.resolve())
+    os.environ['ECHO_DATA'] = str(args.data.resolve())
     sys.path.insert(0, str(ROOT / 'Engine'))
-    from voicedock import store
+    from echo import store
     import soundfile as sf
     voice = store.voice(args.voice_id)
     folder = store.ROOT / 'voices' / voice['id']

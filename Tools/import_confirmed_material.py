@@ -45,7 +45,7 @@ def fresh_asr(clips, folder, cache):
         return json.loads(cache.read_text())
     sys.path.insert(0, str(ROOT / 'Tools'))
     from voice_metrics import load16
-    from voicedock.models import models
+    from echo.models import models
     models.load('asr-standard')
     result = {clip['file']: models.transcribe(load16(clip_path(folder, clip))) for clip in clips}
     if cache:
@@ -55,11 +55,11 @@ def fresh_asr(clips, folder, cache):
 
 
 def main(args):
-    os.environ['VOICEDOCK_DATA'] = str(args.data.resolve())
+    os.environ['ECHO_DATA'] = str(args.data.resolve())
     os.environ.setdefault('HF_HUB_OFFLINE', '1')
     sys.path.insert(0, str(ROOT / 'Engine'))
-    from voicedock import store
-    from voicedock import confirmed_material
+    from echo import store
+    from echo import confirmed_material
     voice = store.voice(args.voice_id)
     folder = store.ROOT / 'voices' / voice['id']
     reference = folder / voice['references'][0]['audio']

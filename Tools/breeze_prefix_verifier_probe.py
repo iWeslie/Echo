@@ -10,10 +10,10 @@ from breeze_scalar_verifier import PrefixVerifier
 def run(args):
     import mlx.core as mx
     import numpy as np
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
-    from voicedock.qwen_stream import FrameCache
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
+    from echo.qwen_stream import FrameCache
     from mlx_audio.lm.models.base import create_attention_mask
     args.output.mkdir(parents=True,exist_ok=False)
     report={'audio_played':False,'production_enabled':False,'reused_early_layers':args.reuse_layers,'cases':[]}
@@ -90,8 +90,8 @@ def run(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--output',type=Path,required=True);parser.add_argument('--text',default='现在先生成草稿，再继续修改。');parser.add_argument('--static-only',action='store_true');parser.add_argument('--reuse-layers',type=int,choices=(0,3,6,9),default=0);args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,(args,))

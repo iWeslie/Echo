@@ -2,7 +2,7 @@ import sys
 from types import SimpleNamespace, ModuleType
 import numpy as np
 import pytest
-from voicedock.asr_acceleration import DecodePacing, VerifiedStreamingModel, ExactConvStemCache
+from echo.asr_acceleration import DecodePacing, VerifiedStreamingModel, ExactConvStemCache
 
 
 class Cache:
@@ -266,7 +266,7 @@ def test_actual_model_fused_prefill_matches_original_scores_and_cache(prefix,pre
     import mlx.core as mx
     from mlx_qwen3_asr.config import AudioEncoderConfig,TextDecoderConfig,Qwen3ASRConfig
     from mlx_qwen3_asr.model import Qwen3ASRModel
-    from voicedock.asr_language import BilingualASRModel
+    from echo.asr_language import BilingualASRModel
     mx.random.seed(17)
     base=Qwen3ASRModel(Qwen3ASRConfig(audio_config=AudioEncoderConfig(
         num_mel_bins=16,encoder_layers=1,encoder_attention_heads=2,encoder_ffn_dim=32,

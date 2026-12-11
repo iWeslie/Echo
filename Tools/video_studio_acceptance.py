@@ -2,18 +2,18 @@
 import json, os, sys, subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-BUNDLE=Path(os.environ['VOICEDOCK_ACCEPTANCE_BUNDLE']) if os.environ.get('VOICEDOCK_ACCEPTANCE_BUNDLE') else None
+BUNDLE=Path(os.environ['ECHO_ACCEPTANCE_BUNDLE']) if os.environ.get('ECHO_ACCEPTANCE_BUNDLE') else None
 RESOURCES=BUNDLE/'Contents/Resources' if BUNDLE else None
 DATA=ROOT/('Artifacts/qa/video-studio-bundled-data' if BUNDLE else 'Artifacts/qa/video-studio-data')
-os.environ.update(VOICEDOCK_DATA=str(DATA),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
-    VOICEDOCK_FFMPEG=str(RESOURCES/'Bin/ffmpeg' if BUNDLE else ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'),
-    VOICEDOCK_FFPROBE=str(RESOURCES/'Bin/ffprobe' if BUNDLE else ROOT/'Build/ffmpeg-runtime/bin/ffprobe'),
-    VOICEDOCK_OCR=str(RESOURCES/'Bin/SubtitleOCR' if BUNDLE else ROOT/'Build/SubtitleOCR'))
+os.environ.update(ECHO_DATA=str(DATA),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
+    ECHO_FFMPEG=str(RESOURCES/'Bin/ffmpeg' if BUNDLE else ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'),
+    ECHO_FFPROBE=str(RESOURCES/'Bin/ffprobe' if BUNDLE else ROOT/'Build/ffmpeg-runtime/bin/ffprobe'),
+    ECHO_OCR=str(RESOURCES/'Bin/SubtitleOCR' if BUNDLE else ROOT/'Build/SubtitleOCR'))
 DATA.mkdir(exist_ok=True)
 if not (DATA/'models').exists(): (DATA/'models').symlink_to(ROOT/'Build/TestData/models',target_is_directory=True)
 sys.path.insert(0,str(RESOURCES/'Engine' if BUNDLE else ROOT/'Engine'))
-from voicedock import store, studio, video_studio as video
-from voicedock.server import app, TOKEN
+from echo import store, studio, video_studio as video
+from echo.server import app, TOKEN
 from fastapi.testclient import TestClient
 fixtures=ROOT/'Artifacts/qa/video-studio-fixtures'
 if not (fixtures/'frame-0.jpg').exists():

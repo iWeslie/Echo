@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from voicedock.qwen_sampling import first_codebook
+from echo.qwen_sampling import first_codebook
 
 
 def core(observed):

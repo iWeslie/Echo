@@ -4,8 +4,8 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'Engine'))
-from voicedock import store
-from voicedock.voice_training_data import source_pcm,split_reviewed,review_digest,overlaps
+from echo import store
+from echo.voice_training_data import source_pcm,split_reviewed,review_digest,overlaps
 OUT=ROOT/'Artifacts/qa/weslie2-finetune-v1';OUT.mkdir(parents=True,exist_ok=False)
 vid='voice_8aac2ca47ee940c0';old_id='voice_a52c36d55dfd4c54'
 voice=store.voice(vid);old=store.voice(old_id);pid=voice['source']['project_id']

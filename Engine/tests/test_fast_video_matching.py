@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import soundfile as sf
-from voicedock import store,studio,video_studio as video,video_matching as matching,analysis
+from echo import store,studio,video_studio as video,video_matching as matching,analysis
 
 
 def project(monkeypatch):
@@ -53,7 +53,7 @@ def test_current_video_is_published_before_separation_and_pending_is_not_trainab
     monkeypatch.setattr(matching,'verify',verify)
     video.series(pid,mids,dict(action='analyze',timeline_references=True,fast_matching=True,priority_media_id=mids[1]),jid)
     assert seen==mids[::-1] and job['first_candidates_s']<1
-    from voicedock.server import update_clip
+    from echo.server import update_clip
     with store.project_db(pid) as db:row=dict(db.execute("SELECT * FROM candidates LIMIT 1").fetchone())
     with pytest.raises(ValueError,match='仍在核对'):update_clip(row['id'],dict(project_id=pid,status='accepted'))
     (store.ROOT/'projects'/pid/'review-queue.json').unlink()

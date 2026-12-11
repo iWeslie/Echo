@@ -30,9 +30,9 @@ class Events:
 
 
 async def trial(name, audio, *, two_pass=False, contextual=False, cancel=False):
-    from voicedock import asr
-    from voicedock.diagnostics import resident_mb
-    from voicedock.asr_language import supported
+    from echo import asr
+    from echo.diagnostics import resident_mb
+    from echo.asr_language import supported
     socket, events = Socket(), Events()
     pcm = (np.clip(audio, -1, 1) * 32767).astype('<i2').tobytes()
     began = time.monotonic()
@@ -85,8 +85,8 @@ async def trial(name, audio, *, two_pass=False, contextual=False, cancel=False):
 
 
 async def run(args):
-    from voicedock import asr
-    from voicedock.context_worker_client import worker
+    from echo import asr
+    from echo.context_worker_client import worker
     short, sr = sf.read(ROOT/'Artifacts/qa/reference16.wav', dtype='float32')
     mixed, rate = sf.read(ROOT/'Artifacts/qa/context-mixed16.wav', dtype='float32')
     assert sr == rate == 16000 and short.ndim == mixed.ndim == 1
@@ -124,7 +124,7 @@ async def run(args):
 
 
 async def run_short_trials(reports, short, mixed, fast):
-    from voicedock.context_worker_client import worker
+    from echo.context_worker_client import worker
     reports.append(await trial('silence', np.zeros(16000, np.float32)))
     reports.append(await trial('quiet_background', np.random.default_rng(19).normal(0,.0004,32000).astype('float32')))
     reports.append(await trial('mixed_zh_en_with_two_pass_and_correction', mixed, two_pass=True, contextual=True))
@@ -143,5 +143,5 @@ if __name__ == '__main__':
     parser.add_argument('--long-only', action='store_true')
     parser.add_argument('--data', default=str((Path(__file__).resolve().parents[1]/'Build/TestData')))
     args = parser.parse_args()
-    os.environ.update(VOICEDOCK_DATA=args.data, HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
+    os.environ.update(ECHO_DATA=args.data, HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
     asyncio.run(run(args))

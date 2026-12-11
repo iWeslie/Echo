@@ -29,7 +29,7 @@ def normalized(value):
 
 async def replay(audio):
     import numpy as np
-    from voicedock import asr
+    from echo import asr
     class Socket:
         def __init__(self):
             self.queue = asyncio.Queue()
@@ -75,11 +75,11 @@ async def run(args):
     import numpy as np
     import soundfile as sf
     import mlx.core as mx
-    from voicedock import asr, store, server
-    from voicedock.models import models, compute
-    from voicedock.breeze_options import validate
-    from voicedock.scheduling import SpeechPriority
-    from voicedock.memory_usage import available_memory_mb, system_memory_pressure_level, process_memory
+    from echo import asr, store, server
+    from echo.models import models, compute
+    from echo.breeze_options import validate
+    from echo.scheduling import SpeechPriority
+    from echo.memory_usage import available_memory_mb, system_memory_pressure_level, process_memory
 
     args.output.mkdir(parents=True, exist_ok=False)
     source = args.control.read_text()
@@ -116,7 +116,7 @@ async def run(args):
     options = validate(dict(mode='direction', emotion='reference'))
     texts = [args.text]
     if args.pair:
-        from voicedock.tts import SpeechSplitter
+        from echo.tts import SpeechSplitter
         texts = SpeechSplitter().feed(args.text, final=True)
         if len(texts) != 2:
             raise ValueError('Pair handoff requires exactly two sentences')
@@ -185,7 +185,7 @@ async def run(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--control', type=Path, default=Path('/Applications/VoiceDock.app/Contents/Resources/Engine/voicedock/server.py'))
+    parser.add_argument('--control', type=Path, default=Path('/Applications/Echo.app/Contents/Resources/Engine/echo/server.py'))
     parser.add_argument('--fixture', type=Path, default=Path('Artifacts/qa/asr-prompt-chinese16.wav'))
     parser.add_argument('--expected', default='今天只记录我正在说的话，明天上午九点开会，请不要漏掉后半句。')
     parser.add_argument('--text', default='现在先生成草稿，再继续修改。')

@@ -1,8 +1,8 @@
 from types import SimpleNamespace
 import threading
 import numpy as np
-from voicedock.qwen_pair import QwenPair, PairUnavailable
-from voicedock.qwen_stream import QwenStream
+from echo.qwen_pair import QwenPair, PairUnavailable
+from echo.qwen_stream import QwenStream
 import pytest
 
 

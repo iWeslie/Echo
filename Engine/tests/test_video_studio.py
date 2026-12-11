@@ -1,6 +1,6 @@
 import json
 import pytest
-from voicedock import store, studio, video_studio as video
+from echo import store, studio, video_studio as video
 
 
 def registered(duration=35):
@@ -42,7 +42,7 @@ def test_aac_padding_never_schedules_empty_tail_or_attached_cover_as_movie(monke
         info=json.loads(db.execute('SELECT data FROM media WHERE id=?',(mid,)).fetchone()[0])
         info['streams']=[dict(index=0,codec_type='video',disposition=dict(attached_pic=1)),dict(index=2,codec_type='video',duration='30')]
         db.execute('UPDATE media SET data=? WHERE id=?',(json.dumps(info),mid))
-    helper=tmp_path/'worker';helper.write_text('fixture');monkeypatch.setenv('VOICEDOCK_OCR',str(helper))
+    helper=tmp_path/'worker';helper.write_text('fixture');monkeypatch.setenv('ECHO_OCR',str(helper))
     calls=[]
     def run(args):
         calls.append(args)
@@ -59,7 +59,7 @@ def test_aac_padding_never_schedules_empty_tail_or_attached_cover_as_movie(monke
 
 def test_candidate_ocr_accumulates_only_checked_spans_and_resumes(monkeypatch,tmp_path):
     pid,mid,folder=registered(duration=35)
-    helper=tmp_path/'worker';helper.write_text('fixture');monkeypatch.setenv('VOICEDOCK_OCR',str(helper))
+    helper=tmp_path/'worker';helper.write_text('fixture');monkeypatch.setenv('ECHO_OCR',str(helper))
     calls=[]
     def run(args):
         calls.append(args)
@@ -83,7 +83,7 @@ def test_candidate_ocr_accumulates_only_checked_spans_and_resumes(monkeypatch,tm
 
 def test_candidate_ocr_reuses_full_scan_without_erasing_other_subtitles(monkeypatch,tmp_path):
     pid,mid,folder=registered(duration=35)
-    helper=tmp_path/'worker';helper.write_text('fixture');monkeypatch.setenv('VOICEDOCK_OCR',str(helper))
+    helper=tmp_path/'worker';helper.write_text('fixture');monkeypatch.setenv('ECHO_OCR',str(helper))
     cues=[dict(start=0,end=1,text='先前完整扫描'),dict(start=30,end=31,text='保持')]
     video.atomic(folder/'ocr-subtitles.json',dict(roi=video.DEFAULT_ROI,source='frame-ocr',cues=cues))
     monkeypatch.setattr(studio,'run',lambda _:pytest.fail('complete OCR must be reused'))
@@ -93,7 +93,7 @@ def test_candidate_ocr_reuses_full_scan_without_erasing_other_subtitles(monkeypa
 
 def test_ocr_resume_reuses_completed_chunks_and_preserves_asr(monkeypatch,tmp_path):
     pid,mid,folder=registered()
-    helper=tmp_path/'worker';helper.write_text('fixture');monkeypatch.setenv('VOICEDOCK_OCR',str(helper))
+    helper=tmp_path/'worker';helper.write_text('fixture');monkeypatch.setenv('ECHO_OCR',str(helper))
     with store.project_db(pid) as db:
         db.execute("INSERT INTO candidates(id,media_id,start_ms,end_ms,text,dur_s) VALUES('clip_test',?,0,3500,'真实的语音文字',3.5)",(mid,))
     calls=[];job=dict(cancel=False,log=[])
@@ -147,8 +147,8 @@ def test_series_restarts_are_recovered_as_paused():
 
 
 def test_frame_workers_count_in_memory_history_and_disappear_after_exit(tmp_path,monkeypatch):
-    from voicedock import memory_usage as memory
-    monkeypatch.setenv('VOICEDOCK_PARENT_PID','0')
+    from echo import memory_usage as memory
+    monkeypatch.setenv('ECHO_PARENT_PID','0')
     monkeypatch.setattr(memory,'process_memory',lambda pid:dict(pid=pid,footprint_mb=10,peak_mb=20))
     memory.track_background(123456,'ocr')
     try:
@@ -237,7 +237,7 @@ def test_unsuitable_material_keeps_reasons_and_cannot_enter_training_dataset():
 
 
 def test_frame_only_workflow_never_falls_back_to_sidecar_subtitles():
-    from voicedock.subtitles import reference_cues
+    from echo.subtitles import reference_cues
     pid,mid,folder=registered()
     (folder/'subtitles.json').write_text(json.dumps([dict(start=0,end=3,text='sidecar')]))
     assert reference_cues(folder,frame_only=True)==[]
@@ -255,7 +255,7 @@ def test_matching_reference_only_does_not_use_other_accepted_speakers():
 
 def test_quality_exclusions_cannot_be_bypassed_by_accept_button_or_voice_api():
     from fastapi.testclient import TestClient
-    from voicedock.server import app,TOKEN
+    from echo.server import app,TOKEN
     pid,mid,_=registered()
     with store.project_db(pid) as db:
         db.execute("INSERT INTO candidates(id,media_id,start_ms,end_ms,text,dur_s) VALUES('bad_clip',?,0,4000,'speech',4)",(mid,))
@@ -270,7 +270,7 @@ def test_quality_exclusions_cannot_be_bypassed_by_accept_button_or_voice_api():
 def test_measured_accompaniment_energy_excludes_training_material(monkeypatch):
     import numpy as np
     import soundfile as sf
-    from voicedock import analysis
+    from echo import analysis
     pid,mid,folder=registered(duration=4)
     t=np.arange(64000,dtype=np.float32)/16000
     sf.write(folder/'analysis.flac',.1*np.sin(t*2*np.pi*180),16000)
@@ -304,7 +304,7 @@ def test_reference_audio_cache_invalidates_after_pipeline_changes(monkeypatch):
 
 
 def test_trim_refreshes_burned_in_subtitle_comparison(monkeypatch):
-    from voicedock.server import update_clip
+    from echo.server import update_clip
     pid,mid,folder=registered(duration=8)
     video.atomic(folder/'ocr-subtitles.json',dict(cues=[dict(start=0,end=4,text='第一句'),dict(start=4,end=8,text='第二句')]))
     with store.project_db(pid) as db:
@@ -324,7 +324,7 @@ def test_dataset_quality_guard_rechecks_trimmed_audio_even_before_rematching():
 
 def test_media_soft_removal_restores_source_timeline_and_candidate_visibility(tmp_path):
     from fastapi.testclient import TestClient
-    from voicedock.server import app,TOKEN
+    from echo.server import app,TOKEN
     client=TestClient(app,headers={'Authorization':'Bearer '+TOKEN})
     pid,mid,folder=registered()
     original=tmp_path/'original.mp4';original.write_bytes(b'unchanged original media')
@@ -453,7 +453,7 @@ def test_short_voice_references_create_and_append_without_truncating_long_record
 def test_single_frame_reference_reaches_quality_measurement_without_duration_gate(monkeypatch):
     import numpy as np
     import soundfile as sf
-    from voicedock import analysis
+    from echo import analysis
     pid,mid,folder=registered(duration=1)
     sf.write(folder/'analysis.flac',np.sin(np.arange(16000)*.1).astype('float32')*.1,16000)
     monkeypatch.setattr(analysis,'overlap_ratio',lambda audio:0)

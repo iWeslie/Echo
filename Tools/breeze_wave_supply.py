@@ -10,18 +10,18 @@ def run(args):
     import mlx.core as mx
     import numpy as np
     import soundfile as sf
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
-    from voicedock.memory_usage import process_memory,available_memory_mb,system_memory_pressure_level
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
+    from echo.memory_usage import process_memory,available_memory_mb,system_memory_pressure_level
     from breeze_proposal_distill import slot
     from breeze_wave_pipeline import Pipeline
     args.output.mkdir(parents=True,exist_ok=False);voice=store.voice('voice_8aac2ca47ee940c0');ref=voice['references'][0];reference=store.ROOT/'voices'/voice['id']/ref['audio']
     options=validate(dict(mode='clone'));models.active_tts='tts-breeze'
-    if args.clean:os.environ['VOICEDOCK_BREEZE_CPU_CODEC']='1'
+    if args.clean:os.environ['ECHO_BREEZE_CPU_CODEC']='1'
     try:models.prepare_tts(reference,ref['text'],(args.text,),options=options,complete_preview=True)
     finally:
-        if args.clean:os.environ.pop('VOICEDOCK_BREEZE_CPU_CODEC',None)
+        if args.clean:os.environ.pop('ECHO_BREEZE_CPU_CODEC',None)
     rt=models._breeze_runtime();cpu=rt.cpu_codec;pipeline=None if args.clean else Pipeline(rt,args.full,args.fused);ordinary=rt._depth_frame;candidate=None
     if args.clean:assert args.full and not args.fused and cpu is not None
     if args.proposal:
@@ -79,8 +79,8 @@ def run(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--output',type=Path,required=True);parser.add_argument('--proposal',action='store_true');parser.add_argument('--compiled',action='store_true');parser.add_argument('--calibration',type=Path);parser.add_argument('--skip-layers',type=int,nargs='*',default=[]);parser.add_argument('--full',action='store_true');parser.add_argument('--clean',action='store_true');parser.add_argument('--fused',action='store_true');parser.add_argument('--sweep',action='store_true');parser.add_argument('--shared-target',action='store_true');parser.add_argument('--block-length',type=int,default=2);parser.add_argument('--text',default='现在先生成草稿，再继续修改。请保持同一个人的声音，每一句都要清楚、自然，持续播放时也不要中途停下来。');args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,(args,))

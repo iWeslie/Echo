@@ -1,4 +1,4 @@
-name: VoiceDock checks
+name: Echo checks
 on: [push, pull_request]
 jobs:
   native-and-contracts:
@@ -8,4 +8,4 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: cd Engine && uv sync --frozen && uv run pytest -q
       - run: brew install xcodegen
-      - run: xcodegen generate && xcodebuild -project VoiceDock.xcodeproj -scheme VoiceDock CODE_SIGNING_ALLOWED=NO test
+      - run: xcodegen generate && xcodebuild -project Echo.xcodeproj -scheme Echo CODE_SIGNING_ALLOWED=NO test

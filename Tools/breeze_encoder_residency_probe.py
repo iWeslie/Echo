@@ -16,14 +16,14 @@ os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', USE_TORCH='0')
 def run(args):
     import mlx.core as mx
     import numpy as np
-    from voicedock import store
-    from voicedock.models import models
+    from echo import store
+    from echo.models import models
     from mlx.utils import tree_flatten
     from mlx_audio.utils import load_weights
     from huggingface_hub import snapshot_download
-    from voicedock.breeze_options import REVISION, validate
-    from voicedock.downloads import manifest
-    from voicedock.memory_usage import process_memory
+    from echo.breeze_options import REVISION, validate
+    from echo.downloads import manifest
+    from echo.memory_usage import process_memory
     args.output.mkdir(parents=True, exist_ok=False)
     report = dict(playback='none; PCM capture only', memory={}, cases=[])
     def save(): (args.output/'acceptance.json').write_text(json.dumps(report, ensure_ascii=False, indent=2))
@@ -88,8 +88,8 @@ if __name__=='__main__':
     parser.add_argument('--voice-id',default='voice_8aac2ca47ee940c0')
     parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     residency=SpeechResidency();residency.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,(args,))

@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "VoiceDock Engine",
+    "title": "Echo Engine",
     "version": "1.0.0"
   },
   "paths": {

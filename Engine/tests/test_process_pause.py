@@ -1,8 +1,8 @@
 import sys
 import threading
 import time
-from voicedock import studio
-from voicedock.models import INTERACTIVE
+from echo import studio
+from echo.models import INTERACTIVE
 
 
 def test_background_process_suspends_for_foreground_and_resumes():

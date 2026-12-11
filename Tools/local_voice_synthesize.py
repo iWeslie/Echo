@@ -69,15 +69,15 @@ def main():
     target = run / 'data/voices' / args.voice_id
     shutil.copytree(source, target)
     original_hashes = {str(p.relative_to(source)): digest(p) for p in source.rglob('*') if p.is_file()}
-    os.environ.update(VOICEDOCK_DATA=str(run / 'data'), HF_HOME=str(data_root / 'models/huggingface'),
+    os.environ.update(ECHO_DATA=str(run / 'data'), HF_HOME=str(data_root / 'models/huggingface'),
                       HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONDONTWRITEBYTECODE='1')
     sys.path[:0] = [str(ROOT / 'Engine'), str(ROOT / 'Tools')]
     import numpy as np
     import soundfile as sf
-    from voicedock import store
-    from voicedock.models import models, EXECUTOR
-    from voicedock.scheduling import SpeechPriority
-    from voicedock.memory_usage import available_memory_mb, system_memory_pressure_level
+    from echo import store
+    from echo.models import models, EXECUTOR
+    from echo.scheduling import SpeechPriority
+    from echo.memory_usage import available_memory_mb, system_memory_pressure_level
     from tts_voice_dataset_train import paused_training_slot, training_slot
     if args.profile == 'weslie2-wide':
         # The strict QA loader supports wider layers. Never stack the installed
@@ -85,7 +85,7 @@ def main():
         voice['fine_tune'] = dict(enabled=False)
     store.save_voice(voice)
     (target / 'voice.json').write_text(json.dumps(voice, ensure_ascii=False, indent=2))
-    from voicedock.voice_lora import configuration
+    from echo.voice_lora import configuration
     namespace = 'tts-quality'
     if args.profile == 'app-current':
         option = configuration(target / reference['audio'], reference['text'], 'tts-quality', models.entry('tts-quality')['revision'])

@@ -8,10 +8,10 @@ import numpy as np
 import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[1]
-os.environ.update(VOICEDOCK_DATA=str(ROOT/"Build/TestData"), HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+os.environ.update(ECHO_DATA=str(ROOT/"Build/TestData"), HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
 sys.path.insert(0,str(ROOT/"Engine"))
-from voicedock.models import models, EXECUTOR
-from voicedock import store
+from echo.models import models, EXECUTOR
+from echo import store
 
 voice = store.voice(json.loads((ROOT/"Build/TestData/qa-state.json").read_text())["voice"])
 ref = voice["references"][0]

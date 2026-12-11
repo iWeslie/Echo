@@ -9,16 +9,16 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'Artifacts/qa/weslie2-data-audit-v30'
 OUT.mkdir(exist_ok=True)
 REAL = (Path(__file__).resolve().parents[1]/'Build/TestData')
-os.environ.update(VOICEDOCK_DATA=str(OUT / 'data'), HF_HOME=str(REAL / 'models/huggingface'),
+os.environ.update(ECHO_DATA=str(OUT / 'data'), HF_HOME=str(REAL / 'models/huggingface'),
                   HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
 sys.path.insert(0, str(ROOT / 'Engine'))
 
 import numpy as np
 import soundfile as sf
 from scipy.signal import resample_poly
-from voicedock import store
-from voicedock.analysis import embedding
-from voicedock.models import models
+from echo import store
+from echo.analysis import embedding
+from echo.models import models
 
 auxiliary = store.ROOT / 'models/auxiliary'
 if not auxiliary.exists():

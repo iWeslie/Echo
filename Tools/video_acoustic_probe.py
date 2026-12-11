@@ -4,9 +4,9 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'Artifacts/qa/video-match-v2/acoustic'
 OUT.mkdir(parents=True,exist_ok=True)
-os.environ['VOICEDOCK_DATA']=str(OUT/'data')
+os.environ['ECHO_DATA']=str(OUT/'data')
 sys.path.insert(0,str(ROOT/'Engine'))
-from voicedock import store, analysis
+from echo import store, analysis
 import soundfile as sf
 target=store.ROOT/'models'/'auxiliary'
 if not target.exists(): target.symlink_to((Path(__file__).resolve().parents[1]/'Build/TestData')/'models/auxiliary')

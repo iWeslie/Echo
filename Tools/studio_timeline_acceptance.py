@@ -17,21 +17,21 @@ resources=args.bundle/'Contents/Resources' if args.bundle else None
 DATA=ROOT/'Artifacts/qa/studio-timeline-data'
 DATA.mkdir(parents=True,exist_ok=True)
 if not (DATA/'models').exists():
-    (DATA/'models').symlink_to(Path(os.environ.get('VOICEDOCK_ACCEPTANCE_MODELS',str((Path(__file__).resolve().parents[1]/'Build/TestData')/'models'))),target_is_directory=True)
-os.environ.update(VOICEDOCK_DATA=str(DATA),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
-    VOICEDOCK_FFMPEG=str(resources/'Bin/ffmpeg' if resources else ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'),
-    VOICEDOCK_FFPROBE=str(resources/'Bin/ffprobe' if resources else ROOT/'Build/ffmpeg-runtime/bin/ffprobe'),
-    VOICEDOCK_OCR=str(resources/'Bin/SubtitleOCR' if resources else ROOT/'Build/SubtitleOCR'))
+    (DATA/'models').symlink_to(Path(os.environ.get('ECHO_ACCEPTANCE_MODELS',str((Path(__file__).resolve().parents[1]/'Build/TestData')/'models'))),target_is_directory=True)
+os.environ.update(ECHO_DATA=str(DATA),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
+    ECHO_FFMPEG=str(resources/'Bin/ffmpeg' if resources else ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'),
+    ECHO_FFPROBE=str(resources/'Bin/ffprobe' if resources else ROOT/'Build/ffmpeg-runtime/bin/ffprobe'),
+    ECHO_OCR=str(resources/'Bin/SubtitleOCR' if resources else ROOT/'Build/SubtitleOCR'))
 sys.path.insert(0,str(resources/'Engine' if resources else ROOT/'Engine'))
-from voicedock import store,studio,video_studio as video
-from voicedock.models import models
-from voicedock.server import app,TOKEN
+from echo import store,studio,video_studio as video
+from echo.models import models
+from echo.server import app,TOKEN
 from fastapi.testclient import TestClient
 
 # Give the real foreground Fn session priority even though this acceptance uses an isolated data root.
 stop=threading.Event()
 def yield_to_dictation():
-    status=Path(os.environ.get('VOICEDOCK_FOREGROUND_STATUS',str((Path(__file__).resolve().parents[1]/'Assets')/'dictation-status.json')))
+    status=Path(os.environ.get('ECHO_FOREGROUND_STATUS',str((Path(__file__).resolve().parents[1]/'Assets')/'dictation-status.json')))
     while not stop.wait(.2):
         try:
             item=json.loads(status.read_text())

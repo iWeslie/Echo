@@ -21,11 +21,11 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
-    os.environ.update(VOICEDOCK_DATA=str(args.output / "data"),
-                      VOICEDOCK_FFMPEG=str(ROOT / "Build/ffmpeg-runtime/bin/ffmpeg"),
-                      VOICEDOCK_FFPROBE=str(ROOT / "Build/ffmpeg-runtime/bin/ffprobe"))
+    os.environ.update(ECHO_DATA=str(args.output / "data"),
+                      ECHO_FFMPEG=str(ROOT / "Build/ffmpeg-runtime/bin/ffmpeg"),
+                      ECHO_FFPROBE=str(ROOT / "Build/ffmpeg-runtime/bin/ffprobe"))
     sys.path.insert(0, str(ROOT / "Engine"))
-    from voicedock import store, studio, video_studio as video, waveform
+    from echo import store, studio, video_studio as video, waveform
     report = dict(variant=args.variant, source=str(args.source.resolve()),
                   started_at=store.now(), phases={})
 

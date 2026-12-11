@@ -20,8 +20,8 @@ os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
 
 def run(args):
     # Set the engine's offline model cache before mlx-lm imports HF constants.
-    from voicedock import store
-    from voicedock.models import models
+    from echo import store
+    from echo.models import models
     import mlx.core as mx
     import mlx.nn as nn
     import mlx.optimizers as optim
@@ -32,9 +32,9 @@ def run(args):
     import soundfile as sf
     from scipy.signal import resample_poly
     from math import gcd
-    from voicedock.memory_usage import available_memory_mb, system_memory_pressure_level
-    from voicedock.voice_adapter import teacher_forcing, loss
-    from voicedock.tts import model_text
+    from echo.memory_usage import available_memory_mb, system_memory_pressure_level
+    from echo.voice_adapter import teacher_forcing, loss
+    from echo.tts import model_text
 
     args.output.mkdir(parents=True, exist_ok=False)
     report = dict(quality_accepted=False, installed=False, steps=args.steps,

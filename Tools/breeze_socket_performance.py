@@ -16,9 +16,9 @@ async def run(args):
     resources = args.app / 'Contents/Resources'
     engine=Path(__file__).resolve().parents[1]/'Engine' if args.source else resources/'Engine'
     sys.path.insert(0,str(engine))
-    from voicedock.memory_usage import process_memory
+    from echo.memory_usage import process_memory
     env = dict(os.environ, PYTHONUNBUFFERED='1', PYTHONDONTWRITEBYTECODE='1',
-        VOICEDOCK_PARENT_PID=str(os.getpid()),
+        ECHO_PARENT_PID=str(os.getpid()),
         PYTHONPATH=str(resources/'PythonPackages')+':'+str(engine),
         HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
     if args.no_torch:
@@ -33,8 +33,8 @@ class TraceTorch:
             pathlib.Path(sys.argv[1]).write_text(''.join(traceback.format_stack()))
         return None
 sys.meta_path.insert(0,TraceTorch())
-sys.argv=['voicedock']
-runpy.run_module('voicedock',run_name='__main__')
+sys.argv=['echo']
+runpy.run_module('echo',run_name='__main__')
 """
     # Keep the trace destination out of the module's argument parser.
     code = code.replace('sys.argv[1]', repr(str(args.output.resolve()/'torch-import.txt')))
@@ -57,11 +57,11 @@ quality=lib.pthread_set_qos_class_self_np(0x21,0)
 getter(task,1,ctypes.byref(role),ctypes.byref(count),ctypes.byref(default))
 pathlib.Path(ROLE_OUTPUT).write_text(json.dumps(dict(before_mlx='mlx.core' not in sys.modules,role_before=before,role_during=role.value,setter_result=changed,qos_result=quality)))
 '''.replace('ROLE_OUTPUT',repr(str((args.output/'startup-role.json').resolve())))
-        code=code.replace("sys.argv=['voicedock']",probe+"sys.argv=['voicedock']")
+        code=code.replace("sys.argv=['echo']",probe+"sys.argv=['echo']")
     if args.legacy_contexts:
         # Probe-only control in a disposable source helper. Never patch the
         # installed application or expose this as an end-user speech option.
-        control = '''from voicedock.breeze_stream import BreezeStream
+        control = '''from echo.breeze_stream import BreezeStream
 def legacy_contexts(self, guided):
     self.prefill_entry_limit=4
     self.prefill_byte_limit=64*1048576
@@ -69,11 +69,11 @@ def legacy_contexts(self, guided):
     return 2
 BreezeStream._plan_prefills=legacy_contexts
 '''
-        code = code.replace("sys.argv=['voicedock']", control+"sys.argv=['voicedock']")
+        code = code.replace("sys.argv=['echo']", control+"sys.argv=['echo']")
     with (args.output/'engine-stderr.log').open('wb') as stderr:
         command = [str(resources/'Runtime/bin/python3.12'), '-c', code]
         if args.launcher:
-            env.pop('VOICEDOCK_PARENT_PID', None)
+            env.pop('ECHO_PARENT_PID', None)
             command = [str(args.launcher.resolve()), command[0], str(resources/'Engine'), args.qos]+command[1:]
         process = await asyncio.create_subprocess_exec(*command, env=env, cwd=engine,
             stdin=asyncio.subprocess.PIPE if args.launcher else None,
@@ -165,7 +165,7 @@ BreezeStream._plan_prefills=legacy_contexts
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--app',type=Path,default=Path('/Applications/VoiceDock.app'))
+    parser.add_argument('--app',type=Path,default=Path('/Applications/Echo.app'))
     parser.add_argument('--voice-id',default='voice_8aac2ca47ee940c0')
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--text',default='现在先生成草稿，再继续修改。')

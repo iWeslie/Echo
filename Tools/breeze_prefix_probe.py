@@ -51,9 +51,9 @@ class PrefixCandidate:
 def run(args):
     import mlx.core as mx
     import numpy as np
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
     args.output.mkdir(parents=True, exist_ok=False)
     voice = store.voice(args.voice_id)
     ref = voice['references'][0]
@@ -115,8 +115,8 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--synthesis', action='store_true')
     args = parser.parse_args()
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority, SpeechResidency
+    from echo.process_activity import ProcessActivity
     residency = SpeechResidency(); residency.acquire(6144)
     try:
         with ProcessActivity(): SpeechPriority(live_quality=0x21).run(run, (args,))

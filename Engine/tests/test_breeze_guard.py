@@ -1,13 +1,13 @@
 """Breeze hold guard: repetition-aware redraw and length-aware end bias."""
 import pytest
 
-from voicedock import breeze_guard
-from voicedock.breeze_guard import HoldGuard, syllables, end_bias
+from echo import breeze_guard
+from echo.breeze_guard import HoldGuard, syllables, end_bias
 
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    for name in ('VOICEDOCK_BREEZE_HOLD_GUARD', 'VOICEDOCK_BREEZE_EOS_RATIO', 'VOICEDOCK_BREEZE_EOS_SLACK_S', 'VOICEDOCK_BREEZE_EOS_STEP'):
+    for name in ('ECHO_BREEZE_HOLD_GUARD', 'ECHO_BREEZE_EOS_RATIO', 'ECHO_BREEZE_EOS_SLACK_S', 'ECHO_BREEZE_EOS_STEP'):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -20,7 +20,7 @@ def test_syllables_count_han_digits_and_words():
 
 def test_guard_is_on_by_default_and_env_turns_it_off(monkeypatch):
     assert HoldGuard('原来是这样').on
-    monkeypatch.setenv('VOICEDOCK_BREEZE_HOLD_GUARD', '0')
+    monkeypatch.setenv('ECHO_BREEZE_HOLD_GUARD', '0')
     guard = HoldGuard('原来是这样')
     assert not guard.on
     assert guard.bias(10_000) == 0
@@ -37,8 +37,8 @@ def test_end_bias_starts_after_budget_and_grows():
 
 
 def test_env_tunes_budget(monkeypatch):
-    monkeypatch.setenv('VOICEDOCK_BREEZE_EOS_RATIO', '3')
-    monkeypatch.setenv('VOICEDOCK_BREEZE_EOS_SLACK_S', '0')
+    monkeypatch.setenv('ECHO_BREEZE_EOS_RATIO', '3')
+    monkeypatch.setenv('ECHO_BREEZE_EOS_SLACK_S', '0')
     guard = HoldGuard('好')
     assert guard.budget == round(3 * .21 * 12.5)
 

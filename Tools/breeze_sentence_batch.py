@@ -12,7 +12,7 @@ os.environ.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',USE_TORCH='0')
 
 def packed(value,projection):
     import mlx.core as mx
-    from voicedock.breeze_guidance import kernel
+    from echo.breeze_guidance import kernel
     if projection.packed is None or projection.config!=(32,8,'mxfp8'):
         rows=[projection(value[index:index+1]) for index in range(2)]
         return tuple(mx.concatenate(parts,axis=0) for parts in zip(*rows))
@@ -39,13 +39,13 @@ def norm(value,fn):
 
 class Block:
     def __init__(self,raw):
-        from voicedock.breeze_depth import DepthBlock
+        from echo.breeze_depth import DepthBlock
         self.raw,self.packed=raw,DepthBlock(raw)
     def __call__(self,value,mask,cache,positions):
         import mlx.core as mx
         from mlx_audio.lm.models.base import scaled_dot_product_attention
         from mlx_audio.lm.models.activations import swiglu
-        from voicedock.breeze_guidance import projection
+        from echo.breeze_guidance import projection
         raw,attn=self.raw,self.raw.self_attn
         q,k,v=packed(norm(value,raw.input_layernorm),self.packed.qkv)
         q=q.reshape(2,1,attn.n_heads,-1);k=k.reshape(2,1,attn.n_kv_heads,-1)
@@ -63,7 +63,7 @@ class Block:
 class Batch:
     def __init__(self,rt,options):
         import mlx.core as mx
-        from voicedock.qwen_stream import FrameCache
+        from echo.qwen_stream import FrameCache
         self.rt,self.model,self.options=rt,rt.owner(),options
         depth=self.model.depth_decoder.model;blocks=tuple(Block(layer) for layer in depth.layers)
         def frame(states,tokens,keys):
@@ -88,7 +88,7 @@ class Batch:
         self.depth=mx.compile(frame);self.backbones={}
     def backbone(self,codes,caches):
         import mlx.core as mx
-        from voicedock.breeze_backbone import _BatchDecodeCache
+        from echo.breeze_backbone import _BatchDecodeCache
         raw=self.model.backbone_model
         capacities=[cache[0].keys.shape[2] for cache in caches]
         positions=[cache[0].offset for cache in caches]
@@ -118,11 +118,11 @@ class Batch:
 def run(args):
     import mlx.core as mx
     import numpy as np
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
-    from voicedock.codec_pipeline import CodecPipeline
-    from voicedock.breeze_cpu_codec import CPUCodec
+    from echo import store
+    from echo.models import models
+    from echo.breeze_options import validate
+    from echo.codec_pipeline import CodecPipeline
+    from echo.breeze_cpu_codec import CPUCodec
     from breeze_proposal_distill import slot
     args.output.mkdir(parents=True,exist_ok=False);voice=store.voice('voice_8aac2ca47ee940c0');ref=voice['references'][0];reference=store.ROOT/'voices'/voice['id']/ref['audio']
     options=validate(dict(mode='clone'));models.active_tts='tts-breeze';models.prepare_tts(reference,ref['text'],args.text,options=options,complete_preview=True)
@@ -194,8 +194,8 @@ def run(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--output',type=Path,required=True);parser.add_argument('--overlap-frames',type=int,default=0);parser.add_argument('--text',nargs=2,default=['现在先生成草稿，再继续修改。','请保持同一个人的声音，每一句都要清楚、自然。']);args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,(args,))

@@ -5,15 +5,15 @@ import pytest
 
 
 def load_client():
-    path = Path(__file__).resolve().parents[2] / 'SDK/Python/voicedock_client/__init__.py'
-    spec = importlib.util.spec_from_file_location('voicedock_client', path, submodule_search_locations=[str(path.parent)])
+    path = Path(__file__).resolve().parents[2] / 'SDK/Python/echo_client/__init__.py'
+    spec = importlib.util.spec_from_file_location('echo_client', path, submodule_search_locations=[str(path.parent)])
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
 def test_public_client_defaults_and_opus_negotiation():
-    client = load_client().VoiceDock
+    client = load_client().Echo
     assert client('http://127.0.0.1:1234', 'local-token').audio_format == 'pcm_s16le'
     assert client('http://127.0.0.1:1234', 'robot-token', robot=True, audio_format='opus').audio_format == 'opus'
     with pytest.raises(ValueError): client('http://localhost', 'token', audio_format='opus')
@@ -33,7 +33,7 @@ def test_public_stream_forwards_breeze_controls_without_playback_or_audio_buffer
                 await asyncio.sleep(0)
                 yield b'first-pcm'
                 yield json.dumps({'type': 'done'})
-        client = module.VoiceDock('http://127.0.0.1', 'test-token', 'voice')
+        client = module.Echo('http://127.0.0.1', 'test-token', 'voice')
         async def open_connection(path):
             assert path == '/v1/tts/stream'
             return Socket()
@@ -65,7 +65,7 @@ def test_finite_conversation_finishes_after_last_turn_without_another_event(send
             socket.incoming.put_nowait(json.dumps(dict(type=kind)))
         @contextlib.asynccontextmanager
         async def session(path): yield socket
-        client=module.VoiceDock('http://127.0.0.1','test-token')
+        client=module.Echo('http://127.0.0.1','test-token')
         client._session=session
         async def microphone():
             yield b"\0"*640

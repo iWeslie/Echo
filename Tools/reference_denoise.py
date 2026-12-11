@@ -56,7 +56,7 @@ def voice_record(data, vid):
 
 
 def separate(source, data, work):
-    from voicedock.separation import local_separator, MODEL
+    from echo.separation import local_separator, MODEL
     separator = local_separator(data / 'models/separation', output_dir=str(work), output_format='WAV',
                                 chunk_duration=60, use_soundfile=True)
     separator.load_model(model_filename=MODEL)
@@ -253,7 +253,7 @@ def main():
     original, rate = sf.read(source, dtype='float32')
     args.output.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, args.output / 'original.wav')
-    with tempfile.TemporaryDirectory(prefix='voicedock-reference-denoise-') as work:
+    with tempfile.TemporaryDirectory(prefix='echo-reference-denoise-') as work:
         vocal, other = separate(source, data, Path(work))
         target_rms = float(np.sqrt(np.mean(original.astype(np.float64) ** 2)))
         cleaned = to_reference_format(vocal, len(original), rate, target_rms)
@@ -277,8 +277,8 @@ def main():
             v2 = excess_floor(v2, base, rate, start, end, alpha, floor_db, clean)
         sf.write(args.output / 'v2.wav', v2.astype(np.float32), rate, subtype='PCM_16')
         names.append('v2')
-    from voicedock.analysis import embedding
-    from voicedock.models import models
+    from echo.analysis import embedding
+    from echo.models import models
     center = vm.centroid(args.centroid)
     models.load('asr-standard')
     rows = {}

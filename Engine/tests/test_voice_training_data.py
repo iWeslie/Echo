@@ -1,6 +1,6 @@
 import random
 import pytest
-from voicedock.voice_training_data import split_reviewed, overlaps, normalized_text, review_exclusions, review_confirmations, review_digest, check_current_review, require_training_ready
+from echo.voice_training_data import split_reviewed, overlaps, normalized_text, review_exclusions, review_confirmations, review_digest, check_current_review, require_training_ready
 
 
 def row(i,**changes):

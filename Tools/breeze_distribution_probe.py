@@ -19,10 +19,10 @@ def run(args):
     import mlx.core as mx
     import numpy as np
     from mlx_audio.lm.models.base import create_attention_mask
-    from voicedock import store
-    from voicedock.breeze_options import validate
-    from voicedock.models import models
-    from voicedock.qwen_stream import FrameCache
+    from echo import store
+    from echo.breeze_options import validate
+    from echo.models import models
+    from echo.qwen_stream import FrameCache
 
     args.output.mkdir(parents=True, exist_ok=False)
     options = validate(dict(mode='clone'))
@@ -46,7 +46,7 @@ def run(args):
         import mlx.nn as nn
         from types import SimpleNamespace
         from mlx.utils import tree_unflatten
-        from voicedock.breeze_depth import DepthBlock
+        from echo.breeze_depth import DepthBlock
         student=copy.deepcopy(model.depth_decoder)
         if args.student_layers:
             indices=[int(value) for value in args.student_layers.split(',')]
@@ -165,8 +165,8 @@ if __name__ == '__main__':
     parser.add_argument('--text', default='现在先生成草稿，再继续修改。')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority, SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease = SpeechResidency(); lease.acquire(6144)
     try:
         with ProcessActivity(): SpeechPriority(live_quality=0x21).run(run, (args,))

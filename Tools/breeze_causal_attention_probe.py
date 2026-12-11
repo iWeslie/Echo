@@ -54,7 +54,7 @@ def kernel(mode='fast',dynamic=False):
             for(uint i=0;i<PER;++i)out[ooffset+i]=T(o[i]);
         }
         '''.replace('POSITION_BASE','uint(position_offset[0])' if dynamic else 'OFFSET')
-    return mx.fast.metal_kernel(name=f'voicedock_causal_vector_qa_v2_{mode}_{int(dynamic)}',
+    return mx.fast.metal_kernel(name=f'echo_causal_vector_qa_v2_{mode}_{int(dynamic)}',
         input_names=['queries','keys','values','scale']+(['position_offset'] if dynamic else []),output_names=['out'],
         compile_options={'math_mode':mode},source=source)
 

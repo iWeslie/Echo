@@ -108,8 +108,8 @@ def main():
     import voice_metrics as vm
     data = args.data.resolve()
     vm.setup(data)
-    from voicedock.analysis import embedding
-    from voicedock.models import models
+    from echo.analysis import embedding
+    from echo.models import models
     center = vm.centroid(STATION)
     models.load('asr-standard')
     skip = excluded_texts(data, args.voice_id) | {re.sub(r'\W', '', '看来塔顶不止一只')}

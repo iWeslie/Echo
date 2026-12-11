@@ -23,13 +23,13 @@ def run(args):
     import soundfile as sf
     import mlx.core as mx
     from scipy.signal import resample_poly
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.breeze_stream import BreezeTokenizer
-    from voicedock.breeze_options import REVISION
-    from voicedock.memory_usage import process_memory, available_memory_mb, system_memory_pressure_level
+    from echo import store
+    from echo.models import models
+    from echo.breeze_stream import BreezeTokenizer
+    from echo.breeze_options import REVISION
+    from echo.memory_usage import process_memory, available_memory_mb, system_memory_pressure_level
     from huggingface_hub import snapshot_download
-    from voicedock.downloads import manifest
+    from echo.downloads import manifest
     from transformers import PreTrainedTokenizerFast
     args.output.mkdir(parents=True, exist_ok=False)
     voice = store.voice(args.voice_id)
@@ -111,8 +111,8 @@ if __name__ == '__main__':
     parser.add_argument('--voice-id', required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority, SpeechResidency
+    from echo.process_activity import ProcessActivity
     residency = SpeechResidency()
     residency.acquire(6144)
     try:

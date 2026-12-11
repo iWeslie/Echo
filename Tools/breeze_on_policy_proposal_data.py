@@ -43,13 +43,13 @@ VALIDATION_TEXTS=[
 
 def run(args):
     import mlx.core as mx
-    from voicedock.breeze_stream import load_model,BreezeStream
-    from voicedock.breeze_lora import select
-    from voicedock.breeze_depth import DepthBlock
-    from voicedock import store
-    from voicedock.breeze_options import validate
-    from voicedock.qwen_stream import FrameCache
-    from voicedock.scheduling import SpeechPriority
+    from echo.breeze_stream import load_model,BreezeStream
+    from echo.breeze_lora import select
+    from echo.breeze_depth import DepthBlock
+    from echo import store
+    from echo.breeze_options import validate
+    from echo.qwen_stream import FrameCache
+    from echo.scheduling import SpeechPriority
     from mlx_audio.lm.models.base import create_attention_mask
     manifest,reference,transcript,identity,path=origin(args)
     args.output.mkdir(parents=True,exist_ok=True)

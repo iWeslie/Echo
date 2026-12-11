@@ -1,5 +1,5 @@
 import numpy as np
-from voicedock.speech_onset import SpeechOnset
+from echo.speech_onset import SpeechOnset
 
 
 def test_first_packet_silence_does_not_count_as_signal():

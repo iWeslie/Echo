@@ -32,9 +32,9 @@ def main():
     import numpy as np
     import soundfile as sf
     import mlx.core as mx
-    from voicedock.models import models
-    from voicedock import store
-    from voicedock.tts import SpeechSplitter, POLICY
+    from echo.models import models
+    from echo import store
+    from echo.tts import SpeechSplitter, POLICY
     voice = store.voice(args.voice_id)
     reference = voice["references"][args.reference_index]
     audio = store.ROOT / "voices" / voice["id"] / reference["audio"]

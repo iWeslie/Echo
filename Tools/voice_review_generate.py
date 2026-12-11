@@ -1,7 +1,7 @@
 """Silently pre-generate listening-review runs for the app's 听感复核 page.
 
 Starts a disposable source engine on an isolated data root (Build/TestData by default),
-streams each preset in VoiceDock/Resources/VoiceReviewScripts.json as one
+streams each preset in Echo/Resources/VoiceReviewScripts.json as one
 continuous /v1/tts/stream request, and writes <data>/voice-reviews/<id>/ with
 run.json and audio.wav in the same format the app writes. Nothing is played.
 Copy finished folders into Assets/voice-reviews to review them in the installed app.
@@ -18,7 +18,7 @@ import time
 import wave
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / 'VoiceDock/Resources/VoiceReviewScripts.json'
+SCRIPTS = ROOT / 'Echo/Resources/VoiceReviewScripts.json'
 RATE = 24000
 
 
@@ -64,7 +64,7 @@ async def run(args):
     resources = args.app / 'Contents/Resources'
     engine = ROOT / 'Engine'
     env = dict(os.environ, PYTHONUNBUFFERED='1', PYTHONDONTWRITEBYTECODE='1',
-               VOICEDOCK_PARENT_PID=str(os.getpid()), VOICEDOCK_DATA=str(data),
+               ECHO_PARENT_PID=str(os.getpid()), ECHO_DATA=str(data),
                PYTHONPATH=str(resources / 'PythonPackages') + ':' + str(engine),
                HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
     log = ROOT / 'Artifacts/qa' / ('voice-review-generate-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '.log')
@@ -72,7 +72,7 @@ async def run(args):
     report = dict(data=str(data), runs=[])
     with log.open('wb') as stderr:
         process = await asyncio.create_subprocess_exec(
-            str(resources / 'Runtime/bin/python3.12'), '-m', 'voicedock', env=env, cwd=engine,
+            str(resources / 'Runtime/bin/python3.12'), '-m', 'echo', env=env, cwd=engine,
             stdout=asyncio.subprocess.PIPE, stderr=stderr)
         try:
             hello = json.loads(await asyncio.wait_for(process.stdout.readline(), 60))
@@ -131,7 +131,7 @@ async def run(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--app', type=Path, default=Path('/Applications/VoiceDock.app'),
+    parser.add_argument('--app', type=Path, default=Path('/Applications/Echo.app'),
                         help='installed app whose Python runtime and packages run the source engine')
     parser.add_argument('--data', type=Path, default=ROOT / 'Build/TestData')
     parser.add_argument('--voice-id', default='voice_8aac2ca47ee940c0')

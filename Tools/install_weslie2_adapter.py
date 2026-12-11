@@ -2,8 +2,8 @@
 import json,sys,shutil,subprocess,hashlib
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'Engine'))
-from voicedock import store
-from voicedock.voice_lora import configuration
+from echo import store
+from echo.voice_lora import configuration
 OUT=ROOT/'Artifacts/qa/weslie2-finetune-v1';checkpoint=OUT/'training'
 vid='voice_8aac2ca47ee940c0';old_id='voice_a52c36d55dfd4c54'
 folder=store.ROOT/'voices'/vid;voice=store.voice(vid);before=json.loads((OUT/'voice-before.json').read_text())
@@ -14,10 +14,10 @@ report=json.loads((checkpoint/'acceptance.json').read_text());listening=json.loa
 assert report['validation_improved'] and not report.get('error')
 assert listening['old_voice_codes_restored_exactly'] and listening['base_weights_restored_exactly'] and listening['new_voice_codes_reapplied_exactly']
 assert all(r['normalized_content_match'] for r in json.loads((OUT/'listening-final/content-check.json').read_text())['rows'])
-app=Path('/Applications/VoiceDock.app');stage=Path('/Applications/.VoiceDock-weslie2-finetune.app');backup=OUT/'previous-installed.app'
+app=Path('/Applications/Echo.app');stage=Path('/Applications/.Echo-weslie2-finetune.app');backup=OUT/'previous-installed.app'
 assert not stage.exists() and not backup.exists() and not (folder/'adapter').exists()
-source=ROOT/'Build/VoiceDock.app'
-assert (source/'Contents/Resources/Engine/voicedock/voice_lora.py').read_bytes()==(ROOT/'Engine/voicedock/voice_lora.py').read_bytes()
+source=ROOT/'Build/Echo.app'
+assert (source/'Contents/Resources/Engine/echo/voice_lora.py').read_bytes()==(ROOT/'Engine/echo/voice_lora.py').read_bytes()
 subprocess.run(['/bin/cp','-cR',str(source),str(stage)],check=True)
 subprocess.run(['/usr/bin/codesign','--verify','--deep','--strict',str(stage)],check=True)
 adapter=folder/'adapter';adapter.mkdir()

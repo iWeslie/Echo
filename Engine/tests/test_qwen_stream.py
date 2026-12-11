@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 import numpy as np
 
-from voicedock.qwen_stream import QwenStream
+from echo.qwen_stream import QwenStream
 
 
 class Owner:
@@ -46,7 +46,7 @@ def test_decoder_reference_snapshots_are_immutable_and_reusable():
 
 def test_model_unload_releases_the_reference_and_compiled_weights(monkeypatch):
     import sys
-    from voicedock.models import Models
+    from echo.models import Models
     core = SimpleNamespace(clear_cache=lambda: None)
     monkeypatch.setitem(sys.modules, 'mlx', SimpleNamespace(core=core))
     monkeypatch.setitem(sys.modules, 'mlx.core', core)
@@ -137,7 +137,7 @@ def first_frame_runtime(monkeypatch, eos_first=False, decoder_failure=False):
         return np.array([[99 if eos_first or len(calls) > 1 else 1]])
 
     owner._sample_token = sample
-    monkeypatch.setattr('voicedock.qwen_sampling.first_codebook',
+    monkeypatch.setattr('echo.qwen_sampling.first_codebook',
         lambda mx, logits, generated, suppress, key: (sample(logits), key))
     core = SimpleNamespace(array=np.array, concatenate=np.concatenate,
         where=np.where, zeros_like=np.zeros_like,
@@ -236,7 +236,7 @@ def test_live_input_preempts_queued_background_preparation_before_loading(monkey
     import sys
     import threading
     import pytest
-    from voicedock.models import Models
+    from echo.models import Models
     core = SimpleNamespace()
     monkeypatch.setitem(sys.modules, 'mlx.core', core)
     models = Models()
@@ -248,7 +248,7 @@ def test_live_input_preempts_queued_background_preparation_before_loading(monkey
 
 def test_preview_larger_than_cache_preserves_the_first_reply_not_the_last(monkeypatch):
     import sys
-    from voicedock.models import Models
+    from echo.models import Models
     # Real bounded prompt LRU, with room for only two of the three plans.
     owner, runtime, calls = prompt_planner_runtime(10*1048576)
     runtime.kernels_ready = True

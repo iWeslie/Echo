@@ -121,7 +121,7 @@ def run(args):
     import mlx.core as mx
     import numpy as np
     from breeze_proposal_distill import origin,slot
-    from voicedock.qwen_codec import repair_streaming_upsamples,compile_streaming_wave
+    from echo.qwen_codec import repair_streaming_upsamples,compile_streaming_wave
     args.output.mkdir(parents=True,exist_ok=False);_,_,_,identity,path=origin(args)
     from mlx_audio.tts.models.breeze_tts.breeze_tts import Model
     tokenizer=Model._load_audio_tokenizer(path/'audio_tokenizer');raw=tokenizer.decoder;mx.eval(raw.parameters());repair_streaming_upsamples(raw);compile_streaming_wave(raw)
@@ -142,7 +142,7 @@ def run(args):
     import torch
     torch.set_num_interop_threads(1)
     if args.production:
-        from voicedock.breeze_cpu_codec import CPUCodec
+        from echo.breeze_cpu_codec import CPUCodec
         assert args.full
         cpu=CPUCodec(raw)
     else:cpu=CPUWave(raw,args.full)
@@ -157,8 +157,8 @@ def run(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--dataset',type=Path,default=Path('Artifacts/qa/breeze-integration-2026-10-25/dataset'));parser.add_argument('--cache',type=Path,default=Path('Artifacts/qa/speech-residency-2026-10-26/proposal-data'));parser.add_argument('--output',type=Path,required=True);parser.add_argument('--frames',type=int,default=24);parser.add_argument('--full',action='store_true');parser.add_argument('--production',action='store_true');args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,(args,))

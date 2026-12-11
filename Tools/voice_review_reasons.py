@@ -1,7 +1,7 @@
 """Summarize the listener's reject reasons in a grid listening-review run.
 
 Reads <run>/run.json and <run>/marks.json (written only by the app) and the reason
-catalog VoiceDock/Resources/VoiceReviewReasons.json, and reports:
+catalog Echo/Resources/VoiceReviewReasons.json, and reports:
 
 - how often each reason was chosen, weighted by severity (1–5, unset counts as 3);
 - reasons per emotion group, per seed and per filler word, so a fix can target them;
@@ -20,7 +20,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CATALOG = ROOT / 'VoiceDock/Resources/VoiceReviewReasons.json'
+CATALOG = ROOT / 'Echo/Resources/VoiceReviewReasons.json'
 QA = ROOT / 'Artifacts/qa/breeze-fillers-2026-11'
 
 

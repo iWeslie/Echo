@@ -4,7 +4,7 @@ Streams the 4 review presets plus a set of “原来是这样” / filler senten
 disposable source engine on --data (the app's /v1/tts/stream path: continuous lanes,
 original 8-bit weights, all 16 codebooks) for every seed, writes one WAV per
 preset/seed with sentence spans, then runs Tools/breeze_long_detect.py.
-Environment variables (e.g. VOICEDOCK_BREEZE_HOLD_GUARD=0) pass through to the
+Environment variables (e.g. ECHO_BREEZE_HOLD_GUARD=0) pass through to the
 engine, so the same command compares fixes on identical sentences.
 
   Engine/.venv/bin/python Tools/breeze_long_eval.py --label before --output Artifacts/qa/breeze-long-2026-11/runs/before
@@ -26,7 +26,7 @@ import breeze_long_detect as detect  # noqa: E402
 # Probe-only (never used by the app): record every sentence's 16-codebook frames in
 # creation order, which is sentence order, to <output>/codes.jsonl.
 DUMP = '''
-import itertools, json as _json, voicedock.codec_pipeline as _CP
+import itertools, json as _json, echo.codec_pipeline as _CP
 _Base, _count, _path = _CP.CodecPipeline, itertools.count(), {path!r}
 class _Recording(_Base):
     def __init__(self, *a, **k):
@@ -103,7 +103,7 @@ async def run(args):
         voice_record = dict(breeze_fine_tune=voice.get('breeze_fine_tune'))
     (out / 'stream.json').write_text(json.dumps(dict(label=args.label, data=str(args.data.resolve()),
         voice_id=args.voice_id, seeds=args.seeds, repetition_penalty=args.repetition_penalty,
-        env={k: v for k, v in __import__('os').environ.items() if k.startswith('VOICEDOCK_BREEZE')},
+        env={k: v for k, v in __import__('os').environ.items() if k.startswith('ECHO_BREEZE')},
         **voice_record, cases=cases), ensure_ascii=False, indent=2))
     (out / 'metrics-input.json').write_text(json.dumps(
         dict(reference=str(reference), centroid=str(args.centroid), items=items), ensure_ascii=False, indent=2))

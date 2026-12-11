@@ -1768,7 +1768,7 @@ wheels = [
 ]
 
 [[package]]
-name = "voicedock-engine"
+name = "echo-engine"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

@@ -4,7 +4,7 @@ import soundfile as sf
 
 
 def test_added_reference_keeps_an_optional_label(tmp_path, monkeypatch):
-    from voicedock import store, studio
+    from echo import store, studio
     vid = 'label_voice'
     folder = store.ROOT / 'voices' / vid / 'ref'
     folder.mkdir(parents=True, exist_ok=True)

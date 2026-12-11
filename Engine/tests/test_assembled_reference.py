@@ -15,7 +15,7 @@ def _clip(path, seconds, seed):
 
 
 def _voice(tmp_name, texts=('第一句。', '第二句。'), gap=.4):
-    from voicedock import store, confirmed_material
+    from echo import store, confirmed_material
     vid = 'assembled_' + tmp_name
     folder = store.ROOT/'voices'/vid
     (folder/'ref').mkdir(parents=True, exist_ok=True)
@@ -41,7 +41,7 @@ def _voice(tmp_name, texts=('第一句。', '第二句。'), gap=.4):
 
 
 def test_assembled_reference_is_proven_piece_by_piece():
-    from voicedock import assembled_reference
+    from echo import assembled_reference
     voice, folder = _voice('ok')
     assert assembled_reference.declared(voice)
     result = assembled_reference.binding(voice, folder)
@@ -51,7 +51,7 @@ def test_assembled_reference_is_proven_piece_by_piece():
 
 
 def test_assembled_reference_rejects_wrong_gap_text_or_audio():
-    from voicedock import assembled_reference
+    from echo import assembled_reference
     voice, folder = _voice('gap')
     voice['references'][0]['sources']['gap_s'] = .3
     with pytest.raises(ValueError):
@@ -69,7 +69,7 @@ def test_assembled_reference_rejects_wrong_gap_text_or_audio():
 
 
 def test_split_without_anchor_needs_the_users_confirmations():
-    from voicedock.voice_training_data import split_reviewed
+    from echo.voice_training_data import split_reviewed
     rows = [dict(id=f'c{i}', media_id='m', start_ms=i*10000, end_ms=i*10000+2000, text=f'句子{i}', status='accepted',
                  deleted=0, speaker_cluster='m:speaker_1' if i % 2 else 'm:speaker_2') for i in range(8)]
     with pytest.raises(ValueError):

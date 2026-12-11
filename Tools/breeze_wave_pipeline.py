@@ -22,7 +22,7 @@ class Pipeline:
         self.cpu.reset();self.error=None;self.work=queue.Queue(maxsize=2);self.times=[]
         def consume():
             import torch
-            from voicedock.scheduling import SpeechPriority
+            from echo.scheduling import SpeechPriority
             def body():
                 while True:
                     hidden=self.work.get()
@@ -33,7 +33,7 @@ class Pipeline:
                         if not cancelled.is_set():output(audio)
                     except BaseException as exc:self.error=exc
             SpeechPriority(live_quality=0x21).run(body,())
-        self.thread=threading.Thread(target=consume,name='VoiceDock-QA-wave',daemon=True);self.thread.start()
+        self.thread=threading.Thread(target=consume,name='Echo-QA-wave',daemon=True);self.thread.start()
     def submit(self,hidden,cancelled):
         while not cancelled.is_set():
             if self.error:raise self.error
@@ -50,7 +50,7 @@ class Pipeline:
         self.thread=None
         if self.error:raise self.error
     def __enter__(self):
-        from voicedock import breeze_stream
+        from echo import breeze_stream
         source=textwrap.dedent(inspect.getsource(breeze_stream.BreezeStream.generate))
         start=source.index('    def publish(frames):')
         end=source.index('    frames, pending, ended =',start)

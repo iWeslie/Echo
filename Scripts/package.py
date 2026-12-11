@@ -19,10 +19,10 @@ def run(args, **kwargs):
 
 def local_signing_arguments():
     # The fixed local signing identity never lives in the repository; point
-    # VOICEDOCK_SIGNING_DIR at the existing .signing folder to keep TCC grants stable.
-    configuration = Path(os.environ.get("VOICEDOCK_SIGNING_DIR", ROOT / ".signing")) / "identity.json"
+    # ECHO_SIGNING_DIR at the existing .signing folder to keep TCC grants stable.
+    configuration = Path(os.environ.get("ECHO_SIGNING_DIR", ROOT / ".signing")) / "identity.json"
     if not configuration.exists():
-        raise RuntimeError("The fixed local VoiceDock signing identity is required")
+        raise RuntimeError("The fixed local Echo signing identity is required")
     identity = json.loads(configuration.read_text())
 
     def signing_file(value):
@@ -30,7 +30,7 @@ def local_signing_arguments():
         if not path.is_file():
             path = configuration.parent / path.name
         if not path.is_file():
-            raise RuntimeError("A required file for the fixed local VoiceDock identity is missing")
+            raise RuntimeError("A required file for the fixed local Echo identity is missing")
         return path
 
     # Keep the private key in an isolated local keychain. Never print its password,
@@ -43,14 +43,14 @@ def local_signing_arguments():
         stderr=subprocess.DEVNULL,
     )
     if result.returncode:
-        raise RuntimeError("Could not unlock the local VoiceDock signing keychain")
+        raise RuntimeError("Could not unlock the local Echo signing keychain")
     return ["--sign", identity["name"], "--keychain", keychain]
 
 
 def sign_app(app):
     identity = local_signing_arguments()
     command = ["codesign", "--force", *identity, "--entitlements",
-               ROOT / "VoiceDock/Support/VoiceDock.entitlements", app]
+               ROOT / "Echo/Support/Echo.entitlements", app]
     attempt = subprocess.run(command, capture_output=True, text=True)
     if attempt.returncode == 0:
         return
@@ -93,7 +93,7 @@ def bundle_ffmpeg(resources):
     opus = ROOT / "Build/ffmpeg-runtime/lib/libopus.0.dylib"
     if not opus.exists():
         opus = Path("/opt/homebrew/lib/libopus.0.dylib")
-    opus = Path(os.environ.get("VOICEDOCK_OPUS", opus))
+    opus = Path(os.environ.get("ECHO_OPUS", opus))
     target = libraries / "libopus.0.dylib"
     shutil.copy2(opus.resolve(strict=True), target)
     queue.append(target)
@@ -144,7 +144,7 @@ def main():
     parser.add_argument(
         "--data-root",
         default=str(ROOT / "Assets"),
-        help="Folder the installed app keeps its data in; pass an empty string for ~/Library/Application Support/VoiceDock",
+        help="Folder the installed app keeps its data in; pass an empty string for ~/Library/Application Support/Echo",
     )
     args = parser.parse_args()
     if not args.existing_project:
@@ -154,9 +154,9 @@ def main():
             [
                 "xcodebuild",
                 "-project",
-                "VoiceDock.xcodeproj",
+                "Echo.xcodeproj",
                 "-scheme",
-                "VoiceDock",
+                "Echo",
                 "-configuration",
                 "Release",
                 "-derivedDataPath",
@@ -168,9 +168,9 @@ def main():
             stdout=log,
             stderr=subprocess.STDOUT,
         )
-    app = OUT / "VoiceDock.app"
+    app = OUT / "Echo.app"
     reuse = args.reuse_runtime and (app / "Contents/Resources/Runtime").exists()
-    built = OUT / "release-build/Build/Products/Release/VoiceDock.app"
+    built = OUT / "release-build/Build/Products/Release/Echo.app"
     if reuse:
         shutil.rmtree(app / "Contents/MacOS")
         shutil.copytree(built / "Contents/MacOS", app / "Contents/MacOS", symlinks=True)
@@ -202,8 +202,8 @@ def main():
     )
     shutil.copy2(ROOT / "Docs/Licenses/THIRD_PARTY.md", resources / "THIRD_PARTY.md")
     shutil.copytree(
-        ROOT / "Engine/voicedock",
-        resources / "Engine/voicedock",
+        ROOT / "Engine/echo",
+        resources / "Engine/echo",
         ignore=shutil.ignore_patterns("__pycache__"),
     )
     if not reuse:
@@ -237,16 +237,16 @@ def main():
     with info.open("rb") as f:
         metadata = plistlib.load(f)
     # Packaged apps never run from the repository; their data lives in --data-root.
-    metadata.pop("VoiceDockDevelopmentRoot", None)
+    metadata.pop("EchoDevelopmentRoot", None)
     if args.data_root:
-        metadata["VoiceDockDataRoot"] = str(Path(args.data_root).expanduser().resolve())
+        metadata["EchoDataRoot"] = str(Path(args.data_root).expanduser().resolve())
     else:
-        metadata.pop("VoiceDockDataRoot", None)
+        metadata.pop("EchoDataRoot", None)
     if args.build_version:
         if any(not component.isdigit() for component in args.build_version.split('.')):
             raise ValueError('Build version must contain only dot-separated digits')
         metadata['CFBundleVersion'] = args.build_version
-    # The app icon is compiled by Xcode from VoiceDock/Resources/AppIcon.icon
+    # The app icon is compiled by Xcode from Echo/Resources/AppIcon.icon
     # (Icon Composer) into Assets.car; CFBundleIconName comes from the build.
     with info.open("wb") as f:
         plistlib.dump(metadata, f)
@@ -270,14 +270,14 @@ def main():
     python_env = dict(
         os.environ,
         PYTHONPATH=str(resources / "PythonPackages") + ":" + str(resources / "Engine"),
-        VOICEDOCK_DATA=str(OUT / "packaged-runtime-check"),
+        ECHO_DATA=str(OUT / "packaged-runtime-check"),
         PYTHONDONTWRITEBYTECODE="1",
     )
     run(
         [
             resources / "Runtime/bin/python3.12",
             "-c",
-            'import fastapi, soundfile, numpy, onnxruntime, mlx_lm, mlx_qwen3_asr, torch; import audio_separator; from voicedock.separation import local_separator; from voicedock.server import app; print("Embedded runtime imports passed")',
+            'import fastapi, soundfile, numpy, onnxruntime, mlx_lm, mlx_qwen3_asr, torch; import audio_separator; from echo.separation import local_separator; from echo.server import app; print("Embedded runtime imports passed")',
         ],
         env=python_env,
     )
@@ -300,10 +300,10 @@ def main():
         if staging.exists():
             shutil.rmtree(staging)
         staging.mkdir()
-        shutil.copytree(app, staging / "VoiceDock.app", symlinks=True)
+        shutil.copytree(app, staging / "Echo.app", symlinks=True)
         os.symlink("/Applications", staging / "Applications")
         version = plistlib.loads((app / "Contents/Info.plist").read_bytes())["CFBundleShortVersionString"]
-        dmg = OUT / f"VoiceDock-{version}-arm64.dmg"
+        dmg = OUT / f"Echo-{version}-arm64.dmg"
         if dmg.exists():
             dmg.unlink()
         run(
@@ -311,7 +311,7 @@ def main():
                 "hdiutil",
                 "create",
                 "-volname",
-                "VoiceDock",
+                "Echo",
                 "-srcfolder",
                 staging,
                 "-format",

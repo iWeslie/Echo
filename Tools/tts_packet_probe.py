@@ -24,11 +24,11 @@ def main():
     import mlx.core as mx
     import numpy as np
     import soundfile as sf
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.process_activity import ProcessActivity
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
-    from voicedock.memory_usage import available_memory_mb, system_memory_pressure_level
+    from echo import store
+    from echo.models import models
+    from echo.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority, SpeechResidency
+    from echo.memory_usage import available_memory_mb, system_memory_pressure_level
     text = args.text_file.read_text().strip()
     voice = store.voice(args.voice_id)
     ref = voice['references'][0]

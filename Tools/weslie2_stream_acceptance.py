@@ -4,11 +4,11 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];OUT=Path(os.environ.get('WESLIE2_LISTENING_OUT',str(ROOT/'Artifacts/qa/weslie2-finetune-v1/listening')))
 OUT.mkdir(parents=True,exist_ok=False)
 ORIGINAL=(Path(__file__).resolve().parents[1]/'Build/TestData')
-os.environ.update(VOICEDOCK_DATA=str(OUT/'data'),HF_HOME=str(ORIGINAL/'models/huggingface'),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
+os.environ.update(ECHO_DATA=str(OUT/'data'),HF_HOME=str(ORIGINAL/'models/huggingface'),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
 sys.path.insert(0,str(ROOT/'Engine'))
 import numpy as np,soundfile as sf
-from voicedock import store
-from voicedock.models import models,EXECUTOR
+from echo import store
+from echo.models import models,EXECUTOR
 OLD='voice_a52c36d55dfd4c54';NEW='voice_8aac2ca47ee940c0'
 checkpoint=ROOT/'Artifacts/qa/weslie2-finetune-v1/training'
 manifest=json.loads((checkpoint/'acceptance.json').read_text());assert manifest['validation_improved'] and not manifest.get('error')

@@ -4,10 +4,10 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 OUT=Path(os.environ.get('VIDEO_MATCH_BENCH_OUT',str(ROOT/'Artifacts/qa/video-match-v2/current-video')))
 OUT.mkdir(parents=True,exist_ok=False)
-os.environ.update(VOICEDOCK_DATA=str(OUT/'data'),VOICEDOCK_FFMPEG=str(ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'),
-    VOICEDOCK_FFPROBE=str(ROOT/'Build/ffmpeg-runtime/bin/ffprobe'))
+os.environ.update(ECHO_DATA=str(OUT/'data'),ECHO_FFMPEG=str(ROOT/'Build/ffmpeg-runtime/bin/ffmpeg'),
+    ECHO_FFPROBE=str(ROOT/'Build/ffmpeg-runtime/bin/ffprobe'))
 sys.path.insert(0,str(ROOT/'Engine'))
-from voicedock import store,studio,video_studio as video,video_matching as matching
+from echo import store,studio,video_studio as video,video_matching as matching
 original=(Path(__file__).resolve().parents[1]/'Build/TestData')/'projects/project_40b3e8c6ea104c68'
 target='media_5dc222079e1f435a'
 db=sqlite3.connect('file:'+str(original/'project.sqlite')+'?mode=ro',uri=True);db.row_factory=sqlite3.Row

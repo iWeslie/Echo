@@ -15,8 +15,8 @@ os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
 def run(args):
     import numpy as np
     import soundfile as sf
-    from voicedock import store
-    from voicedock.models import models
+    from echo import store
+    from echo.models import models
     texts = [x.strip() for x in args.text_file.read_text().splitlines() if x.strip()]
     if len(texts) != 2:
         raise ValueError('Two complete phrases required')
@@ -65,8 +65,8 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--cancel-after-packets', type=int, default=0)
     args = parser.parse_args()
-    from voicedock.process_activity import ProcessActivity
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
+    from echo.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority, SpeechResidency
     residency = SpeechResidency()
     residency.acquire(6144)
     try:

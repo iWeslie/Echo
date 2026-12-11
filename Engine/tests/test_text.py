@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 import pytest
-from voicedock.text import SentenceSplitter, StablePrefix, clean_text
+from echo.text import SentenceSplitter, StablePrefix, clean_text
 
 CASES = json.loads(
     (Path(__file__).parents[2] / "Contracts/sentence-cases.json").read_text()
@@ -51,7 +51,7 @@ def test_no_corruption_of_url_email_or_version():
 
 def test_idle_ticks_flushes_while_model_is_stalled():
     import asyncio
-    from voicedock.text import idle_ticks
+    from echo.text import idle_ticks
     async def run():
         closed = []
         async def model():
@@ -73,7 +73,7 @@ def test_idle_ticks_flushes_while_model_is_stalled():
 
 def test_cancel_idle_ticks_closes_pending_generator():
     import asyncio
-    from voicedock.text import idle_ticks
+    from echo.text import idle_ticks
     async def run():
         started=asyncio.Event()
         closed=[]

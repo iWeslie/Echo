@@ -30,10 +30,10 @@ def main():
     parser.add_argument('--gap', type=float, default=.4, help='silence between assembled clips (s)')
     parser.add_argument('--reason', required=True)
     args = parser.parse_args()
-    os.environ['VOICEDOCK_DATA'] = str(args.data.resolve())
+    os.environ['ECHO_DATA'] = str(args.data.resolve())
     sys.path.insert(0, str(ROOT / 'Engine'))
-    from voicedock import store, confirmed_material, assembled_reference
-    from voicedock.voice_training_data import review_exclusions, review_confirmations
+    from echo import store, confirmed_material, assembled_reference
+    from echo.voice_training_data import review_exclusions, review_confirmations
     voice = store.voice(args.voice_id)
     folder = store.ROOT / 'voices' / voice['id']
     reference = voice['references'][0]

@@ -34,12 +34,12 @@ def main():
     import soundfile as sf
     import mlx.core as mx
     from scipy.signal import resample_poly
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.tts import SpeechSplitter
-    from voicedock.scheduling import SpeechPriority
-    from voicedock.process_activity import ProcessActivity
-    from voicedock.analysis import embedding
+    from echo import store
+    from echo.models import models
+    from echo.tts import SpeechSplitter
+    from echo.scheduling import SpeechPriority
+    from echo.process_activity import ProcessActivity
+    from echo.analysis import embedding
     voice = store.voice(args.voice_id)
     ref = voice['references'][0]
     reference = store.ROOT/'voices'/voice['id']/ref['audio']

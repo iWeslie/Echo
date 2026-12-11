@@ -1,6 +1,6 @@
 """Silent before/after evaluation of a voice's Breeze setup on the fixed review presets.
 
-Streams the 4 presets of VoiceDock/Resources/VoiceReviewScripts.json through a disposable
+Streams the 4 presets of Echo/Resources/VoiceReviewScripts.json through a disposable
 source engine (same /v1/tts/stream path as the app: continuous lanes, original precision,
 all 16 codebooks) for each seed, then scores every sentence with Tools/voice_metrics.py:
 CAM++ similarity to the 167 user-confirmed clips' centroid and to the reference, Qwen3-ASR
@@ -37,9 +37,9 @@ def prelude(variant):
         return ''
     repo, revision, files = VARIANTS[variant]
     return f'''
-import voicedock.breeze_options as B
+import echo.breeze_options as B
 B.REPO, B.REVISION = {repo!r}, {revision!r}
-import voicedock.models as M, voicedock.downloads as D
+import echo.models as M, echo.downloads as D
 next(x for x in M.CATALOG if x['id'] == 'tts-breeze').update(repo=B.REPO, revision=B.REVISION)
 _manifest = D.manifest
 def manifest(mid):
@@ -66,7 +66,7 @@ async def run(args):
         await engine.post('/v1/tts/prepare', voice_id=voice['id'], preview_text=scripts[0]['sentences'][0], breeze=options)
         prepare_s = time.monotonic() - began
         sys.path.insert(0, str(ROOT / 'Engine'))
-        from voicedock.memory_usage import process_memory
+        from echo.memory_usage import process_memory
         for seed in args.seeds:
             for script in scripts:
                 pcm, packets, spans, events, elapsed = await engine.stream(

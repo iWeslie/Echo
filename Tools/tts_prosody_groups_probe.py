@@ -22,10 +22,10 @@ def run(args):
     import numpy as np
     import soundfile as sf
     from scipy.signal import resample_poly
-    from voicedock import store
-    from voicedock.models import models
-    from voicedock.tts import SpeechSplitter
-    from voicedock.analysis import embedding
+    from echo import store
+    from echo.models import models
+    from echo.tts import SpeechSplitter
+    from echo.analysis import embedding
     texts = ['真的成功了？太好了！', '构建十三。已解锁。',
              '先别着急。我们重新检查。', '等等，这个结果不对！我们再试一次。']
     args.output.mkdir(parents=True, exist_ok=False)
@@ -87,8 +87,8 @@ def main():
     parser.add_argument('--voice-id', required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    from voicedock.scheduling import SpeechPriority, SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority, SpeechResidency
+    from echo.process_activity import ProcessActivity
     residency = SpeechResidency()
     residency.acquire(6144)
     try:

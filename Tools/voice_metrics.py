@@ -4,7 +4,7 @@ Run in its own process after synthesis has finished so it never competes with a 
 for the GPU. It reads WAV files plus a JSON list of segments and writes per-segment and
 aggregate metrics:
 
-- speaker similarity: CAM++ embedding (Engine/voicedock/analysis.py) cosine against the
+- speaker similarity: CAM++ embedding (Engine/echo/analysis.py) cosine against the
   reference recording and against a target centroid (e.g. the 167 user-confirmed clips);
 - ASR error rate: Qwen3-ASR (asr-standard) transcript vs. the intended text, character
   edit distance on case-folded alphanumerics (the engine's normalized_text);
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def setup(data):
-    os.environ['VOICEDOCK_DATA'] = str(Path(data).resolve())
+    os.environ['ECHO_DATA'] = str(Path(data).resolve())
     os.environ.setdefault('HF_HUB_OFFLINE', '1')
     os.environ.setdefault('TRANSFORMERS_OFFLINE', '1')
     sys.path.insert(0, str(ROOT / 'Engine'))
@@ -66,7 +66,7 @@ def edit_distance(a, b):
 def speech_mask(wave):
     """Silero VAD probability per 512-sample frame at 16 kHz (official ONNX, same as analysis.py)."""
     import numpy as np
-    from voicedock.models import models
+    from echo.models import models
     models.load('vad')
     session = models.loaded['vad']
     state = np.zeros((2, 1, 128), dtype=np.float32)
@@ -104,7 +104,7 @@ def pause_floor(wave):
 
 def centroid(source):
     import numpy as np
-    from voicedock.analysis import embedding
+    from echo.analysis import embedding
     source = Path(source)
     if source.suffix == '.npy':
         return np.load(source)
@@ -115,8 +115,8 @@ def centroid(source):
 
 def score(spec, asr=True):
     import numpy as np
-    from voicedock.analysis import embedding
-    from voicedock.models import models
+    from echo.analysis import embedding
+    from echo.models import models
     reference = embedding(load16(spec['reference'])) if spec.get('reference') else None
     center = centroid(spec['centroid']) if spec.get('centroid') else None
     if asr:

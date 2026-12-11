@@ -15,14 +15,14 @@ OUT = ROOT / 'Artifacts/qa/weslie2-wide-v30/listening'
 REAL = (Path(__file__).resolve().parents[1]/'Build/TestData')
 VOICE = 'voice_8aac2ca47ee940c0'
 OUT.mkdir(exist_ok=False)
-os.environ.update(VOICEDOCK_DATA=str(OUT / 'data'), HF_HOME=str(REAL / 'models/huggingface'),
+os.environ.update(ECHO_DATA=str(OUT / 'data'), HF_HOME=str(REAL / 'models/huggingface'),
                   HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
 sys.path[:0] = [str(ROOT / 'Engine'), str(ROOT / 'Tools')]
 import numpy as np
 import soundfile as sf
-from voicedock import store
-from voicedock.models import models, EXECUTOR
-from voicedock.scheduling import SpeechPriority
+from echo import store
+from echo.models import models, EXECUTOR
+from echo.scheduling import SpeechPriority
 from tts_voice_identity_probe import load_probe_adapter
 
 target = store.ROOT / 'voices' / VOICE

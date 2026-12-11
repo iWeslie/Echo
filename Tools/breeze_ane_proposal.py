@@ -15,8 +15,8 @@ def run(args):
     import mlx.core as mx
     import numpy as np
     from breeze_proposal_distill import origin,slot
-    from voicedock.models import models
-    from voicedock.breeze_options import validate
+    from echo.models import models
+    from echo.breeze_options import validate
     from breeze_quantized_rejection import QuantizedRejection
     from breeze_native_prefix import NativePrefix
     from breeze_rejection_frame import filtered
@@ -124,8 +124,8 @@ def run(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--dataset',type=Path,default=Path('Artifacts/qa/breeze-integration-2026-10-25/dataset'));parser.add_argument('--cache',type=Path,default=Path('Artifacts/qa/speech-residency-2026-10-26/proposal-data'));parser.add_argument('--output',type=Path,required=True);parser.add_argument('--reuse',action='store_true');parser.add_argument('--palette',action='store_true');args=parser.parse_args()
-    from voicedock.scheduling import SpeechPriority,SpeechResidency
-    from voicedock.process_activity import ProcessActivity
+    from echo.scheduling import SpeechPriority,SpeechResidency
+    from echo.process_activity import ProcessActivity
     lease=SpeechResidency();lease.acquire(6144)
     try:
         with ProcessActivity():SpeechPriority(live_quality=0x21).run(run,(args,))

@@ -8,7 +8,7 @@ import time
 import wave
 
 ROOT = Path(__file__).resolve().parents[1]
-os.environ["VOICEDOCK_DATA"] = str(ROOT / "Build/TestData")
+os.environ["ECHO_DATA"] = str(ROOT / "Build/TestData")
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 sys.path.insert(0, str(ROOT / "Engine"))
@@ -25,14 +25,14 @@ def offline_audit(event, args):
 
 sys.addaudithook(offline_audit)
 from fastapi.testclient import TestClient
-from voicedock.server import app, TOKEN, CONFIG_PATH
+from echo.server import app, TOKEN, CONFIG_PATH
 import atexit
 original_settings = CONFIG_PATH.read_bytes() if CONFIG_PATH.exists() else None
 def restore_settings():
     if original_settings is None: CONFIG_PATH.unlink(missing_ok=True)
     else: CONFIG_PATH.write_bytes(original_settings)
 atexit.register(restore_settings)
-from voicedock.models import models
+from echo.models import models
 
 models.active_asr = "asr-light"
 state = json.loads((ROOT / "Build/TestData/qa-state.json").read_text())
