@@ -53,3 +53,26 @@ enum ReadAloudAction {
     return model == .breeze ? "逐句生成，每句完整后朗读（⌘↩）" : "边生成边朗读（⌘↩）"
   }
 }
+
+/// Wording on 对话 that depends on state.
+enum ConversationCopy {
+  static let idleSubtitle = "对话在这台 Mac 上处理"
+
+  static func subtitle(switchingModel: Bool, conversing: Bool, stage: String) -> String {
+    if switchingModel { return "正在准备所选模型…" }
+    return conversing ? stage : idleSubtitle
+  }
+
+  /// The one line under the empty page's title: what is still missing, or how to talk.
+  static func emptyDescription(voiceCount: Int, voiceSelected: Bool, designingVoice: Bool) -> String {
+    if voiceSelected || designingVoice { return "可以输入文字，也可以开启麦克风直接说话。" }
+    return voiceCount == 0 ? "先创建一个音色，再开始对话。" : "先在工具栏的“更多”里选择音色，再开始对话。"
+  }
+
+  /// 开始对话 needs a voice (or a designed one) and an engine that is not busy with speech.
+  static func canStart(
+    voiceSelected: Bool, designingVoice: Bool, synthesizing: Bool, training: Bool, switchingModel: Bool
+  ) -> Bool {
+    (voiceSelected || designingVoice) && !synthesizing && !training && !switchingModel
+  }
+}

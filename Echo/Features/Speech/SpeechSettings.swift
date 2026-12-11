@@ -28,6 +28,8 @@ struct SpeechModelPicker: View {
   @EnvironmentObject private var store: AppState
   @EnvironmentObject private var engine: EngineClient
   var family = Family.all
+  /// A menu has no room for the progress row; the page that hosts the menu reports it instead.
+  var showsProgress = true
   private var models: [EngineModel] {
     (engine.health?.models ?? []).filter {
       $0.role == "tts" && (family == .all || $0.id != AppState.breezeTTSModel)
@@ -41,8 +43,8 @@ struct SpeechModelPicker: View {
       ForEach(models) { model in
         let pinned = family == .qwen ? store.voices.first(where: { $0.id == store.selectedVoice })?.requiredQwenModel : nil
         let blocked = pinned != nil && pinned != model.id
-        (Text(model.id == AppState.recommendedQwenTTSModel ? "\(model.name) · 推荐" : model.name)
-          + Text(blocked ? "（此音色的微调不可用）" : ""))
+        let name = model.id == AppState.recommendedQwenTTSModel ? "\(model.name) · 推荐" : model.name
+        Text(blocked ? "\(name)（此音色的微调不可用）" : name)
         .tag(model.id)
         .selectionDisabled(blocked)
       }
@@ -52,7 +54,7 @@ struct SpeechModelPicker: View {
       }
     }.disabled(store.switchingSpeechModel || store.trainingBreeze || store.recording || store.synthesizing || store.conversing)
       .accessibilityIdentifier("speechModelPicker")
-    if store.switchingSpeechModel {
+    if showsProgress && store.switchingSpeechModel {
       HStack(spacing: 8) {
         ProgressView().controlSize(.small)
         Text("正在准备所选模型…").font(.caption).foregroundStyle(.secondary)
