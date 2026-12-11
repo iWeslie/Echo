@@ -32,6 +32,31 @@ final class SystemInterfaceLayoutTests: XCTestCase {
     await debug.flush()
     XCTAssertFalse(FileManager.default.fileExists(atPath: temporary.path), "Offscreen settings must not start debug writers")
   }
+  /// The first-run guide, one image per step. Rendering only reads permission state; nothing
+  /// here asks the system for a permission or starts a download.
+  @MainActor func testRenderFirstRunGuideInBothAppearances() async throws {
+    let evidence = TestPaths.repositoryRoot.appendingPathComponent("Artifacts/qa/system-ui")
+    try FileManager.default.createDirectory(at: evidence, withIntermediateDirectories: true)
+    let suite = "Echo.guide-layout." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(defaults, suite: suite) }
+    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("echo-guide-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: temporary) }
+    let store = AppState(
+      dictationDiagnostics: DictationDiagnostics(directory: temporary.appendingPathComponent("diagnostics")),
+      debug: DebugModeController(defaults: defaults, directory: temporary.appendingPathComponent("debug")))
+    let names: [OnboardingStep: String] = [.welcome: "welcome", .models: "models", .permissions: "permissions", .tryIt: "try"]
+    for step in OnboardingStep.allCases {
+      for dark in [false, true] {
+        let name = try XCTUnwrap(names[step])
+        try await render(
+          WelcomeView(step: step), store: store, defaults: defaults, size: CGSize(width: 560, height: 540),
+          dark: dark, path: evidence.appendingPathComponent("guide-\(name)-\(dark ? "dark" : "light").png"),
+          expected: step.heading)
+      }
+    }
+    XCTAssertFalse(defaults.bool(forKey: OnboardingFlow.seenKey), "Rendering the guide must not mark it as seen")
+  }
   @MainActor func testRenderProductionPagesInBothAppearances() async throws {
     let root=TestPaths.repositoryRoot
     let evidence=root.appendingPathComponent("Artifacts/qa/system-ui")

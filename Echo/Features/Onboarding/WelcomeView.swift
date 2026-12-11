@@ -7,8 +7,11 @@ struct WelcomeView: View {
   @EnvironmentObject private var engine: EngineClient
   @Environment(\.dismiss) private var dismiss
   @AppStorage(OnboardingFlow.seenKey) private var welcomed = false
-  @State private var flow = OnboardingFlow()
+  @State private var flow: OnboardingFlow
   @State private var downloading = false
+
+  /// The guide opens on its first step; layout tests open it on each step in turn.
+  init(step: OnboardingStep = .welcome) { _flow = State(initialValue: OnboardingFlow(step: step)) }
 
   var body: some View {
     VStack(spacing: 0) {
