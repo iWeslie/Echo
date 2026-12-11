@@ -9,28 +9,28 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
   /// The step's short name, for the progress label.
   var title: String {
     switch self {
-    case .welcome: "欢迎"
-    case .models: "下载模型"
-    case .permissions: "权限"
-    case .tryIt: "试说一句"
+    case .welcome: String(localized: "欢迎")
+    case .models: String(localized: "下载模型")
+    case .permissions: String(localized: "权限")
+    case .tryIt: String(localized: "试说一句")
     }
   }
 
   var heading: String {
     switch self {
-    case .welcome: "欢迎使用 Echo"
-    case .models: "下载模型"
-    case .permissions: "授予权限"
-    case .tryIt: "试说一句"
+    case .welcome: String(localized: "欢迎使用 Echo")
+    case .models: String(localized: "下载模型")
+    case .permissions: String(localized: "授予权限")
+    case .tryIt: String(localized: "试说一句")
     }
   }
 
   var subtitle: String {
     switch self {
-    case .welcome: "开口说，文字就到。一切都在这台 Mac 上完成。"
-    case .models: "下载一次，之后听写、对话和朗读都可以离线使用。"
-    case .permissions: "听写需要下面三项权限，授权后这里会自动更新。"
-    case .tryIt: "对着 Mac 说一句话，文字会出现在下面的输入框里。"
+    case .welcome: String(localized: "开口说，文字就到。一切都在这台 Mac 上完成。")
+    case .models: String(localized: "下载一次，之后听写、对话和朗读都可以离线使用。")
+    case .permissions: String(localized: "听写需要下面三项权限，授权后这里会自动更新。")
+    case .tryIt: String(localized: "对着 Mac 说一句话，文字会出现在下面的输入框里。")
     }
   }
 
@@ -40,7 +40,7 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
     let lead = shortcut.unicodeScalars.first?.isASCII == true ? " " : ""
     let trail = shortcut.unicodeScalars.last?.isASCII == true ? " " : ""
     return toggles
-      ? "按一下\(lead)\(shortcut)\(trail)开始说话，再按一下结束。" : "按住\(lead)\(shortcut)\(trail)说话，松开结束。"
+      ? String(localized: "按一下\(lead)\(shortcut)\(trail)开始说话，再按一下结束。") : String(localized: "按住\(lead)\(shortcut)\(trail)说话，松开结束。")
   }
 
   var next: OnboardingStep? { OnboardingStep(rawValue: rawValue + 1) }
@@ -51,7 +51,7 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
   /// so the primary button is enabled on every step.
   var isNextEnabled: Bool { true }
 
-  var primaryTitle: String { isLast ? "完成" : "继续" }
+  var primaryTitle: String { isLast ? String(localized: "完成") : String(localized: "继续") }
 }
 
 /// Where the person is in the guide, and whether they are done with it.
@@ -79,7 +79,7 @@ struct OnboardingFlow: Equatable {
   /// 跳过, available on every step.
   mutating func skip() { isSeen = true }
 
-  var progressLabel: String { "第 \(step.rawValue + 1) 步，共 \(OnboardingStep.allCases.count) 步" }
+  var progressLabel: String { String(localized: "第 \(step.rawValue + 1) 步，共 \(OnboardingStep.allCases.count) 步") }
 }
 
 /// What a permission row's button does.
@@ -112,17 +112,17 @@ enum OnboardingPermission: String, CaseIterable, Identifiable {
 
   var title: String {
     switch self {
-    case .microphone: "麦克风"
-    case .monitoring: "输入监控"
-    case .accessibility: "辅助功能"
+    case .microphone: String(localized: "麦克风")
+    case .monitoring: String(localized: "输入监控")
+    case .accessibility: String(localized: "辅助功能")
     }
   }
 
   var detail: String {
     switch self {
-    case .microphone: "听你说话，声音只在这台 Mac 上识别。"
-    case .monitoring: "响应听写快捷键。"
-    case .accessibility: "把文字输入到光标所在的位置。"
+    case .microphone: String(localized: "听你说话，声音只在这台 Mac 上识别。")
+    case .monitoring: String(localized: "响应听写快捷键。")
+    case .accessibility: String(localized: "把文字输入到光标所在的位置。")
     }
   }
 
@@ -156,9 +156,9 @@ enum OnboardingReadiness {
   /// What still stands between the person and a first dictation, as one sentence;
   /// nil when nothing does.
   static func missing(granted: Set<OnboardingPermission>, recognitionReady: Bool) -> String? {
-    var parts = OnboardingPermission.allCases.filter { !granted.contains($0) }.map { $0.title + "权限" }
-    if !recognitionReady { parts.append("语音识别模型") }
-    return parts.isEmpty ? nil : "现在还不能听写，缺少：" + parts.joined(separator: "、") + "。"
+    var parts = OnboardingPermission.allCases.filter { !granted.contains($0) }.map { $0.title + String(localized: "权限") }
+    if !recognitionReady { parts.append(String(localized: "语音识别模型")) }
+    return parts.isEmpty ? nil : String(localized: "现在还不能听写，缺少：") + parts.joined(separator: "、") + "。"
   }
 
   /// The recognition model in use is on disk.

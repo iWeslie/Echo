@@ -39,7 +39,7 @@ struct StudioView: View {
             Button { query="";choosingProject.toggle() } label: {
               HStack(spacing:6) {
                 Image(systemName:"folder")
-                Text(store.projects.first { $0.id == selection }?.name ?? "选择项目")
+                Text(store.projects.first { $0.id == selection }?.name ?? String(localized: "选择项目"))
                   .lineLimit(1).frame(maxWidth:160)
                 Image(systemName:"chevron.down").font(.caption2)
               }
@@ -195,7 +195,7 @@ struct StudioProjectView: View {
       && ($0.quality_issues ?? []).isEmpty && ((matchedIDs?.contains($0.id) ?? false) || $0.status == "accepted") }
   }
   private let steps = [
-    "探测素材", "抽取音轨", "视频画面", "多级波形", "人声分离", "语音活动检测", "说话人分离", "语音转写", "候选片段", "音频质量",
+    String(localized: "探测素材"), String(localized: "抽取音轨"), String(localized: "视频画面"), String(localized: "多级波形"), String(localized: "人声分离"), String(localized: "语音活动检测"), String(localized: "说话人分离"), String(localized: "语音转写"), String(localized: "候选片段"), String(localized: "音频质量"),
   ]
   private var current: Clip? { clips.first { $0.id == selectedClip } }
   private var currentMedia: Media? { media.first { $0.id == selectedMedia } }
@@ -381,7 +381,7 @@ struct StudioProjectView: View {
     .sheet(item: $editing) { clip in
       ClipEditorSheet(projectID: projectID, clip: clip) { saved in
         store.clipEdits.record(
-          project: projectID, before: clip, after: saved, name: "编辑片段", manager: undoManager)
+          project: projectID, before: clip, after: saved, name: String(localized: "编辑片段"), manager: undoManager)
         await reload()
       }
     }
@@ -440,7 +440,7 @@ struct StudioProjectView: View {
                 .font(.headline)
               Spacer()
               if let item=currentMedia {
-                Text(item.data.name ?? "视频").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(item.data.name ?? String(localized: "视频")).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 if videoStatus?.prepared != true {
                   Button("生成波形",systemImage:"waveform.path") { runSeries("prepare",all:false) }
                     .controlSize(.small).disabled(studioBusy)
@@ -528,10 +528,10 @@ struct StudioProjectView: View {
             .accessibilityLabel("核对片段文字")
           Divider()
           Text("画面内嵌字幕").font(.subheadline.weight(.semibold))
-          Text(clip.subtitle_text?.isEmpty == false ? clip.subtitle_text! : "未识别到画面字幕，请听原声核对。")
+          Text(clip.subtitle_text?.isEmpty == false ? clip.subtitle_text! : String(localized: "未识别到画面字幕，请听原声核对。"))
             .font(.callout).textSelection(.enabled).foregroundStyle(.secondary)
           if let difference=clip.subtitle_difference {
-            Label("转写差异 \(Int(difference*100))%",systemImage:difference>0.2 ? "exclamationmark.triangle" : "checkmark.circle")
+            Label(String(localized: "转写差异 \(Int(difference*100))%"),systemImage:difference>0.2 ? "exclamationmark.triangle" : "checkmark.circle")
               .font(.caption).foregroundStyle(difference>0.2 ? Color.orange : .green)
             Button("采用画面文字") { reviewDraft=clip.subtitle_text ?? reviewDraft }.controlSize(.small)
           }
@@ -560,8 +560,11 @@ struct StudioProjectView: View {
           Button {
             autoReview=false;preview?.pause();player?.stop();selectedClip=clip.id
           } label: {
-            Label(clip.awaitingVerification ? "待核对 · \(timecode(Double(clip.start_ms)/1000))" : String(clip.text.isEmpty ? "无转写" : clip.text.prefix(18)),systemImage:
-              !(clip.quality_issues ?? []).isEmpty ? "nosign" : clip.status == "accepted" ? "checkmark.circle.fill" : "waveform")
+            let transcript = clip.text.isEmpty ? String(localized: "无转写") : String(clip.text.prefix(18))
+            let title = clip.awaitingVerification
+              ? String(localized: "待核对 · \(timecode(Double(clip.start_ms)/1000))") : transcript
+            let symbol = !(clip.quality_issues ?? []).isEmpty ? "nosign" : clip.status == "accepted" ? "checkmark.circle.fill" : "waveform"
+            Label(title, systemImage: symbol)
               .font(.caption).lineLimit(1)
           }.tint(clip.id == selectedClip ? Color.accentColor : !(clip.quality_issues ?? []).isEmpty ? .gray : .secondary)
             .id(clip.id)
@@ -700,10 +703,10 @@ struct StudioProjectView: View {
         onCreate:{ await reload() },sharedPlayer:preview,compactControls:mode == "media",
         onVisibleWindow:{ start,end in visibleVideoStart=start;visibleVideoEnd=end },
         onEdit:{ before,after in
-          store.clipEdits.record(project:projectID,before:before,after:after,name:"裁剪片段",manager:undoManager)
+          store.clipEdits.record(project:projectID,before:before,after:after,name:String(localized: "裁剪片段"),manager:undoManager)
         },onNew:{ clip in
           store.clipEdits.created(project:projectID,clip:clip,manager:undoManager)
-        },onBatchEdit:{ store.clipEdits.record($0,name:"选择目标说话人",manager:undoManager) }
+        },onBatchEdit:{ store.clipEdits.record($0,name:String(localized: "选择目标说话人"),manager:undoManager) }
       ).id(selectedMedia)
     }
   }
@@ -731,7 +734,7 @@ struct StudioProjectView: View {
           Button("返回选片",systemImage:"chevron.left") { mode="media" }.buttonStyle(.borderless)
           Spacer()
         }.padding(.horizontal,28).padding(.top,18)
-        SettingsPaneHeading(title:"处理系列",subtitle:"\(media.count) 个素材 · 已完成的候选片段会分批进入核对队列。",
+        SettingsPaneHeading(title:String(localized: "处理系列"),subtitle:String(localized: "\(media.count) 个素材 · 已完成的候选片段会分批进入核对队列。"),
                             icon:"waveform.path",color:.purple)
         Form {
           Section("处理方式") {
@@ -751,7 +754,7 @@ struct StudioProjectView: View {
           }.disabled(studioBusy)
           if recognizeFrames {
             Section {
-              LabeledContent("识别范围",value:"使用视频中设置的字幕区域")
+              LabeledContent("识别范围",value:String(localized: "使用视频中设置的字幕区域"))
               Button("返回视频调整字幕框…",systemImage:"viewfinder") {
                 mode="media";editingSubtitleRegion=true
               }
@@ -862,7 +865,7 @@ struct StudioProjectView: View {
           } label: { Image(systemName:"ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
             .accessibilityLabel("更多操作").help("更多操作")
         }.controlSize(.small).padding(.horizontal,12).padding(.bottom,9)
-        StudioClipBrowser(clips:displayed,mediaNames:Dictionary(uniqueKeysWithValues:media.map { ($0.id,$0.data.name ?? "素材") }),
+        StudioClipBrowser(clips:displayed,mediaNames:Dictionary(uniqueKeysWithValues:media.map { ($0.id,$0.data.name ?? String(localized: "素材")) }),
           selection:$selectedClip,play:{ clip in Task { await play(clip) } },accept:accept,
           reject:{ clip in Task { await patch(clip,["status":"rejected"]) } },edit:edit,
           seed:{ clip in Task { await patch(clip,["seed":clip.seed == 1 ? 0 : 1]) } })
@@ -877,7 +880,7 @@ struct StudioProjectView: View {
         if let clip=current {
           ScrollView {
             VStack(alignment:.leading,spacing:20) {
-              PaneSectionHeading(title:currentMedia?.data.name ?? "片段核对",
+              PaneSectionHeading(title:currentMedia?.data.name ?? String(localized: "片段核对"),
                 subtitle:"\(timecode(Double(clip.start_ms)/1000)) – \(timecode(Double(clip.end_ms)/1000))") {
                 Menu {
                   Button(clip.seed == 1 ? "取消目标声音" : "设为目标声音",systemImage:"pin") {
@@ -934,11 +937,11 @@ struct StudioProjectView: View {
 
   private func reviewSubtitle(_ clip:Clip) -> some View {
     InsetPanel {
-      Text(clip.subtitle_text?.isEmpty == false ? clip.subtitle_text! : "这段没有参考字幕。可在选片页识别画面字幕。")
+      Text(clip.subtitle_text?.isEmpty == false ? clip.subtitle_text! : String(localized: "这段没有参考字幕。可在选片页识别画面字幕。"))
         .font(.body).lineSpacing(4).textSelection(.enabled)
         .frame(maxWidth:.infinity,minHeight:85,alignment:.topLeading)
       if let difference=clip.subtitle_difference {
-        Label("与转写差异 \(Int(difference*100))%",systemImage:difference>0.2 ? "exclamationmark.triangle" : "checkmark.circle")
+        Label(String(localized: "与转写差异 \(Int(difference*100))%"),systemImage:difference>0.2 ? "exclamationmark.triangle" : "checkmark.circle")
           .font(.caption).foregroundStyle(difference>0.2 ? Color.orange : .secondary)
       }
       HStack {
@@ -959,7 +962,7 @@ struct StudioProjectView: View {
           VStack(alignment:.leading,spacing:3) {
             Text(clip.text).lineLimit(2)
             if mode == "review" {
-              Text(media.first { $0.id == clip.media_id }?.data.name ?? "素材")
+              Text(media.first { $0.id == clip.media_id }?.data.name ?? String(localized: "素材"))
                 .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
           }
@@ -1055,12 +1058,12 @@ struct StudioProjectView: View {
 
   private var outputView: some View {
     VStack(spacing:0) {
-      SettingsPaneHeading(title:"制作音色",subtitle:"把核对过的声音保存为这台 Mac 上可用的音色。",icon:"person.wave.2.fill",color:.blue)
+      SettingsPaneHeading(title:String(localized: "制作音色"),subtitle:String(localized: "把核对过的声音保存为这台 Mac 上可用的音色。"),icon:"person.wave.2.fill",color:.blue)
       Form {
       Section("项目素材") {
-        LabeledContent("已接受片段", value: "\(accepted.count) 条")
-        LabeledContent("可用时长", value: String(format: "%.1f 分钟", acceptedSeconds / 60))
-        LabeledContent("目标声音", value: "\(clips.filter { $0.seed == 1 }.count) 条")
+        LabeledContent("已接受片段", value: String(localized: "\(accepted.count) 条"))
+        LabeledContent("可用时长", value: String(format: String(localized: "%.1f 分钟"), acceptedSeconds / 60))
+        LabeledContent("目标声音", value: String(localized: "\(clips.filter { $0.seed == 1 }.count) 条"))
       }
       Section {
         Picker("参考录音", selection: $selectedClip) {
@@ -1209,7 +1212,7 @@ struct StudioProjectView: View {
         LabeledContent("估计信噪比", value: clip.snr_db.map { String(format: "%.1f dB", $0) } ?? "—")
         LabeledContent(
           "伴奏/人声能量比", value: clip.accomp_ratio.map { String(format: "%.1f%%", $0 * 100) } ?? "—")
-        LabeledContent("重叠说话", value: clip.overlap.map { $0 == 0 ? "未检测到" : "有重叠" } ?? "未分析")
+        LabeledContent("重叠说话", value: clip.overlap.map { $0 == 0 ? String(localized: "未检测到") : String(localized: "有重叠") } ?? String(localized: "未分析"))
         LabeledContent("匹配分数", value: String(format: "%.3f", clip.score))
       }
     }.formStyle(.grouped)
@@ -1223,7 +1226,7 @@ struct StudioProjectView: View {
   }
   private func edit(_ clip: Clip) { editing = clip }
   private func statusName(_ value: String) -> String {
-    ["pending": "待核对", "accepted": "已接受", "rejected": "已拒绝"][value] ?? value
+    ["pending": String(localized: "待核对"), "accepted": String(localized: "已接受"), "rejected": String(localized: "已拒绝")][value] ?? value
   }
   private func timecode(_ seconds: Double) -> String {
     String(
@@ -1313,7 +1316,7 @@ struct StudioProjectView: View {
         let result: ProjectStorage = try await store.engine.call(
           "/v1/projects/\(projectID)/cache/clear", method: "POST", body: [:])
         storageMessage =
-          "已清理 "
+          String(localized: "已清理 ")
           + ByteCountFormatter.string(fromByteCount: result.removed_bytes ?? 0, countStyle: .file)
         storageSummary = result
         await reload()
@@ -1344,7 +1347,7 @@ struct StudioProjectView: View {
     panel.canChooseFiles = true
     panel.canChooseDirectories = true
     panel.allowsMultipleSelection = true
-    panel.message = "选择音视频文件或包含素材的文件夹。"
+    panel.message = String(localized: "选择音视频文件或包含素材的文件夹。")
     guard panel.runModal() == .OK else { return }
     prepareImport(panel.urls)
   }
@@ -1372,7 +1375,7 @@ struct StudioProjectView: View {
       }
     }
     guard !files.isEmpty else {
-      store.error = "所选文件夹中没有支持的音视频文件。"
+      store.error = String(localized: "所选文件夹中没有支持的音视频文件。")
       return
     }
     importing = MediaImportBatch(
@@ -1522,11 +1525,11 @@ struct StudioProjectView: View {
     }
   }
   private func accept(_ clip:Clip) {
-    guard !clip.awaitingVerification else { store.error="音频与字幕仍在核对，完成后才能加入训练集。";return }
+    guard !clip.awaitingVerification else { store.error=String(localized: "音频与字幕仍在核对，完成后才能加入训练集。");return }
     let text=mode == "review" && selectedClip == clip.id ? reviewDraft : clip.text
-    guard (clip.quality_issues ?? []).isEmpty else { store.error="此片段已被质量检查排除，请重新处理后再接受。";return }
+    guard (clip.quality_issues ?? []).isEmpty else { store.error=String(localized: "此片段已被质量检查排除，请重新处理后再接受。");return }
     guard !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {
-      store.error="请先核对并填写片段文字。";return
+      store.error=String(localized: "请先核对并填写片段文字。");return
     }
     Task { await patch(clip,["status":"accepted","text":text]) }
   }
@@ -1542,7 +1545,7 @@ struct StudioProjectView: View {
         "/v1/clips/\(clip.id)", method: "PATCH", body: body)
       store.clipEdits.record(
         project: projectID, before: clip, after: saved,
-        name: values["status"] != nil ? "核对标记" : "编辑片段", manager: undoManager)
+        name: values["status"] != nil ? String(localized: "核对标记") : String(localized: "编辑片段"), manager: undoManager)
       await reload()
       if values["status"] != nil {
         selectedClip = next?.id
@@ -1596,7 +1599,7 @@ struct StudioProjectView: View {
       let (data, response) = try await URLSession.shared.data(
         for: store.engine.request("/v1/projects/\(projectID)/clips/\(clip.id)/audio"))
       guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-        throw NSError(domain: "Audio", code: 1, userInfo: [NSLocalizedDescriptionKey: "片段音频尚未生成"])
+        throw NSError(domain: "Audio", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "片段音频还没有生成")])
       }
       player = try AVAudioPlayer(data: data)
       player?.play()

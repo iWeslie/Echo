@@ -12,11 +12,11 @@ struct ReferenceSheet: View {
   @State private var failure: String?
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "添加参考录音", subtitle: "给“\(voice.name)”再加一段参考录音，可以换一种语气。")
+      SheetHeader(title: String(localized: "添加参考录音"), subtitle: String(localized: "给“\(voice.name)”再加一段参考录音，可以换一种语气。"))
       Form {
         Section {
           LabeledContent("录音文件") {
-            Text(path.isEmpty ? "未选择" : URL(fileURLWithPath: path).lastPathComponent).lineLimit(1)
+            Text(path.isEmpty ? String(localized: "未选择") : URL(fileURLWithPath: path).lastPathComponent).lineLimit(1)
               .truncationMode(.middle).foregroundStyle(.secondary)
             Button("选择…") { path = store.pickFile()?.path ?? path }
             Button("录音…") { recording = true }

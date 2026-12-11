@@ -5,22 +5,22 @@ import SwiftUI
 struct AdvancedPlaygroundView: View {
   @EnvironmentObject private var store: AppState
   @EnvironmentObject private var engine: EngineClient
-  @AppStorage("advancedPlaygroundText") private var text = "嗯，我想想……哈哈，原来是这样！那我们就按这个来吧。"
+  @AppStorage("advancedPlaygroundText") private var text = String(localized: "嗯，我想想……哈哈，原来是这样！那我们就按这个来吧。")
   @SceneStorage("advancedPlaygroundVolume") private var volume = 0.8
 
   private var onBreeze: Bool { store.selectedTTSModel == AppState.breezeTTSModel }
   /// The engine is still generating; finished sentences may already be playing.
   private var generating: Bool { store.synthesizing && store.preparingSpeech }
   private var status: String {
-    if store.switchingSpeechModel { return "正在加载 Breeze…" }
-    if !onBreeze { return "等待切换到 Breeze" }
+    if store.switchingSpeechModel { return String(localized: "正在加载 Breeze…") }
+    if !onBreeze { return String(localized: "等待切换到 Breeze") }
     if generating {
-      if store.sentencePlaying { return "正在播放第 \(store.playingIndex + 1) 句 · \(store.bufferedTake.progressText)" }
-      if store.waitingForSentence { return "等待下一句生成 · \(store.bufferedTake.progressText)" }
-      return "正在生成第 1 句"
+      if store.sentencePlaying { return String(localized: "正在播放第 \(store.playingIndex + 1) 句 · \(store.bufferedTake.progressText)") }
+      if store.waitingForSentence { return String(localized: "等待下一句生成 · \(store.bufferedTake.progressText)") }
+      return String(localized: "正在生成第 1 句")
     }
-    if store.synthesizing { return "正在播放" }
-    return "Breeze 已就绪"
+    if store.synthesizing { return String(localized: "正在播放") }
+    return String(localized: "Breeze 已就绪")
   }
 
   var body: some View {
@@ -139,7 +139,7 @@ struct AdvancedPlaygroundView: View {
       .listStyle(.inset(alternatesRowBackgrounds: false))
       .overlay {
         if store.segments.isEmpty {
-          ContentUnavailableView("尚无合成片段", systemImage: "wand.and.stars",
+          ContentUnavailableView("还没有合成片段", systemImage: "wand.and.stars",
             description: Text("生成后，句子与播放进度会显示在这里。"))
             .controlSize(.small)
         }
@@ -182,9 +182,9 @@ struct BreezeStudioPanel: View {
 
   private var modeHint: String {
     switch store.breezeOptions.mode {
-    case "clone": "只复刻参考录音的音色和语气。"
-    case "design": "按文字描述创造新声音，不使用参考录音。"
-    default: "保留音色，同时按下面的情绪和要求表达。"
+    case "clone": String(localized: "只复刻参考录音的音色和语气。")
+    case "design": String(localized: "按文字描述创造新声音，不使用参考录音。")
+    default: String(localized: "保留音色，同时按下面的情绪和要求表达。")
     }
   }
 
@@ -197,13 +197,13 @@ struct BreezeStudioPanel: View {
           if voice.references.count > 1 {
             Picker("参考录音", selection: $store.selectedReference) {
               ForEach(Array(voice.references.enumerated()), id: \.offset) { index, reference in
-                Text("\(referenceName(reference)) · \(reference.duration_s, specifier: "%.1f") 秒\(index == 0 ? "（默认）" : "")").tag(index)
+                Text("\(referenceName(reference)) · \(reference.duration_s, specifier: "%.1f") 秒\(index == 0 ? String(localized: "（默认）") : "")").tag(index)
               }
             }
           }
           Toggle(isOn: $store.breezeOptions.use_adapter) {
             VStack(alignment: .leading, spacing: 2) {
-              Text("使用本地微调")
+              Text("使用微调")
               Text(adapterStatus(voice)).font(.caption).foregroundStyle(.secondary)
             }
           }
@@ -217,10 +217,10 @@ struct BreezeStudioPanel: View {
   }
 
   private func adapterStatus(_ voice: Voice) -> String {
-    if voice.breeze_fine_tune?.enabled == false { return "参考录音已更换，微调需要重新训练" }
-    guard let tune = voice.activeBreezeFineTune else { return "这个音色还没有 Breeze 微调" }
-    if store.selectedReference != 0 { return "微调绑定第一段参考录音" }
-    return "\(tune.training_clips) 段训练 · \(Int(tune.reviewed_seconds / 60)) 分钟已审核原声"
+    if voice.breeze_fine_tune?.enabled == false { return String(localized: "参考录音已更换，微调需要重新训练") }
+    guard let tune = voice.activeBreezeFineTune else { return String(localized: "这个音色还没有 Breeze 微调") }
+    if store.selectedReference != 0 { return String(localized: "微调绑定第一段参考录音") }
+    return String(localized: "\(tune.training_clips) 段训练 · \(Int(tune.reviewed_seconds / 60)) 分钟已核对原声")
   }
 
   private var emotionSection: some View {
@@ -371,16 +371,16 @@ struct FlowLayout: Layout {
 enum BreezeExpression {
   struct Emotion: Identifiable { let id, name, symbol: String; let tint: Color }
   static let emotions: [Emotion] = [
-    .init(id: "reference", name: "跟随参考", symbol: "waveform", tint: .gray),
-    .init(id: "natural", name: "自然交谈", symbol: "bubble.left", tint: .teal),
-    .init(id: "happy", name: "开心", symbol: "sun.max", tint: .orange),
-    .init(id: "excited", name: "兴奋", symbol: "sparkles", tint: .pink),
-    .init(id: "gentle", name: "温柔", symbol: "heart", tint: .mint),
-    .init(id: "serious", name: "认真", symbol: "text.alignleft", tint: .indigo),
-    .init(id: "sad", name: "低落", symbol: "cloud.drizzle", tint: .blue),
-    .init(id: "angry", name: "生气", symbol: "flame", tint: .red),
-    .init(id: "whisper", name: "耳语", symbol: "ear", tint: .purple),
-    .init(id: "custom", name: "自定义", symbol: "slider.horizontal.3", tint: .brown),
+    .init(id: "reference", name: String(localized: "跟随参考"), symbol: "waveform", tint: .gray),
+    .init(id: "natural", name: String(localized: "自然交谈"), symbol: "bubble.left", tint: .teal),
+    .init(id: "happy", name: String(localized: "开心"), symbol: "sun.max", tint: .orange),
+    .init(id: "excited", name: String(localized: "兴奋"), symbol: "sparkles", tint: .pink),
+    .init(id: "gentle", name: String(localized: "温柔"), symbol: "heart", tint: .mint),
+    .init(id: "serious", name: String(localized: "认真"), symbol: "text.alignleft", tint: .indigo),
+    .init(id: "sad", name: String(localized: "低落"), symbol: "cloud.drizzle", tint: .blue),
+    .init(id: "angry", name: String(localized: "生气"), symbol: "flame", tint: .red),
+    .init(id: "whisper", name: String(localized: "耳语"), symbol: "ear", tint: .purple),
+    .init(id: "custom", name: String(localized: "自定义"), symbol: "slider.horizontal.3", tint: .brown),
   ]
 
   /// One emotion's filler words, from Resources/BreezeFillers.json — the same list
@@ -406,7 +406,7 @@ enum BreezeExpression {
   enum Variation: String, CaseIterable, Identifiable {
     case steady, balanced, lively
     var id: String { rawValue }
-    var name: String { ["steady": "稳定", "balanced": "均衡", "lively": "多变"][rawValue]! }
+    var name: String { ["steady": String(localized: "稳定"), "balanced": String(localized: "均衡"), "lively": String(localized: "多变")][rawValue]! }
     private var values: (temperature: Double, topP: Double, topK: Int) {
       switch self {
       case .steady: (0.6, 0.9, 30)

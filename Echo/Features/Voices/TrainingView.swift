@@ -19,7 +19,7 @@ struct ABComparisonView: View {
   @State private var originalAudioPath = ""
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "A/B 盲听", subtitle: "两个音色会随机标成 A 和 B，选出更喜欢的一个后再揭晓。")
+      SheetHeader(title: String(localized: "A/B 盲听"), subtitle: String(localized: "两个音色会随机标成 A 和 B，选出更喜欢的一个后再揭晓。"))
       Form {
         Section("对比音色") {
           Picker("音色一", selection: $first) { ForEach(store.voices) { Text($0.name).tag($0.id) } }

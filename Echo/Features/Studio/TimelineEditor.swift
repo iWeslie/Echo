@@ -67,7 +67,7 @@ struct TimelineEditor: View {
           minWidth: 60, idealWidth: 160, maxWidth: 220
         )
         .accessibilityLabel("时间线缩放")
-        Text(span < 1 ? String(format: "%.0f ms", span * 1000) : String(format: "%.1f 秒", span))
+        Text(span < 1 ? String(format: "%.0f ms", span * 1000) : String(format: String(localized: "%.1f 秒"), span))
           .font(.system(.caption, design: .monospaced)).frame(width: 65, alignment: .trailing)
         if compactControls {
           Spacer(minLength:4)
@@ -191,7 +191,7 @@ struct TimelineEditor: View {
           Spacer()
           Text(timestamp(window.end))
           Text(
-            "· \((window.end - window.start) * Double(window.sample_rate) / Double(max(1, window.peaks.count)) <= 1.01 ? "逐采样" : "分层波形")"
+            "· \((window.end - window.start) * Double(window.sample_rate) / Double(max(1, window.peaks.count)) <= 1.01 ? String(localized: "逐采样") : String(localized: "分层波形"))"
           )
         }.font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary) }
         if span < duration {
@@ -309,7 +309,7 @@ struct TimelineEditor: View {
       $0.speaker_cluster == speaker && $0.dur_s > 0 && ($0.overlap ?? 0) == 0
     }.sorted { ($0.snr_db ?? 0) > ($1.snr_db ?? 0) }.prefix(3)
     guard !candidates.isEmpty else {
-      failure = "这个说话人没有可用的无重叠片段。"
+      failure = String(localized: "这个说话人没有可用的无重叠片段。")
       return
     }
     busy = true
@@ -365,7 +365,7 @@ struct TimelineEditor: View {
       player.replaceCurrentItem(with: AVPlayerItem(url: file))
       player.seek(to: CMTime(seconds: cursor, preferredTimescale: 16000))
     } else {
-      error = "该轨道尚未生成"
+      error = String(localized: "这条轨道还没有生成")
     }
   }
   private func togglePlayback() {
@@ -548,7 +548,7 @@ struct StudioSourceTimeline: View {
           .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         Spacer(minLength:0)
         if !focusedRanges.isEmpty { Text("已选 \(focusedRanges.count) 段").font(.caption2).foregroundStyle(.yellow) }
-        legend("目标声音",.accentColor);legend("匹配",.blue);legend("已接受",.green)
+        legend(String(localized: "目标声音"),.accentColor);legend(String(localized: "匹配"),.blue);legend(String(localized: "已接受"),.green)
       }.padding(.horizontal,16).padding(.vertical,8)
       if let error { Text(error).font(.caption).foregroundStyle(.orange).padding(.horizontal,16) }
       ScrollView(.horizontal) {
@@ -589,7 +589,7 @@ struct StudioSourceTimeline: View {
           try await Task.sleep(for:.milliseconds(150))
           let next:WaveWindow=try await store.engine.get("/v1/projects/\(projectID)/media/\(mediaID)/waveform?start=\(start)&end=\(finish)&width=1400")
           guard !Task.isCancelled else { return };wave=next;error=nil
-        } catch is CancellationError {} catch { self.error="正在准备波形，完成后可在下方声音区域圈选。" }
+        } catch is CancellationError {} catch { self.error=String(localized: "正在准备波形，完成后可在下方声音区域圈选。") }
       }
       .onChange(of:zoom) { _,_ in start=min(start,max(0,duration-span)) }
       .onReceive(Timer.publish(every:0.1,on:.main,in:.common).autoconnect()) { _ in
@@ -632,7 +632,7 @@ struct StudioSourceTimeline: View {
   private func markOutput() {
     guard !busy,!review else { return };inputController.focus()
     guard let range=frameClock.markedRange(inPoint:markIn ?? 0,outPoint:cursor,duration:duration) else {
-      error="请将出点移到入点之后。";return
+      error=String(localized: "请将出点移到入点之后。");return
     }
     let a=range.lowerBound,b=range.upperBound
     state=state.adding(start:a,end:b);focusedRanges=Set(state.ranges.filter { abs($0.start-a)<0.000001 }.map(\.id))
@@ -759,7 +759,7 @@ struct StudioSourceTimeline: View {
         context.fill(Path(roundedRect:rect,cornerRadius:4),with:.color(color.opacity(c.id == selection ? 0.55 : 0.25)))
         context.stroke(Path(roundedRect:rect,cornerRadius:4),with:.color(c.id == selection ? .primary : color.opacity(0.6)),lineWidth:c.id == selection ? 2 : 1)
         if rect.width>30 {
-          context.draw(Text(excluded ? "× \((c.quality_issues ?? []).first ?? "已拒绝")" : String(c.text.prefix(max(1,Int(rect.width/11))))).font(.system(size:10)),at:CGPoint(x:rect.minX+5,y:rect.midY),anchor:.leading)
+          context.draw(Text(excluded ? "× \((c.quality_issues ?? []).first ?? String(localized: "已拒绝"))" : String(c.text.prefix(max(1,Int(rect.width/11))))).font(.system(size:10)),at:CGPoint(x:rect.minX+5,y:rect.midY),anchor:.leading)
         }
       }
       if let a=dragStart,let b=dragEnd {

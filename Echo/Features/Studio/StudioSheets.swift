@@ -33,7 +33,7 @@ struct MediaImportSheet: View {
   }
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "导入素材", subtitle: "导入一个系列的视频，原始文件保留在原处。")
+      SheetHeader(title: String(localized: "导入素材"), subtitle: String(localized: "导入一个系列的视频，原始文件保留在原处。"))
       HSplitView {
         List(entries, selection: $selection) { item in
           Label {
@@ -62,7 +62,7 @@ struct MediaImportSheet: View {
                     Text(track).tag(index)
                   }
                 }
-                LabeledContent("字幕来源",value:"画面内嵌字幕")
+                LabeledContent("字幕来源",value:String(localized: "画面内嵌字幕"))
                 Text("选片完成后，会在这台 Mac 上识别画面中的文字，并与语音转写核对。")
                   .font(.caption).foregroundStyle(.secondary)
               }
@@ -96,9 +96,9 @@ struct MediaImportSheet: View {
           index, stream in
           let tags = stream["tags"] as? [String: Any]
           return
-            "音轨 \(index + 1) · \(tags?["language"] as? String ?? "未知语言") · \(stream["codec_name"] as? String ?? "")"
+            String(localized: "音轨 \(index + 1) · \(tags?["language"] as? String ?? String(localized: "未知语言")) · \(stream["codec_name"] as? String ?? "")")
         }
-        if item.tracks.isEmpty { item.error = "素材没有可用音轨" }
+        if item.tracks.isEmpty { item.error = String(localized: "素材没有可用音轨") }
         item.subtitles = streams.filter { $0["codec_type"] as? String == "subtitle" }.enumerated()
           .compactMap { index, stream in
             let codec = stream["codec_name"] as? String ?? ""
@@ -107,7 +107,7 @@ struct MediaImportSheet: View {
             let tags = stream["tags"] as? [String: Any]
             return MediaImport.Subtitle(
               id: index,
-              name: "字幕 \(index + 1) · \(tags?["language"] as? String ?? "未知语言") · \(codec)")
+              name: String(localized: "字幕 \(index + 1) · \(tags?["language"] as? String ?? String(localized: "未知语言")) · \(codec)"))
           }
       } catch { item.error = error.localizedDescription }
       entries.append(item)
@@ -162,7 +162,7 @@ struct ClipEditorSheet: View {
   }
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "编辑片段", subtitle: "修改这段声音的文字、标记和起止位置。")
+      SheetHeader(title: String(localized: "编辑片段"), subtitle: String(localized: "修改这段声音的文字、标记和起止位置。"))
       Form {
         Section("转写") {
           TextEditor(text: $text).scrollContentBackground(.hidden).padding(6).frame(height: 110)
@@ -173,7 +173,7 @@ struct ClipEditorSheet: View {
             Text(subtitle).textSelection(.enabled)
             if let difference = clip.subtitle_difference {
               Label(
-                "字幕与识别差异 \(Int(difference * 100))%，请核对原声。",
+                String(localized: "字幕与识别差异 \(Int(difference * 100))%，请核对原声。"),
                 systemImage: difference > 0.2 ? "exclamationmark.triangle" : "checkmark.circle"
               )
               .font(.callout).foregroundStyle(difference > 0.2 ? Color.orange : .secondary)
@@ -193,7 +193,7 @@ struct ClipEditorSheet: View {
         Section("裁剪") {
           TextField("入点（秒）", value: $start, format: .number.precision(.fractionLength(5)))
           TextField("出点（秒）", value: $end, format: .number.precision(.fractionLength(5)))
-          LabeledContent("时长", value: String(format: "%.5f 秒", max(0, end - start)))
+          LabeledContent("时长", value: String(format: String(localized: "%.5f 秒"), max(0, end - start)))
           LabeledContent(
             "采样点", value: "\(Int((start * 16000).rounded())) – \(Int((end * 16000).rounded()))")
         }

@@ -31,13 +31,13 @@ import SwiftUI
 
   /// What a model does, for places that do not show its code name.
   nonisolated static func purpose(_ role: String) -> String {
-    ["asr": "语音识别", "llm": "本地对话", "tts": "语音合成", "vad": "语音活动检测"][role] ?? role
+    ["asr": String(localized: "语音识别"), "llm": String(localized: "对话"), "tts": String(localized: "语音合成"), "vad": String(localized: "语音活动检测")][role] ?? role
   }
 
   nonisolated static func stateName(_ value: String) -> String {
     [
-      "missing": "未下载", "installed": "已安装", "loaded": "已加载", "downloading": "下载中", "loading": "加载中",
-      "error": "需要重试",
+      "missing": String(localized: "未下载"), "installed": String(localized: "已安装"), "loaded": String(localized: "已加载"), "downloading": String(localized: "下载中"), "loading": String(localized: "加载中"),
+      "error": String(localized: "需要重试"),
     ][value] ?? value
   }
 }
@@ -91,7 +91,7 @@ struct ModelRow: View {
         }.disabled(store.recording || store.synthesizing || store.conversing)
           .accessibilityLabel(
             (model.state == "loaded"
-              ? "卸载" : model.state == "installed" ? "加载" : model.state == "error" ? "重试下载" : "下载")
+              ? String(localized: "卸载") : model.state == "installed" ? String(localized: "加载") : model.state == "error" ? String(localized: "重试下载") : String(localized: "下载"))
               + (title ?? model.name))
       }
     }.padding(.vertical, 4)

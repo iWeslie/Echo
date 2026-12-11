@@ -63,8 +63,8 @@ struct ProjectLocationSettings: View {
   }
   private func choose() {
     let panel = NSOpenPanel()
-    panel.title = "选择空的项目文件夹"
-    panel.prompt = "选择文件夹"
+    panel.title = String(localized: "选择空的项目文件夹")
+    panel.prompt = String(localized: "选择文件夹")
     panel.canChooseDirectories = true
     panel.canChooseFiles = false
     panel.canCreateDirectories = true
@@ -146,12 +146,12 @@ struct CalibrationSheet: View {
   private var negatives: Int { clips.filter { $0.seed != 1 && $0.status == "rejected" }.count }
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "声纹阈值标定", subtitle: "使用独立人工标注，选取目标人物召回率达到 90% 时的阈值。")
+      SheetHeader(title: String(localized: "声纹阈值标定"), subtitle: String(localized: "使用独立人工标注，选取目标人物召回率达到 90% 时的阈值。"))
       Form {
         Section("标注集") {
-          LabeledContent("目标声音", value: "\(seeds) 条")
-          LabeledContent("正样本 · 已接受且不是目标声音", value: "\(positives) / 50 条")
-          LabeledContent("负样本 · 已拒绝且不是目标声音", value: "\(negatives) / 50 条")
+          LabeledContent("目标声音", value: String(localized: "\(seeds) 条"))
+          LabeledContent("正样本 · 已接受且不是目标声音", value: String(localized: "\(positives) / 50 条"))
+          LabeledContent("负样本 · 已拒绝且不是目标声音", value: String(localized: "\(negatives) / 50 条"))
           LabeledContent("负样本影响", value: String(format: "%.2f", penalty))
           Text("目标声音不参与验证。每条负样本评分时会从负样本库排除自身。标注集应覆盖不同场景和其他说话人。")
             .font(.caption).foregroundStyle(.secondary)
@@ -177,8 +177,8 @@ struct CalibrationSheet: View {
               values: report.bins.map { bin in
                 PlotValue(
                   id: bin.id, label: String(format: "%.2f", bin.score), value: Double(bin.count),
-                  group: bin.target ? "目标人物" : "其他人物")
-              }, unit: "匹配分数", valueUnit: "条"
+                  group: bin.target ? String(localized: "目标人物") : String(localized: "其他人物"))
+              }, unit: String(localized: "匹配分数"), valueUnit: String(localized: "条")
             ).frame(height: 185)
             Button(saved ? "已应用" : "应用阈值") { save(report.recommended_threshold) }.disabled(
               saved || busy)
@@ -238,16 +238,16 @@ struct SelfTestSheet: View {
   private var voiceBusy: Bool { store.recording || store.conversing || store.synthesizing }
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "诊断与自检", subtitle: "检查这台 Mac 上的引擎、音频工具、模型和输入功能。")
+      SheetHeader(title: String(localized: "诊断与自检"), subtitle: String(localized: "检查这台 Mac 上的语音引擎、音频工具、模型和输入功能。"))
       Form {
         Section("系统权限") {
           HotkeyStatusView(hotkey: store.hotkey)
-          permission("麦克风", granted: permissions.microphone)
-          permission("输入监控", granted: permissions.monitoring)
-          permission("辅助功能", granted: permissions.accessibility)
+          permission(String(localized: "麦克风"), granted: permissions.microphone)
+          permission(String(localized: "输入监控"), granted: permissions.monitoring)
+          permission(String(localized: "辅助功能"), granted: permissions.accessibility)
           Button("刷新状态") { permissions.refresh() }
         }
-        Section("引擎与模型") {
+        Section("语音引擎与模型") {
           Toggle("实际加载当前档位的识别、合成、对话与端点模型", isOn: $loadModels).disabled(running)
           if let job {
             if running { ProgressView(value: job.progress) { Text(job.message) } }
@@ -328,9 +328,9 @@ struct SelfTestSheet: View {
       }
   }
   private func permission(_ title: String, granted: Bool) -> some View {
-    LabeledContent(title, value: granted ? "已授权" : "未授权 · 测试暂缓")
+    LabeledContent(title, value: granted ? String(localized: "已授权") : String(localized: "未授权 · 测试暂缓"))
       .accessibilityElement(children: .ignore).accessibilityLabel(
-        "\(title)，\(granted ? "已授权" : "未授权，测试暂缓")")
+        "\(title)，\(granted ? String(localized: "已授权") : String(localized: "未授权，测试暂缓"))")
   }
   private func run() {
     Task {
@@ -354,7 +354,7 @@ struct SelfTestSheet: View {
         }
       }
       testingMic = true
-      micMessage = "请自然说话，观察输入电平。"
+      micMessage = String(localized: "请自然说话，观察输入电平。")
       micTimer = Task {
         do {
           try await Task.sleep(for: .seconds(5))
@@ -370,17 +370,17 @@ struct SelfTestSheet: View {
     micTimer?.cancel()
     mic.stop()
     testingMic = false
-    micMessage = peak > 0.005 ? "已采集到声音，峰值电平 \(Int(min(1, peak) * 100))%。" : "输入电平很低，请检查设备和静音状态。"
+    micMessage = peak > 0.005 ? String(localized: "已采集到声音，峰值电平 \(Int(min(1, peak) * 100))%。") : String(localized: "输入电平很低，请检查设备和静音状态。")
     store.prepareMicrophone()
   }
   private func testInsertion() {
     if let delayedTest {
       delayedTest.cancel()
       self.delayedTest = nil
-      insertionMessage = "测试已取消"
+      insertionMessage = String(localized: "测试已取消")
       return
     }
-    insertionMessage = "请切换到目标应用，3 秒后输入。"
+    insertionMessage = String(localized: "请切换到目标应用，3 秒后输入。")
     let chosen = method
     delayedTest = Task {
       do {
@@ -388,21 +388,21 @@ struct SelfTestSheet: View {
         guard
           NSWorkspace.shared.frontmostApplication?.bundleIdentifier != Bundle.main.bundleIdentifier
         else {
-          insertionMessage = "未切换到其他应用，测试已取消。"
+          insertionMessage = String(localized: "未切换到其他应用，测试已取消。")
           delayedTest = nil
           return
         }
         let insertion = TextInsertion()
         insertion.lockTarget(readContext: false)
         guard insertion.target != nil, !insertion.secure else {
-          insertionMessage = insertion.secure ? "系统安全输入已开启，测试已取消。"
-            : "未找到可编辑输入框：\(insertion.appName)（\(insertion.focusStatus)）。"
+          insertionMessage = insertion.secure ? String(localized: "系统安全输入已开启，测试已取消。")
+            : String(localized: "未找到可编辑输入框：\(insertion.appName)（\(insertion.focusStatus)）。")
           delayedTest = nil
           return
         }
         insertion.rule.method = chosen
-        insertionMessage = insertion.insert("Echo 输入测试。") ?? "已发送文字，请在目标输入框核对结果。"
-      } catch { insertionMessage = "测试已取消" }
+        insertionMessage = insertion.insert(String(localized: "Echo 输入测试。")) ?? String(localized: "已发送文字，请在目标输入框核对结果。")
+      } catch { insertionMessage = String(localized: "测试已取消") }
       delayedTest = nil
     }
   }

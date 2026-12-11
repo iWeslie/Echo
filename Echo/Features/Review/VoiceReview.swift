@@ -85,9 +85,9 @@ enum VoiceReviewAction: String, CaseIterable, Sendable {
 
   var title: String {
     switch self {
-    case .flag: "标记"
-    case .like: "喜欢"
-    case .reject: "剔除"
+    case .flag: String(localized: "标记")
+    case .like: String(localized: "喜欢")
+    case .reject: String(localized: "剔除")
     }
   }
 
@@ -103,10 +103,10 @@ enum VoiceReviewAction: String, CaseIterable, Sendable {
   func symbol(active: Bool) -> String { active ? symbol + ".fill" : symbol }
 
   /// What the control does next: the action itself, or taking it back.
-  func title(active: Bool) -> String { active ? "取消" + title : title }
+  func title(active: Bool) -> String { active ? String(localized: "取消") + title : title }
 
   /// The state of a sentence or clip the action was applied to, e.g. 已剔除.
-  var appliedTitle: String { "已" + title }
+  var appliedTitle: String { String(localized: "已") + title }
 
   /// A total in the run list or a header, e.g. "剔除 3 条".
   func summary(_ count: Int, unit: String) -> String { "\(title) \(count) \(unit)" }
@@ -163,7 +163,7 @@ enum VoiceReviewGrid {
   }
 
   static let otherID = "__other__"
-  static let otherName = "其他"
+  static let otherName = String(localized: "其他")
 
   static func isRejected(_ index: Int, _ marks: [String: VoiceReviewMark]) -> Bool {
     marks[String(index)]?.verdict == VoiceReviewMark.reject
@@ -575,7 +575,7 @@ struct VoiceReviewCounts: Equatable {
         case "error":
           throw NSError(
             domain: "VoiceReview", code: 1,
-            userInfo: [NSLocalizedDescriptionKey: event["message"] as? String ?? "合成失败"])
+            userInfo: [NSLocalizedDescriptionKey: event["message"] as? String ?? String(localized: "合成失败")])
         case "cancelled": throw CancellationError()
         case "done": break receiving
         default: break
@@ -584,7 +584,7 @@ struct VoiceReviewCounts: Equatable {
       }
     }
     guard !starts.isEmpty, !pcm.isEmpty else {
-      throw NSError(domain: "VoiceReview", code: 2, userInfo: [NSLocalizedDescriptionKey: "没有生成音频"])
+      throw NSError(domain: "VoiceReview", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "没有生成音频")])
     }
     let rate = 24000.0
     let sentences = starts.enumerated().map { offset, start in

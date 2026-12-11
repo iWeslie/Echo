@@ -9,16 +9,16 @@ enum VoiceInspectorGroup: String, CaseIterable, Identifiable {
 
   var title: String {
     switch self {
-    case .references: "参考录音"
-    case .training: "训练"
-    case .evaluation: "评估"
-    case .source: "来源"
+    case .references: String(localized: "参考录音")
+    case .training: String(localized: "训练")
+    case .evaluation: String(localized: "评估")
+    case .source: String(localized: "来源")
     }
   }
 
   /// The one paragraph the training group shows: what training does and what it gives.
   static let trainingExplanation =
-    "训练会用工作室里核对过的片段微调这个音色，让 Breeze 朗读更像本人。训练时听写优先，Mac 内存不足时会自动暂停。"
+    String(localized: "训练会用工作室里核对过的片段微调这个音色，让 Breeze 朗读更像本人。训练时听写优先，Mac 内存不足时会自动暂停。")
 }
 
 struct VoiceLibraryView: View {
@@ -143,7 +143,7 @@ struct VoiceLibraryView: View {
   private func voiceDetails(_ voice: Voice) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 10) {
-        DetailHeading(title: voice.name, subtitle: "保存在这台 Mac")
+        DetailHeading(title: voice.name, subtitle: String(localized: "保存在这台 Mac"))
         Button("在朗读中打开", systemImage: "play.circle") { audition() }.disabled(
           store.synthesizing || store.conversing)
       }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 4)
@@ -204,8 +204,8 @@ struct VoiceLibraryView: View {
       Label("微调已就绪", systemImage: "checkmark.circle")
         .help("用 Breeze 朗读时，可以在声音设置里对比微调和参考录音的效果；像不像本人，以试听为准。")
       LabeledContent(
-        "训练素材", value: String(format: "%d 段 · %.1f 秒", tuning.training_clips, tuning.reviewed_seconds))
-      LabeledContent("独立验证", value: "\(tuning.validation_clips) 段")
+        "训练素材", value: String(format: String(localized: "%d 段 · %.1f 秒"), tuning.training_clips, tuning.reviewed_seconds))
+      LabeledContent("独立验证", value: String(localized: "\(tuning.validation_clips) 段"))
     } else {
       Label("还没有微调", systemImage: "circle.dashed").foregroundStyle(.secondary)
         .help("现在 Breeze 直接使用参考录音。")
@@ -213,7 +213,7 @@ struct VoiceLibraryView: View {
     Text(VoiceInspectorGroup.trainingExplanation).font(.caption).foregroundStyle(.secondary)
     if store.trainingBreeze {
       ProgressView(value: store.activeJob?.progress ?? 0)
-      Text(store.activeJob?.message ?? "正在准备训练素材…").font(.caption).foregroundStyle(.secondary)
+      Text(store.activeJob?.message ?? String(localized: "正在准备训练素材…")).font(.caption).foregroundStyle(.secondary)
     }
     Button(voice.breeze_fine_tune == nil ? "开始训练" : "重新训练") {
       Task { await store.trainBreezeVoice(voice.id) }
@@ -228,7 +228,7 @@ struct VoiceLibraryView: View {
       LabeledContent("文字错误率", value: String(format: "%.1f%%", evaluation.cer * 100))
       LabeledContent("生成速度", value: String(format: "%.2f", evaluation.rtf))
         .help("实时系数：生成用时与音频时长之比，越小越快。")
-      LabeledContent("开始出声用时", value: String(format: "%.0f 毫秒", evaluation.first_audio_ms))
+      LabeledContent("开始出声用时", value: String(format: String(localized: "%.0f 毫秒"), evaluation.first_audio_ms))
         .help("首包延迟")
     } else {
       Text("还没有评估结果。").foregroundStyle(.secondary)
@@ -237,7 +237,7 @@ struct VoiceLibraryView: View {
   }
 
   @ViewBuilder private func sourceGroup(_ voice: Voice) -> some View {
-    LabeledContent("来源", value: voice.source.third_party_media ? "第三方素材" : "本地参考录音")
+    LabeledContent("来源", value: voice.source.third_party_media ? String(localized: "第三方素材") : String(localized: "参考录音"))
     Button("在访达中显示") {
       if let root = store.engine.health?.data_root {
         NSWorkspace.shared.activateFileViewerSelecting([
@@ -315,16 +315,16 @@ struct CreateVoiceSheet: View {
   var body: some View {
     VStack(spacing: 0) {
       SheetHeader(
-        title: "创建音色",
-        subtitle: clip == nil ? "录一段话，或选择一段清晰的录音，短句也可以。" : "用选中的片段作为参考录音，短句也可以。")
+        title: String(localized: "创建音色"),
+        subtitle: clip == nil ? String(localized: "录一段话，或选择一段清晰的录音，短句也可以。") : String(localized: "用选中的片段作为参考录音，短句也可以。"))
       Form {
         Section {
           TextField("名称", text: $name)
           if let clip {
-            LabeledContent("参考录音", value: String(format: "%.1f 秒", clip.dur_s))
+            LabeledContent("参考录音", value: String(format: String(localized: "%.1f 秒"), clip.dur_s))
           } else {
             LabeledContent("参考录音") {
-              Text(path.isEmpty ? "未选择" : URL(fileURLWithPath: path).lastPathComponent).lineLimit(1)
+              Text(path.isEmpty ? String(localized: "未选择") : URL(fileURLWithPath: path).lastPathComponent).lineLimit(1)
                 .truncationMode(.middle).foregroundStyle(.secondary)
               Button("选择…") { path = store.pickFile()?.path ?? path }
               Button("录音…") { recordingSheet = true }

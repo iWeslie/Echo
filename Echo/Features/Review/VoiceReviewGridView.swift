@@ -203,7 +203,7 @@ private struct VoiceReviewGridCell: View {
     guard let details else { return "" }
     var parts = (details.reasons ?? []).map { VoiceReviewReasons.shared.name($0) }
     if !details.note.isEmpty { parts.append(details.note) }
-    if let severity = details.severity { parts.insert("严重程度 \(severity)", at: 0) }
+    if let severity = details.severity { parts.insert(String(localized: "严重程度 \(severity)"), at: 0) }
     return parts.joined(separator: "、")
   }
 
@@ -258,7 +258,7 @@ private struct VoiceReviewGridCell: View {
     var text = sentence.text
     if liked { text += "，" + VoiceReviewAction.like.appliedTitle }
     if rejected { text += "，" + VoiceReviewAction.reject.appliedTitle }
-    if !reasonSummary.isEmpty { text += "，\(VoiceReviewAction.reject.title)原因：" + reasonSummary }
+    if !reasonSummary.isEmpty { text += String(localized: "，\(VoiceReviewAction.reject.title)原因：") + reasonSummary }
     return text
   }
 
@@ -269,7 +269,7 @@ private struct VoiceReviewGridCell: View {
       .onHover { hovering = $0 }
       .help(
         reasonSummary.isEmpty
-          ? sentence.text : sentence.text + "\n\(VoiceReviewAction.reject.title)原因：" + reasonSummary)
+          ? sentence.text : sentence.text + String(localized: "\n\(VoiceReviewAction.reject.title)原因：") + reasonSummary)
       .contextMenu { menu }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(accessibilityText)
@@ -315,7 +315,7 @@ private struct VoiceReviewGridCell: View {
           .foregroundStyle(.secondary)
           .frame(width: 20, height: 20)
       }
-      .help(rejected ? VoiceReviewAction.reject.title(active: true) : VoiceReviewAction.reject.title + "，并写下原因")
+      .help(rejected ? VoiceReviewAction.reject.title(active: true) : VoiceReviewAction.reject.title + String(localized: "，并写下原因"))
       .accessibilityLabel(VoiceReviewAction.reject.title(active: rejected))
     }
     .buttonStyle(.plain)

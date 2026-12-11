@@ -4,7 +4,7 @@ struct PlaygroundView: View {
   @EnvironmentObject private var store: AppState
   @EnvironmentObject private var engine: EngineClient
   @State private var applicationHidden = NSApp.isHidden
-  @AppStorage("playgroundText") private var text = "你好，欢迎来到 Echo。把想说的话写在这里，让每一个句子，自然地发声。"
+  @AppStorage("playgroundText") private var text = String(localized: "你好，欢迎来到 Echo。把想说的话写在这里，让每一个句子，自然地发声。")
   @State private var comparing = false
   @State private var inspecting = false
   @State private var voiceReady = false
@@ -13,13 +13,13 @@ struct PlaygroundView: View {
   @SceneStorage("playgroundSpeed") private var speed = 1.0
   @SceneStorage("playgroundVolume") private var volume = 0.8
   private var playbackStatus: String {
-    if store.remotePlaying { return "机器人任务 · \(store.remoteVoiceName)" }
-    if store.preparingSpeech { return "正在生成" }
-    if store.synthesizing { return "正在播放" }
-    if preparingVoice { return "正在准备音色…" }
-    if voiceReady { return "声音已就绪" }
-    if preparationDeferred { return "等待空闲内存…" }
-    return "准备就绪"
+    if store.remotePlaying { return String(localized: "机器人任务 · \(store.remoteVoiceName)") }
+    if store.preparingSpeech { return String(localized: "正在生成") }
+    if store.synthesizing { return String(localized: "正在播放") }
+    if preparingVoice { return String(localized: "正在准备音色…") }
+    if voiceReady { return String(localized: "声音已就绪") }
+    if preparationDeferred { return String(localized: "等待空闲内存…") }
+    return String(localized: "准备就绪")
   }
   var body: some View {
     // Keep the settings column in the same native split hierarchy as the
@@ -90,7 +90,7 @@ struct PlaygroundView: View {
         }.listStyle(.inset(alternatesRowBackgrounds: false))
           .overlay {
             if store.segments.isEmpty {
-              ContentUnavailableView("尚无合成片段", systemImage: "waveform",
+              ContentUnavailableView("还没有合成片段", systemImage: "waveform",
                 description: Text("生成后，句子与播放进度会显示在这里。"))
                 .controlSize(.small)
             }
@@ -203,10 +203,10 @@ private struct PlaygroundInspector: View {
       Section("声音") {
         VoicePicker()
         if let voice = store.voices.first(where: { $0.id == store.selectedVoice }) {
-          Picker("参考语气", selection: $store.selectedReference) {
+          Picker("参考录音", selection: $store.selectedReference) {
             ForEach(Array(voice.references.enumerated()), id: \.offset) { index, reference in
               Text(
-                "\(referenceName(reference)) · \(reference.duration_s, specifier: "%.1f") 秒\(index == 0 ? "（默认）" : "")"
+                "\(referenceName(reference)) · \(reference.duration_s, specifier: "%.1f") 秒\(index == 0 ? String(localized: "（默认）") : "")"
               ).tag(index)
             }
           }.disabled(store.synthesizing)
@@ -250,7 +250,7 @@ struct ConversationView: View {
                 )
                 .font(.callout.weight(.semibold)).foregroundStyle(
                   line.user ? Color.secondary : .accentColor)
-                Text(line.text.isEmpty ? "正在思考…" : line.text).font(.body).lineSpacing(5)
+                Text(line.text.isEmpty ? String(localized: "正在思考…") : line.text).font(.body).lineSpacing(5)
                   .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
               }.id(line.id)
             }
@@ -260,7 +260,7 @@ struct ConversationView: View {
         .overlay {
           if store.conversation.isEmpty {
             ContentUnavailableView {
-              Label("本地语音对话", systemImage: "bubble.left.and.bubble.right")
+              Label("语音对话", systemImage: "bubble.left.and.bubble.right")
             } description: {
               Text(ConversationCopy.emptyDescription(
                 voiceCount: store.voices.count, voiceSelected: !store.selectedVoice.isEmpty,
@@ -302,7 +302,7 @@ struct ConversationView: View {
           Divider()
           Button("清空对话", systemImage: "trash") { store.conversation = [] }.disabled(
             store.conversing || store.conversation.isEmpty)
-          SettingsButton("对话设置…", pane: "conversation")
+          SettingsButton(String(localized: "对话设置…"), pane: "conversation")
         }
         .help("选择语音模型和音色，清空对话，打开对话设置")
       }

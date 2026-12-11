@@ -23,7 +23,7 @@ import os
             contentRect: NSRect(x: 0, y: 0, width: 1240, height: 680),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
-        window.title = "光效调试"
+        window.title = String(localized: "光效调试")
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         // 整个窗口透明：左侧舞台什么都不画，看到的就是窗口后面的真实内容
@@ -311,7 +311,7 @@ struct SiriGlassInspector: View {
     private var curveSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                sectionTitle("模糊衰减曲线")
+                sectionTitle(String(localized: "模糊衰减曲线"))
                 Spacer()
                 Menu("预设") {
                     ForEach(BlurCurvePreset.allCases) { preset in
@@ -329,21 +329,21 @@ struct SiriGlassInspector: View {
 
     private var parameterSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("参数")
-            slider("过渡带长度", value: $model.draft.band, range: SiriGlassTuning.bandRange, step: 1,
-                   text: "\(Int(model.draft.band.rounded())) pt", help: "曲线横轴的终点：模糊从轮廓向外延伸多远")
-            slider("最大模糊半径", value: $model.draft.maxRadius, range: SiriGlassTuning.maxRadiusRange, step: 0.1,
-                   text: String(format: "%.1f pt", model.draft.maxRadius), help: "曲线 100% 对应的高斯模糊半径")
-            slider("辉光半径", value: $model.draft.glowRadius, range: SiriGlassTuning.glowRadiusRange, step: 0.1,
-                   text: String(format: "%.1f pt", model.draft.glowRadius), help: "紧贴光效轮廓的辉光衰减距离")
-            slider("辉光强度", value: $model.draft.glowStrength, range: SiriGlassTuning.glowStrengthRange, step: 0.05,
-                   text: String(format: "%.2f×", model.draft.glowStrength), help: "辉光亮度倍数")
+            sectionTitle(String(localized: "参数"))
+            slider(String(localized: "过渡带长度"), value: $model.draft.band, range: SiriGlassTuning.bandRange, step: 1,
+                   text: "\(Int(model.draft.band.rounded())) pt", help: String(localized: "曲线横轴的终点：模糊从轮廓向外延伸多远"))
+            slider(String(localized: "最大模糊半径"), value: $model.draft.maxRadius, range: SiriGlassTuning.maxRadiusRange, step: 0.1,
+                   text: String(format: "%.1f pt", model.draft.maxRadius), help: String(localized: "曲线 100% 对应的高斯模糊半径"))
+            slider(String(localized: "辉光半径"), value: $model.draft.glowRadius, range: SiriGlassTuning.glowRadiusRange, step: 0.1,
+                   text: String(format: "%.1f pt", model.draft.glowRadius), help: String(localized: "紧贴光效轮廓的辉光衰减距离"))
+            slider(String(localized: "辉光强度"), value: $model.draft.glowStrength, range: SiriGlassTuning.glowStrengthRange, step: 0.05,
+                   text: String(format: "%.2f×", model.draft.glowStrength), help: String(localized: "辉光亮度倍数"))
         }
     }
 
     private var previewSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("预览")
+            sectionTitle(String(localized: "预览"))
             HStack(spacing: 8) {
                 Text("缩放").frame(width: 78, alignment: .leading)
                 Button("缩小", systemImage: "minus.magnifyingglass") { model.setZoom(model.zoom - 0.25) }
@@ -371,8 +371,8 @@ struct SiriGlassInspector: View {
                 .pickerStyle(.segmented).labelsHidden()
             }
             if !model.autoLevel {
-                slider("固定音量", value: $model.fixedLevel, range: 0...1, step: 0.01,
-                       text: "\(Int((model.fixedLevel * 100).rounded()))%", help: "让波形停在某个响度上，方便看模糊细节")
+                slider(String(localized: "固定音量"), value: $model.fixedLevel, range: 0...1, step: 0.01,
+                       text: "\(Int((model.fixedLevel * 100).rounded()))%", help: String(localized: "让波形停在某个响度上，方便看模糊细节"))
             }
             Toggle("编辑时实时刷新预览", isOn: $model.liveRefresh)
             Toggle("窗口置顶，浮在其他 App 上方对照", isOn: $model.alwaysOnTop)

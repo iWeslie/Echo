@@ -135,14 +135,14 @@ struct StudioClipBrowser: View {
             .foregroundStyle(clip.status == "accepted" ? Color.green : .secondary)
             .frame(width:16).padding(.top,2)
           VStack(alignment:.leading,spacing:6) {
-            Text(clip.text.isEmpty ? "待校对片段" : clip.text).lineLimit(2)
-            Text(mediaNames[clip.media_id] ?? "素材").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(clip.text.isEmpty ? String(localized: "待校对片段") : clip.text).lineLimit(2)
+            Text(mediaNames[clip.media_id] ?? String(localized: "素材")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             HStack(spacing:5) {
               Text(String(format:"%02d:%02d",clip.start_ms/60000,(clip.start_ms/1000)%60))
               Text("·")
-              Text(String(format:"%.1f 秒",clip.dur_s))
+              Text(String(format:String(localized: "%.1f 秒"),clip.dur_s))
               Spacer(minLength:4)
-              if clip.score != 0 { Text(String(format:"匹配 %.2f",clip.score)) }
+              if clip.score != 0 { Text(String(format:String(localized: "匹配 %.2f"),clip.score)) }
             }.font(.caption2).monospacedDigit().foregroundStyle(.tertiary)
           }
         }.padding(.vertical,7).tag(clip.id)

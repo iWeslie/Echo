@@ -33,15 +33,15 @@ struct RecorderSheet: View {
   @State private var file: URL?
   @State private var player: AVAudioPlayer?
   private let prompts = [
-    "你好，欢迎来到我的声音工作室。今天我们一起，把新的想法变成现实。",
+    String(localized: "你好，欢迎来到我的声音工作室。今天我们一起，把新的想法变成现实。"),
     "Let's make something beautiful today. Every voice has a story worth listening to.",
-    "今天用 SwiftUI 写一个 macOS App，再用 Qwen 帮忙整理思路。", "现在是下午三点二十五分，温度二十三度，距离目的地还有十二公里。",
-    "这件事真的太好了！我们终于完成了第一步，接下来会更有意思。",
-    "你听清楚了吗？我们明天几点见面，在哪里碰头比较方便？",
+    String(localized: "今天用 SwiftUI 写一个 macOS App，再用 Qwen 帮忙整理思路。"), String(localized: "现在是下午三点二十五分，温度二十三度，距离目的地还有十二公里。"),
+    String(localized: "这件事真的太好了！我们终于完成了第一步，接下来会更有意思。"),
+    String(localized: "你听清楚了吗？我们明天几点见面，在哪里碰头比较方便？"),
   ]
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "录制声音", subtitle: "在安静的环境里自然朗读，离麦克风约 20 厘米。")
+      SheetHeader(title: String(localized: "录制声音"), subtitle: String(localized: "在安静的环境里自然朗读，离麦克风约 20 厘米。"))
       Form {
         Section("朗读稿") {
           Text(prompts[index]).font(.title3).lineSpacing(7).frame(
@@ -68,7 +68,7 @@ struct RecorderSheet: View {
                   .monospacedDigit().foregroundStyle(.secondary)
               }
             } else {
-              Text(file == nil ? "尚未录音" : "录音已保存").foregroundStyle(.secondary)
+              Text(file == nil ? "还没有录音" : "录音已保存").foregroundStyle(.secondary)
             }
             if let file {
               Button("试听", systemImage: "play.fill") {
@@ -194,7 +194,7 @@ struct RecorderSheet: View {
           transcript = result["text"] as? String ?? ""
           let difference = result["difference"] as? Double ?? 1
           comparison =
-            difference > 0.2 ? "转写与朗读稿差异较大，请试听并考虑重录。" : "朗读核对通过，文字差异 \(Int(difference*100))%。"
+            difference > 0.2 ? String(localized: "转写与朗读稿差异较大，请试听并考虑重录。") : String(localized: "朗读核对通过，文字差异 \(Int(difference*100))%。")
         }
         analyzing = false
       }

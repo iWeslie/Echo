@@ -1424,7 +1424,7 @@ nonisolated func echoPhysicalEventCallback(
 }
 
 @MainActor final class HotkeyService: ObservableObject {
-  @Published private(set) var status = String(localized: "尚未启动")
+  @Published private(set) var status = String(localized: "还没有启动")
   @Published private(set) var lastTrigger: Date?
   var onPress: (() -> Void)?
   var onDown: (() -> Void)?

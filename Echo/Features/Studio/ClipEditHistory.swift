@@ -34,7 +34,7 @@ import Foundation
   func created(project: String, clip: Clip, manager: UndoManager?) {
     record(
       [Change(project: project, clip: clip.id, value: ["deleted": 1], inverse: ["deleted": 0])],
-      name: "建立片段", manager: manager)
+      name: String(localized: "建立片段"), manager: manager)
   }
   func record(_ changes: [Change], name: String, manager: UndoManager?) {
     guard !changes.isEmpty, let manager = manager ?? NSApp.mainWindow?.undoManager else { return }

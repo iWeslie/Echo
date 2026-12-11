@@ -49,7 +49,7 @@ struct BlurCurveEditor: View {
             if let i = selected, i < tuning.points.count {
                 let p = tuning.points[i]
                 Label {
-                    Text("距离 \(p.x * tuning.band, format: .number.precision(.fractionLength(1)))pt · 强度 \(Int((p.y * 100).rounded()))% · 半径 \(p.y * tuning.maxRadius, format: .number.precision(.fractionLength(2)))pt")
+                    Text(String(localized: "距离 \(p.x * tuning.band, format: .number.precision(.fractionLength(1)))pt · 强度 \(Int((p.y * 100).rounded()))% · 半径 \(p.y * tuning.maxRadius, format: .number.precision(.fractionLength(2)))pt"))
                 } icon: { Image(systemName: "smallcircle.filled.circle") }
                 Spacer()
                 if i != 0, i != tuning.points.count - 1 {

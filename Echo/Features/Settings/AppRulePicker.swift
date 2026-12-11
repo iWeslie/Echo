@@ -18,7 +18,7 @@ struct AppRulePicker: View {
   }
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "添加应用规则", subtitle: "选择一个正在运行的应用，为它单独设置听写行为。")
+      SheetHeader(title: String(localized: "添加应用规则"), subtitle: String(localized: "选择一个正在运行的应用，为它单独设置听写行为。"))
       List(filtered, selection: $selected) { item in
         HStack(spacing: 10) {
           if let icon = item.icon { Image(nsImage: icon).resizable().frame(width: 26, height: 26) }

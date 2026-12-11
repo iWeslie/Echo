@@ -7,9 +7,9 @@ final class ErrorPresentationTests: XCTestCase {
   func testAConnectionFailureOffersToReconnectAndKeepsTheRawTextAside() {
     let shown = ErrorPresentation.describe("Could not connect to the server.", engineReady: true)
     XCTAssertEqual(shown.title, "无法连接语音引擎")
-    XCTAssertEqual(shown.message, "请稍后再试，或选择“重新连接引擎”。")
+    XCTAssertEqual(shown.message, "请稍后再试，或选择“重新连接语音引擎”。")
     XCTAssertEqual(shown.recovery, .reconnectEngine)
-    XCTAssertEqual(shown.recoveryTitle, "重新连接引擎")
+    XCTAssertEqual(shown.recoveryTitle, "重新连接语音引擎")
     XCTAssertEqual(shown.detail, "Could not connect to the server.")
   }
 

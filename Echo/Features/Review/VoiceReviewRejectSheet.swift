@@ -50,7 +50,7 @@ struct VoiceReviewRejectSheet: View {
       VStack(alignment: .leading, spacing: 4) {
         Text("为什么\(VoiceReviewAction.reject.title)这一条？").font(.title3.weight(.semibold))
         Text(sentence.text).font(.body)
-        Text([groupName, "第 \(sentence.index + 1) 条"].compactMap { $0 }.joined(separator: " · "))
+        Text([groupName, String(localized: "第 \(sentence.index + 1) 条")].compactMap { $0 }.joined(separator: " · "))
           .font(.caption).foregroundStyle(.secondary)
       }
       Spacer()
@@ -70,7 +70,7 @@ struct VoiceReviewRejectSheet: View {
         }
       }
       .pickerStyle(.segmented).labelsHidden()
-      Text(catalog.severity.first { $0.value == severity }?.hint ?? "主观打分，5 最重要。可以不选。")
+      Text(catalog.severity.first { $0.value == severity }?.hint ?? String(localized: "主观打分，5 最重要。可以不选。"))
         .font(.caption).foregroundStyle(.secondary)
     }
   }

@@ -16,9 +16,9 @@ struct DictationView: View {
   }
   private var selected: HistoryEntry? { entries.first { $0.id == selection } }
   private var subtitle: String {
-    var parts = ["\(entries.count) 条记录"]
-    if store.pendingDictationCount > 0 { parts.append("\(store.pendingDictationCount) 段等待处理") }
-    parts.append(store.saveHistory ? "历史保存在这台 Mac" : "历史已关闭")
+    var parts = [String(localized: "\(entries.count) 条记录")]
+    if store.pendingDictationCount > 0 { parts.append(String(localized: "\(store.pendingDictationCount) 段等待处理")) }
+    parts.append(store.saveHistory ? String(localized: "历史保存在这台 Mac") : String(localized: "历史已关闭"))
     return parts.joined(separator: " · ")
   }
   private var permissionNotice: DictationPage.PermissionNotice? {
@@ -61,13 +61,13 @@ struct DictationView: View {
         Section("听写") {
           LabeledContent(
             "输入方式",
-            value: ["stream": "边说边输入", "final": "完成后输入", "sentence": "按句输入"][store.insertionMode]
+            value: ["stream": String(localized: "边说边输入"), "final": String(localized: "完成后输入"), "sentence": String(localized: "按句输入")][store.insertionMode]
               ?? store.insertionMode)
-          LabeledContent("第二遍识别", value: store.twoPass ? "开启" : "关闭")
+          LabeledContent("第二遍识别", value: store.twoPass ? String(localized: "开启") : String(localized: "关闭"))
           LabeledContent("实时纠错", value: store.contextCorrectionStatus(engine.health))
             .id(store.contextCorrectionStatus(engine.health))
-          LabeledContent("上下文", value: store.readContext ? "开启" : "关闭")
-          SettingsButton("打开设置…", pane: "dictation")
+          LabeledContent("上下文", value: store.readContext ? String(localized: "开启") : String(localized: "关闭"))
+          SettingsButton(String(localized: "打开设置…"), pane: "dictation")
         }
         Section("热词") { Text(store.hotwords).textSelection(.enabled) }
       }.formStyle(.grouped).inspectorColumnWidth(min: 230, ideal: 260, max: 320)
@@ -134,14 +134,14 @@ struct DictationView: View {
           }.padding(16)
           Divider()
           ScrollView {
-            DictationTranscript(presentation: store.dictationPresentation, placeholder: "开始说话，文字会出现在这里。").font(.title3)
+            DictationTranscript(presentation: store.dictationPresentation, placeholder: String(localized: "开始说话，文字会出现在这里。")).font(.title3)
               .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(24)
           }
         } else if let selected {
           ScrollView {
             VStack(alignment: .leading, spacing: 24) {
               DetailHeading(
-                title: selected.app.isEmpty ? "听写" : selected.app,
+                title: selected.app.isEmpty ? String(localized: "听写") : selected.app,
                 subtitle: localTimestamp(selected.created_at))
               Text(selected.text).font(.title3).lineSpacing(6).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true).frame(
@@ -231,7 +231,7 @@ struct DictationTestSheet: View {
   @State private var text = ""
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "测试听写", subtitle: "点击输入区后使用听写快捷键，或点击录音按钮。")
+      SheetHeader(title: String(localized: "测试听写"), subtitle: String(localized: "点击输入区后使用听写快捷键，或点击录音按钮。"))
       Divider()
       TextEditor(text: $text).font(.body).padding(12).frame(height: 180)
         .overlay(alignment: .topLeading) {
@@ -244,7 +244,7 @@ struct DictationTestSheet: View {
         if store.capturingDictation {
           DictationMeter(level: store.dictationPresentation.level)
         } else {
-          Text(store.recording ? "正在完成识别…" : "音频在本机识别").foregroundStyle(.secondary)
+          Text(store.recording ? "正在完成识别…" : "音频在这台 Mac 上识别").foregroundStyle(.secondary)
         }
         Spacer()
         Button(

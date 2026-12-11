@@ -71,7 +71,7 @@ struct SettingsView: View {
         case "privacy": pane(category) { privacyRows($0) }
         default:
           if route.advanced {
-            pane(category, title: "高级", advanced: true) { advancedRows($0) }
+            pane(category, title: String(localized: "高级"), advanced: true) { advancedRows($0) }
           } else {
             pane(category) { generalRows($0) }
           }
@@ -80,7 +80,7 @@ struct SettingsView: View {
       .scrollContentBackground(.hidden)
       .frame(maxWidth: 720, maxHeight: .infinity)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-      .navigationTitle(route.advanced ? "高级" : category.title)
+      .navigationTitle(route.advanced ? String(localized: "高级") : category.title)
     }
     .navigationSplitViewStyle(.balanced)
     .frame(minWidth: 800, idealWidth: 880, minHeight: 570, idealHeight: 680)
@@ -125,7 +125,7 @@ struct SettingsView: View {
     } message: {
       Text("此操作会删除保存在这台 Mac 上的听写记录。")
     }
-    .errorAlert($store.error, engineReady: engine.health != nil || engine.state == "正在启动") { recovery in
+    .errorAlert($store.error, engineReady: engine.health != nil || engine.isStarting) { recovery in
       switch recovery {
       case .none: break
       case .reconnectEngine:
@@ -192,7 +192,7 @@ struct SettingsView: View {
     case "audio": audioRows
     case "about":
       LabeledContent("版本", value: versionDescription)
-      LabeledContent("处理方式", value: "这台 Mac · Apple Silicon")
+      LabeledContent("处理方式", value: String(localized: "这台 Mac · Apple Silicon"))
     case "more":
       LabeledContent("模型、权限和试说一句") {
         Button("重新打开首次引导…") {
@@ -336,7 +336,7 @@ struct SettingsView: View {
   }
 
   @ViewBuilder private var recognitionRows: some View {
-    LabeledContent("识别语言", value: "中文、英文（可混说）")
+    LabeledContent("识别语言", value: String(localized: "中文、英文（可混说）"))
     Picker("输入时机", selection: $store.insertionMode) {
       Text("边说边输入").tag("stream")
       Text("说完后一次输入").tag("final")
@@ -448,7 +448,7 @@ struct SettingsView: View {
             await store.perform {
               let result = try await engine.raw("/v1/profile", body: ["profile": memoryProfile])
               if let missing = result["missing"] as? [String], !missing.isEmpty {
-                store.error = "请先下载对应模型：" + missing.joined(separator: ", ")
+                store.error = String(localized: "请先下载对应模型：") + missing.joined(separator: ", ")
               }
               await store.refresh()
             }
@@ -459,7 +459,7 @@ struct SettingsView: View {
   }
 
   @ViewBuilder private var memoryRows: some View {
-    LabeledContent("模型与引擎") {
+    LabeledContent("模型与语音引擎") {
       Text("\(engine.health?.memory_mb ?? 0, specifier: "%.0f") MB").monospacedDigit()
       Button("内存记录…") { memoryHistory = true }
     }
@@ -474,12 +474,12 @@ struct SettingsView: View {
         if preparingModels { ProgressView().controlSize(.small) }
         Button("下载") { prepareModels(studio: false) }.accessibilityLabel("下载推荐模型")
       } label: {
-        titled("推荐模型", "听写、对话、合成和语音端点检测。")
+        titled(String(localized: "推荐模型"), String(localized: "听写、对话、合成和语音端点检测。"))
       }
       LabeledContent {
         Button("下载") { prepareModels(studio: true) }.accessibilityLabel("下载工作室模型")
       } label: {
-        titled("工作室模型", "词级对齐、声纹、重叠检测和人声分离。")
+        titled(String(localized: "工作室模型"), String(localized: "词级对齐、声纹、重叠检测和人声分离。"))
       }
     }.disabled(preparingModels)
   }
@@ -519,14 +519,14 @@ struct SettingsView: View {
     switch group.id {
     case "permissions":
       HotkeyStatusView(hotkey: store.hotkey)
-      permissionRow("麦克风", detail: "采集语音，在这台 Mac 上识别。", icon: "mic", granted: permissions.microphone) {
+      permissionRow(String(localized: "麦克风"), detail: String(localized: "采集语音，在这台 Mac 上识别。"), icon: "mic", granted: permissions.microphone) {
         Task { await permissions.requestMic() }
       }
       permissionRow(
-        "输入监控", detail: "响应 Fn 等全局听写快捷键。", icon: "keyboard", granted: permissions.monitoring
+        String(localized: "输入监控"), detail: String(localized: "响应 Fn 等全局听写快捷键。"), icon: "keyboard", granted: permissions.monitoring
       ) { permissions.requestMonitoring() }
       permissionRow(
-        "辅助功能", detail: "读取输入焦点，并把文字输入到光标位置。", icon: "cursorarrow.click",
+        String(localized: "辅助功能"), detail: String(localized: "读取输入焦点，并把文字输入到光标位置。"), icon: "cursorarrow.click",
         granted: permissions.accessibility
       ) { permissions.requestAX() }
     case "keyboard":
@@ -570,13 +570,13 @@ struct SettingsView: View {
   private var debugContentRows: some View {
     Group {
       Toggle(isOn: $textTrace) {
-        titled("识别与输入的文字", "记录每次 Fn 听写的识别稿、发出的文字、确认输入的文字和失败原因；只记录当次内容，不额外探测输入框结构。")
+        titled(String(localized: "识别与输入的文字"), String(localized: "记录每次 Fn 听写的识别稿、发出的文字、确认输入的文字和失败原因；只记录当次内容，不额外探测输入框结构。"))
       }
       Toggle(isOn: $debugPerformance) {
-        titled("性能采样", "每 2 秒记录界面内存和主线程调度延迟，并附带最近一次已知的引擎内存。")
+        titled(String(localized: "性能采样"), String(localized: "每 2 秒记录界面内存和主线程调度延迟，并附带最近一次已知的语音引擎内存。"))
       }
-      LabeledContent("运行事件", value: "引擎启动、退出与自动重连")
-      LabeledContent("收音与识别", value: "收音边界、排队、首字与收尾耗时")
+      LabeledContent("运行事件", value: String(localized: "语音引擎启动、退出与自动重连"))
+      LabeledContent("收音与识别", value: String(localized: "收音边界、排队、首字与收尾耗时"))
     }.disabled(!debugMode)
   }
 
@@ -591,7 +591,7 @@ struct SettingsView: View {
       }
     }
     Toggle(isOn: $exportText) {
-      titled("导出包包含听写文字", exportText ? "导出包会包含这台 Mac 上保留的识别和输入文字。" : "默认只导出运行指标、内存趋势和系统崩溃摘要。")
+      titled(String(localized: "导出包包含听写文字"), exportText ? String(localized: "导出包会包含这台 Mac 上保留的识别和输入文字。") : String(localized: "默认只导出运行指标、内存趋势和系统崩溃摘要。"))
     }
     Button(exportingDebug ? "正在整理…" : "导出调试包…") {
       exportingDebug = true
@@ -644,7 +644,7 @@ struct SettingsView: View {
   }
 
   @ViewBuilder private var diagnosticsRows: some View {
-    LabeledContent("引擎状态", value: engine.state)
+    LabeledContent("语音引擎状态", value: engine.state)
     HStack {
       Button("刷新状态") { Task { await store.refresh() } }
       Button("运行自检…") { selfTest = true }
@@ -748,7 +748,7 @@ struct SettingsView: View {
 private struct DebugPerformanceRows: View {
   @ObservedObject var debug: DebugModeController
   var body: some View {
-    LabeledContent("界面内存", value: debug.residentMB > 0 ? MemoryHistoryReport.size(debug.residentMB) : "等待采样")
+    LabeledContent("界面内存", value: debug.residentMB > 0 ? MemoryHistoryReport.size(debug.residentMB) : String(localized: "等待采样"))
     LabeledContent("最近主线程延迟", value: String(format: "%.0f ms", debug.mainDelayMS))
   }
 }
@@ -763,8 +763,8 @@ struct ASRModelSection: View {
   private var active: String { engine.health?.active_asr ?? "asr-standard" }
   static func summary(_ id: String) -> String {
     switch id {
-    case "asr-standard": return "更准（约 2.8 GB 内存）"
-    case "asr-light": return "更快（约 1.4 GB 内存）"
+    case "asr-standard": return String(localized: "更准（约 2.8 GB 内存）")
+    case "asr-light": return String(localized: "更快（约 1.4 GB 内存）")
     default: return ""
     }
   }

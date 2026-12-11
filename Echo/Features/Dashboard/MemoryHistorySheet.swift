@@ -10,11 +10,11 @@ struct MemoryHistoryReport: Codable, Sendable {
     var id: Int { pid }
     var name: String {
       switch role {
-      case "app": "应用界面"
-      case "correction": "上下文纠错"
-      case "ocr": "画面字幕识别"
-      case "media": "媒体处理"
-      default: "语音引擎"
+      case "app": String(localized: "应用界面")
+      case "correction": String(localized: "上下文纠错")
+      case "ocr": String(localized: "画面字幕识别")
+      case "media": String(localized: "媒体处理")
+      default: String(localized: "语音引擎")
       }
     }
   }
@@ -50,7 +50,7 @@ struct MemoryHistorySheet: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "内存记录", subtitle: "每 10 秒记录一次内存占用，保留最近 24 小时，不包含听写内容。")
+      SheetHeader(title: String(localized: "内存记录"), subtitle: String(localized: "每 10 秒记录一次内存占用，保留最近 24 小时，不包含听写内容。"))
       if let report {
         Form {
           Section {

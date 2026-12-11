@@ -38,7 +38,7 @@ struct WelcomeView: View {
       }
     }.frame(width: 560, height: 540)
       // A failed download is explained here, on the window the person is looking at.
-      .errorAlert($store.error, engineReady: engine.health != nil || engine.state == "正在启动") { recovery in
+      .errorAlert($store.error, engineReady: engine.health != nil || engine.isStarting) { recovery in
         switch recovery {
         case .none: break
         case .reconnectEngine:
@@ -79,10 +79,10 @@ private struct OnboardingModelsStep: View {
   private var pending: [EngineModel] { models.filter { ["missing", "error"].contains($0.state) } }
   private var status: String {
     if models.isEmpty { return "" }
-    if models.allSatisfy({ ["installed", "loaded", "loading"].contains($0.state) }) { return "模型已经准备好。" }
+    if models.allSatisfy({ ["installed", "loaded", "loading"].contains($0.state) }) { return String(localized: "模型已经准备好。") }
     let bytes = Int64(pending.reduce(0) { $0 + $1.size_gb } * 1_000_000_000)
     return pending.isEmpty
-      ? "正在下载…" : "还需要下载约 \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))。"
+      ? String(localized: "正在下载…") : String(localized: "还需要下载约 \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))。")
   }
   var body: some View {
     VStack(spacing: 0) {

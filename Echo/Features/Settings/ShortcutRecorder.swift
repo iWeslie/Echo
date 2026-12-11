@@ -12,14 +12,14 @@ final class ShortcutButton: NSButton {
   init() {
     super.init(frame: .zero)
     bezelStyle = .rounded
-    title = UserDefaults.standard.string(forKey: "customKeyLabel") ?? "录制组合键…"
+    title = UserDefaults.standard.string(forKey: "customKeyLabel") ?? String(localized: "录制组合键…")
     target = self
     action = #selector(record)
   }
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
   @objc private func record() {
     listening = true
-    title = "按下组合键（Esc 取消）"
+    title = String(localized: "按下组合键（Esc 取消）")
     window?.makeFirstResponder(self)
   }
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -36,7 +36,7 @@ final class ShortcutButton: NSButton {
     }
     if event.keyCode == 53 {
       listening = false
-      title = "录制组合键…"
+      title = String(localized: "录制组合键…")
       return
     }
     let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])

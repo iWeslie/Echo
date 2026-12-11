@@ -137,12 +137,12 @@ struct StudioVideoPane: View {
           let rect=CGRect(origin:.zero,size:size).applying(transform)
           aspect=abs(rect.width)/max(1,abs(rect.height))
         }
-      } catch { previewError = "原始格式无法预览，请先准备视频生成兼容代理。" }
+      } catch { previewError = String(localized: "原始格式无法预览，请先准备视频生成兼容代理。") }
     }
     .onReceive(Timer.publish(every:0.1,on:.main,in:.common).autoconnect()) { _ in
       let seconds=player.currentTime().seconds
       if seconds.isFinite { currentTime=seconds }
-      if player.currentItem?.status == .failed { previewError = "此格式需要代理预览，请先准备视频。" }
+      if player.currentItem?.status == .failed { previewError = String(localized: "此格式需要代理预览，请先准备视频。") }
     }
   }
 }

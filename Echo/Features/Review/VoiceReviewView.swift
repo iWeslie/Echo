@@ -79,7 +79,7 @@ struct VoiceReviewView: View {
 
   private func runRow(_ run: VoiceReviewRun) -> some View {
     let counts = review.counts(run)
-    let unit = run.isMaterial ? "段" : run.isGrid ? "条" : "句"
+    let unit = run.isMaterial ? String(localized: "段") : run.isGrid ? String(localized: "条") : String(localized: "句")
     return VStack(alignment: .leading, spacing: 3) {
       HStack(spacing: 6) {
         if run.isGrid {
@@ -142,17 +142,17 @@ private struct VoiceReviewDetail: View {
         Text(run.title).font(.title3.weight(.semibold))
         Text(
           run.isMaterial
-            ? "\(run.voice_name) · 原声素材 · \(localTimestamp(run.created_at)) · \(VoiceReviewAction.flag.title)表示不要这一段"
+            ? String(localized: "\(run.voice_name) · 原声素材 · \(localTimestamp(run.created_at)) · \(VoiceReviewAction.flag.title)表示不要这一段")
             : "\(run.voice_name) · \(run.model == "tts-breeze" ? "Breeze" : run.model)"
-              + (run.seed.map { " · 种子 \($0)" } ?? "")
+              + (run.seed.map { String(localized: " · 种子 \($0)") } ?? "")
               + " · \(localTimestamp(run.created_at))"
-              + (run.source == "tool" ? " · 预生成" : "")
+              + (run.source == "tool" ? String(localized: " · 预生成") : "")
         ).font(.caption).foregroundStyle(.secondary)
       }
       Spacer()
       Text(
         problems > 0
-          ? "\(VoiceReviewAction.flag.appliedTitle) \(problems) \(run.isMaterial ? "段" : "句")"
+          ? "\(VoiceReviewAction.flag.appliedTitle) \(problems) \(run.isMaterial ? String(localized: "段") : String(localized: "句"))"
           : "未\(VoiceReviewAction.flag.title)")
         .font(.callout).foregroundStyle(problems > 0 ? .red : .secondary)
       Button {
@@ -240,7 +240,7 @@ private struct VoiceReviewSentenceRow: View {
         .help(
           problem
             ? VoiceReviewAction.flag.title(active: true)
-            : "\(VoiceReviewAction.flag.title)这一句：听起来不像本人，或有其他问题")
+            : String(localized: "\(VoiceReviewAction.flag.title)这一句：听起来不像本人，或有其他问题"))
       }
       if problem {
         TextField("备注（可选）：比如“后半句换人”“语气不对”", text: $note)
@@ -353,8 +353,8 @@ private struct NewVoiceReviewSheet: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       SheetHeader(
-        title: "新建听感复核",
-        subtitle: "每组预设连续生成一段音频，使用朗读页当前的模型和 Breeze 设置。")
+        title: String(localized: "新建听感复核"),
+        subtitle: String(localized: "每组预设连续生成一段音频，使用朗读页当前的模型和 Breeze 设置。"))
       Form {
         Picker("音色", selection: $voice) {
           ForEach(store.voices) { Text($0.name).tag($0.id) }

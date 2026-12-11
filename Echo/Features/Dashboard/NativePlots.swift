@@ -99,8 +99,8 @@ struct NativeStagePlot: View {
           }.frame(height: 18)
         }.accessibilityElement(children: .ignore)
           .accessibilityLabel(
-            "第 \(turn) 轮："
-              + stages.filter { $0.turn == turn }.map { "\($0.name) \(Int($0.end - $0.start)) 毫秒" }
+            String(localized: "第 \(turn) 轮：")
+              + stages.filter { $0.turn == turn }.map { String(localized: "\($0.name) \(Int($0.end - $0.start)) 毫秒") }
               .joined(separator: "，"))
       }
       HStack {

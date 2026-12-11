@@ -4,7 +4,7 @@ struct BreezeOptions: Codable, Equatable, Sendable {
   var mode = "direction"
   var emotion = "reference"
   var instruction = ""
-  var voice_description = "清晰、自然的普通话，语气亲切。"
+  var voice_description = String(localized: "清晰、自然的普通话，语气亲切。")
   var language = "auto"
   var cfg_scale = 2.0
   var temperature = 0.9
@@ -43,8 +43,8 @@ struct SpeechModelPicker: View {
       ForEach(models) { model in
         let pinned = family == .qwen ? store.voices.first(where: { $0.id == store.selectedVoice })?.requiredQwenModel : nil
         let blocked = pinned != nil && pinned != model.id
-        let name = model.id == AppState.recommendedQwenTTSModel ? "\(model.name) · 推荐" : model.name
-        Text(blocked ? "\(name)（此音色的微调不可用）" : name)
+        let name = model.id == AppState.recommendedQwenTTSModel ? String(localized: "\(model.name) · 推荐") : model.name
+        Text(blocked ? String(localized: "\(name)（此音色的微调不可用）") : name)
         .tag(model.id)
         .selectionDisabled(blocked)
       }

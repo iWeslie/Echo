@@ -65,7 +65,7 @@ struct DashboardView: View {
             Divider()
             MetricRow(metric: .slow, value: percentile(0.9), unit: "ms")
             Divider()
-            MetricRow(metric: .turns, value: "\(records.count)", unit: "轮")
+            MetricRow(metric: .turns, value: "\(records.count)", unit: String(localized: "轮"))
           }
         } label: {
           Text(measured.plain).help(measured.term)
@@ -91,7 +91,7 @@ struct DashboardView: View {
         .help(
           measurement == "audible"
             ? "出声时间来自 Mac 音频播放回调；缺少回调的轮次不计入统计。评估完整语音延迟时请选择“语音输入”。"
-            : "首包时间指本地引擎生成第一段音频的时间。")
+            : "开始出声用时指语音引擎生成第一段音频的时间。")
         InsetPanel {
           if values.isEmpty {
             Text("暂无数据").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(35)
@@ -101,7 +101,7 @@ struct DashboardView: View {
                 PlotValue(
                   id: "\(bin)", label: "\(bin * 500)",
                   value: Double(values.filter { Int($0 / 500) == bin }.count))
-              }, unit: "毫秒 · 每档 500 ms", valueUnit: "轮"
+              }, unit: String(localized: "毫秒 · 每档 500 ms"), valueUnit: String(localized: "轮")
             ).frame(height: 180).padding(12)
           }
         } label: {
@@ -249,10 +249,10 @@ struct BenchmarkResultsView: View {
   }
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "基准报告", subtitle: filename.isEmpty ? "导入这台 Mac 上识别或合成测试生成的 JSON 报告。" : filename)
+      SheetHeader(title: String(localized: "基准报告"), subtitle: filename.isEmpty ? String(localized: "导入这台 Mac 上识别或合成测试生成的 JSON 报告。") : filename)
       if records.isEmpty {
         ContentUnavailableView(
-          "尚未导入报告", systemImage: "chart.bar.doc.horizontal",
+          "还没有导入报告", systemImage: "chart.bar.doc.horizontal",
           description: Text("支持识别准确率、开始出声用时和生成速度的报告。")
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -312,7 +312,7 @@ struct BenchmarkResultsView: View {
       guard (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) <= 20_000_000 else {
         throw NSError(
           domain: "Benchmark", code: 2,
-          userInfo: [NSLocalizedDescriptionKey: "报告文件过大，请选择小于 20 MB 的 JSON 报告。"])
+          userInfo: [NSLocalizedDescriptionKey: String(localized: "报告文件过大，请选择小于 20 MB 的 JSON 报告。")])
       }
       guard
         let rows = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
@@ -326,11 +326,11 @@ struct BenchmarkResultsView: View {
       else {
         throw NSError(
           domain: "Benchmark", code: 1,
-          userInfo: [NSLocalizedDescriptionKey: "请选择有效的 ASR 或 TTS 基准 JSON 报告。"])
+          userInfo: [NSLocalizedDescriptionKey: String(localized: "请选择有效的 ASR 或 TTS 基准 JSON 报告。")])
       }
       let baseline = rows.compactMap { row -> [String: Any]? in
         guard var values = row["baseline_rates"] as? [String: Any] else { return nil }
-        values["model"] = "对照基线"
+        values["model"] = String(localized: "对照基线")
         return values
       }
       records = rows + baseline

@@ -12,14 +12,14 @@ struct ErrorPresentation: Equatable {
   var recoveryTitle: String? {
     switch recovery {
     case .none: nil
-    case .reconnectEngine: "重新连接引擎"
-    case .openMicrophoneSettings: "打开系统设置…"
+    case .reconnectEngine: String(localized: "重新连接语音引擎")
+    case .openMicrophoneSettings: String(localized: "打开系统设置…")
     }
   }
 
   private static let connectionMarkers = [
     "could not connect", "connection was lost", "connection refused", "cannot connect",
-    "未能连接", "无法连接", "连接已断开", "网络连接已中断", "timed out", "请求超时",
+    String(localized: "未能连接"), String(localized: "无法连接"), String(localized: "连接已断开"), String(localized: "网络连接已中断"), "timed out", String(localized: "请求超时"),
   ]
 
   static func describe(_ raw: String, engineReady: Bool) -> ErrorPresentation {
@@ -27,21 +27,21 @@ struct ErrorPresentation: Equatable {
     let lowered = text.lowercased()
     if text.contains("麦克风") && (text.contains("授权") || text.contains("权限")) {
       return .init(
-        title: "需要麦克风权限", message: "请在系统设置里允许 Echo 使用麦克风，然后再试一次。",
+        title: String(localized: "需要麦克风权限"), message: String(localized: "请在系统设置里允许 Echo 使用麦克风，然后再试一次。"),
         recovery: .openMicrophoneSettings)
     }
     if !engineReady || connectionMarkers.contains(where: lowered.contains) {
       return .init(
-        title: "无法连接语音引擎", message: "请稍后再试，或选择“重新连接引擎”。",
+        title: String(localized: "无法连接语音引擎"), message: String(localized: "请稍后再试，或选择“重新连接语音引擎”。"),
         detail: text.isEmpty ? nil : text, recovery: .reconnectEngine)
     }
     // Sentences written for people (by the app or the engine) are shown as they are;
     // system and library text goes behind 详细信息.
     if text.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) {
-      return .init(title: "无法继续", message: text)
+      return .init(title: String(localized: "无法继续"), message: text)
     }
     return .init(
-      title: "操作没有完成", message: "请再试一次。原因可以在“详细信息”里查看。",
+      title: String(localized: "操作没有完成"), message: String(localized: "请再试一次。原因可以在“详细信息”里查看。"),
       detail: text.isEmpty ? nil : text)
   }
 }

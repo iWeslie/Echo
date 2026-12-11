@@ -130,7 +130,7 @@ struct AppSidebar: View {
         EngineStatusButton()
         Spacer(minLength: 0)
         SettingsLink { Image(systemName: "gearshape") }
-          .buttonStyle(.borderless).help("设置… (⌘,)").accessibilityLabel("设置")
+          .buttonStyle(.borderless).help("设置…（⌘,）").accessibilityLabel("设置")
       }.padding(.horizontal, 12).padding(.vertical, 10)
     }
   }
@@ -189,7 +189,7 @@ struct EngineStatusButton: View {
         }
         Divider()
         HStack {
-          SettingsButton("管理模型…", pane: "models")
+          SettingsButton(String(localized: "管理模型…"), pane: "models")
           Spacer()
           Button("刷新") { Task { await store.refresh() } }
         }
