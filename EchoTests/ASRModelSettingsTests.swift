@@ -17,7 +17,7 @@ final class ASRModelSettingsTests: XCTestCase {
 
   func testBothSizesSayWhatTheyTradeOff() {
     XCTAssertTrue(ASRModelSection.summary("asr-standard").contains("更准"))
-    XCTAssertTrue(ASRModelSection.summary("asr-light").contains("省内存"))
+    XCTAssertTrue(ASRModelSection.summary("asr-light").contains("更快"))
     XCTAssertEqual(ASRModelSection.summary("unknown"), "")
   }
 }

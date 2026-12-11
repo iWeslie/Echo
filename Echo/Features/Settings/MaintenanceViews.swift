@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 
 struct ProjectLocationSettings: View {
+  /// False when the settings window is only laid out, as in offscreen rendering.
+  var loads = true
   @EnvironmentObject private var store: AppState
   @EnvironmentObject private var engine: EngineClient
   @State private var path = ""
@@ -12,43 +14,44 @@ struct ProjectLocationSettings: View {
   @State private var confirming = false
   @State private var available = true
   private var running: Bool { job?.state == "running" }
+  // Rows of the 工作室项目位置 group in 通用 > 高级; the first row is always there and
+  // carries what the whole group needs once.
   var body: some View {
-    Section("工作室项目位置") {
-      if !path.isEmpty { Text(path).font(.callout).textSelection(.enabled) }
-      if !available {
-        Label("项目磁盘不可用，请连接外置磁盘后刷新。", systemImage: "externaldrive.badge.exclamationmark")
-          .foregroundStyle(.orange)
-      }
-      if running, let job {
-        ProgressView(value: job.progress) { Text(job.message) }
-        Button("取消迁移") {
-          Task {
-            await withLocalError($failure) { _ = try await engine.raw("/v1/jobs/\(job.id)/pause") }
-          }
-        }
-      } else {
-        HStack {
-          Button("更改位置…") { choose() }.disabled(!available)
-          Button("刷新") { Task { await refresh() } }
-          Spacer()
-          Button("在访达中显示") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }.disabled(
-            path.isEmpty)
-        }.disabled(store.recording || store.conversing || store.synthesizing || store.studioEditing)
-        if let job { Text(job.message).font(.caption).foregroundStyle(.secondary) }
-      }
-      if !backup.isEmpty {
-        Text("恢复副本：\(backup)").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-      }
-      Text("可移至外置磁盘。迁移会校验文件和数据库，并保留原位置的恢复副本；原始导入文件仍在原处。")
-        .font(.caption).foregroundStyle(.secondary)
+    LabeledContent("位置") {
+      Text(path.isEmpty ? "—" : path).font(.callout).textSelection(.enabled)
+        .lineLimit(2).truncationMode(.middle)
     }
-    .task { await refresh() }
+    .task { if loads { await refresh() } }
     .localFailure($failure)
     .confirmationDialog("将工作室项目迁移到新位置？", isPresented: $confirming, titleVisibility: .visible) {
       Button("迁移项目") { migrate() }
       Button("取消", role: .cancel) { selected = nil }
     } message: {
       Text(selected?.path ?? "")
+    }
+    if !available {
+      Label("项目磁盘不可用，请连接外置磁盘后刷新。", systemImage: "externaldrive.badge.exclamationmark")
+        .foregroundStyle(.orange)
+    }
+    if running, let job {
+      ProgressView(value: job.progress) { Text(job.message) }
+      Button("取消迁移") {
+        Task {
+          await withLocalError($failure) { _ = try await engine.raw("/v1/jobs/\(job.id)/pause") }
+        }
+      }
+    } else {
+      HStack {
+        Button("更改位置…") { choose() }.disabled(!available)
+        Button("刷新") { Task { await refresh() } }
+        Spacer()
+        Button("在访达中显示") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }.disabled(
+          path.isEmpty)
+      }.disabled(store.recording || store.conversing || store.synthesizing || store.studioEditing)
+      if let job { Text(job.message).font(.caption).foregroundStyle(.secondary) }
+    }
+    if !backup.isEmpty {
+      Text("恢复副本：\(backup)").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
     }
   }
   private func refresh() async {
@@ -146,16 +149,16 @@ struct CalibrationSheet: View {
       SheetHeader(title: "声纹阈值标定", subtitle: "使用独立人工标注，选取目标人物召回率达到 90% 时的阈值。")
       Form {
         Section("标注集") {
-          LabeledContent("目标种子", value: "\(seeds) 条")
-          LabeledContent("正样本 · 已接受且非种子", value: "\(positives) / 50 条")
-          LabeledContent("负样本 · 已拒绝且非种子", value: "\(negatives) / 50 条")
+          LabeledContent("目标声音", value: "\(seeds) 条")
+          LabeledContent("正样本 · 已接受且不是目标声音", value: "\(positives) / 50 条")
+          LabeledContent("负样本 · 已拒绝且不是目标声音", value: "\(negatives) / 50 条")
           LabeledContent("负样本影响", value: String(format: "%.2f", penalty))
-          Text("种子不参与验证。每条负样本评分时会从负样本库排除自身。标注集应覆盖不同场景和其他说话人。")
+          Text("目标声音不参与验证。每条负样本评分时会从负样本库排除自身。标注集应覆盖不同场景和其他说话人。")
             .font(.caption).foregroundStyle(.secondary)
-          Button(busy ? "正在计算…" : "计算标定结果") { calculate() }
+          Button(busy ? "正在计算…" : "开始计算") { calculate() }
             .disabled(busy || seeds == 0 || positives < 50 || negatives < 50)
           if seeds == 0 || positives < 50 || negatives < 50 {
-            Label("请先在审听中准备独立种子、至少 50 条正样本及 50 条负样本。", systemImage: "info.circle")
+            Label("请先在核对中准备独立的目标声音，以及至少 50 条正样本和 50 条负样本。", systemImage: "info.circle")
               .font(.callout).foregroundStyle(.secondary)
           }
         }
@@ -177,7 +180,7 @@ struct CalibrationSheet: View {
                   group: bin.target ? "目标人物" : "其他人物")
               }, unit: "匹配分数", valueUnit: "条"
             ).frame(height: 185)
-            Button(saved ? "已应用到本项目" : "应用建议阈值") { save(report.recommended_threshold) }.disabled(
+            Button(saved ? "已应用" : "应用阈值") { save(report.recommended_threshold) }.disabled(
               saved || busy)
           }
         }
@@ -235,14 +238,14 @@ struct SelfTestSheet: View {
   private var voiceBusy: Bool { store.recording || store.conversing || store.synthesizing }
   var body: some View {
     VStack(spacing: 0) {
-      SheetHeader(title: "诊断与自检", subtitle: "在这台 Mac 检查引擎、音频工具、模型和输入功能。")
+      SheetHeader(title: "诊断与自检", subtitle: "检查这台 Mac 上的引擎、音频工具、模型和输入功能。")
       Form {
         Section("系统权限") {
           HotkeyStatusView(hotkey: store.hotkey)
           permission("麦克风", granted: permissions.microphone)
           permission("输入监控", granted: permissions.monitoring)
           permission("辅助功能", granted: permissions.accessibility)
-          Button("刷新权限状态") { permissions.refresh() }
+          Button("刷新状态") { permissions.refresh() }
         }
         Section("引擎与模型") {
           Toggle("实际加载当前档位的识别、合成、对话与端点模型", isOn: $loadModels).disabled(running)
@@ -289,14 +292,14 @@ struct SelfTestSheet: View {
           }
           if !micMessage.isEmpty { Text(micMessage).font(.callout).foregroundStyle(.secondary) }
         }
-        Section("当前应用写入测试") {
-          Picker("写入方式", selection: $method) {
+        Section("输入测试") {
+          Picker("输入方式", selection: $method) {
             Text("辅助功能").tag("ax")
             Text("模拟键入").tag("unicode")
           }
-          Text("点按后，在 3 秒内切换到要测试的应用并放置光标。将插入“Echo 输入测试。”。")
+          Text("点按后，在 3 秒内切换到要测试的应用并放好光标，Echo 会输入“Echo 输入测试。”。")
             .font(.caption).foregroundStyle(.secondary)
-          Button(delayedTest == nil ? "3 秒后测试写入" : "取消写入测试") { testInsertion() }
+          Button(delayedTest == nil ? "开始测试" : "取消测试") { testInsertion() }
             .disabled(!permissions.accessibility || voiceBusy || running)
           if !insertionMessage.isEmpty {
             Text(insertionMessage).font(.callout).foregroundStyle(.secondary)
@@ -367,7 +370,7 @@ struct SelfTestSheet: View {
     micTimer?.cancel()
     mic.stop()
     testingMic = false
-    micMessage = peak > 0.005 ? "已采集到输入，峰值电平 \(Int(min(1, peak) * 100))%。" : "输入电平很低，请检查设备和静音状态。"
+    micMessage = peak > 0.005 ? "已采集到声音，峰值电平 \(Int(min(1, peak) * 100))%。" : "输入电平很低，请检查设备和静音状态。"
     store.prepareMicrophone()
   }
   private func testInsertion() {
@@ -377,7 +380,7 @@ struct SelfTestSheet: View {
       insertionMessage = "测试已取消"
       return
     }
-    insertionMessage = "请切换到目标应用，3 秒后写入。"
+    insertionMessage = "请切换到目标应用，3 秒后输入。"
     let chosen = method
     delayedTest = Task {
       do {

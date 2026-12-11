@@ -20,23 +20,6 @@ extension View {
   }
 }
 
-struct SettingsCategory: Identifiable {
-  let id: String
-  let title: String
-  let icon: String
-  let color: Color
-  let detail: String
-  static let all: [Self] = [
-    .init(id:"general",title:"通用",icon:"gearshape",color:.gray,detail:"外观、启动方式与音频设备。"),
-    .init(id:"dictation",title:"听写",icon:"waveform",color:.blue,detail:"快捷键、文字整理与输入方式。"),
-    .init(id:"models",title:"本地模型",icon:"square.stack.3d.up.fill",color:.purple,detail:"管理这台 Mac 使用的语音与语言模型。"),
-    .init(id:"conversation",title:"语音对话",icon:"bubble.left.and.bubble.right.fill",color:.green,detail:"声音、对话方式与本地回复。"),
-    .init(id:"privacy",title:"隐私与权限",icon:"hand.raised.fill",color:.indigo,detail:"查看系统权限和本地数据。"),
-    .init(id:"debug",title:"调试模式",icon:"ladybug.fill",color:.orange,detail:"集中记录听写、性能与运行问题。"),
-    .init(id:"advanced",title:"高级",icon:"slider.horizontal.3",color:.gray,detail:"机器人连接、诊断与项目存储。"),
-  ]
-}
-
 struct SettingsSymbol: View {
   let name: String
   var color: Color = .accentColor

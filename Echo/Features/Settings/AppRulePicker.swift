@@ -32,8 +32,8 @@ struct AppRulePicker: View {
           }
         }
       BottomBar {
-        Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
         Spacer()
+        Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
         Button("添加") {
           guard let item = apps.first(where: { $0.id == selected }) else { return }
           var rule = AppRules.rule(item.id)
