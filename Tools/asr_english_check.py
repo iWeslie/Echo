@@ -146,11 +146,14 @@ for key, items in chapters.items():
     text = models.transcribe(audio)
     took = time.monotonic() - began
     wrong = errors(reference, words(text))
+    same, heard = normalize(" ".join(r["text"] for r, _ in items)).split(), normalize(text).split()
     long_rows.append(dict(chapter="-".join(map(str, key)), seconds=round(len(audio) / 16000, 1), took_s=round(took, 2),
-                          errors=wrong, words=len(reference), wer_percent=round(100 * wrong / len(reference), 2)))
+                          errors=wrong, words=len(reference), wer_percent=round(100 * wrong / len(reference), 2),
+                          normalized_errors=errors(same, heard), normalized_words=len(same)))
 report["long"] = long_rows
 if long_rows:
-    report["long_total"] = dict(wer_percent=round(100 * sum(r["errors"] for r in long_rows) / sum(r["words"] for r in long_rows), 2),
+    report["long_total"] = dict(normalized_wer_percent=round(100 * sum(r["normalized_errors"] for r in long_rows) / sum(r["normalized_words"] for r in long_rows), 2),
+                                wer_percent=round(100 * sum(r["errors"] for r in long_rows) / sum(r["words"] for r in long_rows), 2),
                                 audio_s=round(sum(r["seconds"] for r in long_rows), 1),
                                 took_s=round(sum(r["took_s"] for r in long_rows), 2))
 print("long", report.get("long_total"), flush=True)
