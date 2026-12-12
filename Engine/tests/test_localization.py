@@ -345,6 +345,9 @@ DATA_MODULES = {
 }
 # Chinese literals outside those modules that are deliberately not translated.
 NOT_TRANSLATED = {
+    ('asr_acceleration', '。'): 'full stop token checked during ASR suffix replay',
+    ('asr_acceleration', '？'): 'question mark token checked during ASR suffix replay',
+    ('asr_acceleration', '！'): 'exclamation mark token checked during ASR suffix replay',
     ('evaluation', '你好，今天我们一起完成一个新的计划。'): 'evaluation sentence, spoken by the voice',
     ('evaluation', '声音留在这里，灵感可以去任何地方。'): 'evaluation sentence, spoken by the voice',
     ('evaluation', '请问下一班列车什么时候出发？'): 'evaluation sentence, spoken by the voice',
