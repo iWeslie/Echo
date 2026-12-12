@@ -65,26 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Dikte ne kadar hızlı?
 
-Aynı kişinin İngilizce okuduğu 73 ses kaydı toplam 481 saniye sürdü. Isınma sonrasında Parakeet’in kayıt başına metne dönüştürme süresinin medyanı 118 ms idi. Ölçüme mikrofondan ses alma, modeli yükleme ve metni düzenleyiciye ekleme süreleri dahil değildir.
+Varsayılan kısayolla, dünya tuşunu bırakır bırakmaz Return tuşuna basabilirsiniz. Echo yedi testin tamamında konuşma bitmeden metin döndürdü. Ses girişinin durması ile motorun nihai sonucu vermesi arasındaki ortanca süre, uygulamaya yazma süresi hariç 378 ms oldu. Mor çubuklar Echo’nun yer almadığı ayrı bir testte son düzenlemeye kadar geçen süreyi gösterir.
 
-[![Cihazda konuşma tanıma · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+[![Karşılaştırma ve kaynaklar · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-Mavi grafik modelin işlem süresini gösterir. Mor grafik, tuşu bırakma ile son metin değişikliği arasındaki süreyi ölçen ayrı bir çalışmaya aittir. Bu çalışmada Echo yer almamıştır. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
-
-[Yöntem ve veriler](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
-
-## Echo ve diğer seçenekler
-
-Çevrimdışı dikte etmek ve gözden geçirdiğiniz kayıtlardan bir ses oluşturmak için Echo’yu seçin. Bulut tabanlı bir çözüm için [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) uygulamasına bakın. Homebrew ile kurulabilen ve eski Mac’leri de destekleyen yerel bir dikte aracı arıyorsanız [FluidVoice](https://github.com/altic-dev/FluidVoice) uygulamasını inceleyin.
-
-| Dikte hizmeti | Çevrimdışı dikte |
-|:---|:---|
-| **Echo** | **Model indirildikten sonra çevrimdışı çalışır** |
-| [Apple Dictation](https://support.apple.com/en-md/guide/mac-help/mh40584/mac) | Mac modeline ve dile bağlıdır |
-| [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) | İnternet bağlantısı gerekir |
-| [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) | İnternet bağlantısı gerekir |
-| [Superwhisper](https://superwhisper.com/models) | Yerel bir model seçin |
-| [FluidVoice](https://github.com/altic-dev/FluidVoice) | Yerel bir model seçin |
+[Karşılaştırma ve kaynaklar](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
 
 <a name="privacy"></a>
 
@@ -101,6 +86,8 @@ Bir konuşma sentezi modeli ekleyin. **Voices → Create Voice** bölümünde ne
 ### Taslağı dinleyin
 
 ![Örnek verilerle Echo’nun İngilizce arayüzü](../../Docs/Showcase/workspace.png)
+
+![Breeze ile okuma tonunu seçme](../Showcase/styles.png)
 
 Uzun kayıtlarda eğitimden önce **Studio** ile her bir bölümü gözden geçirin. İndirdiğiniz bir sohbet modeliyle Mac’inizde konuşurken de bu sesi kullanabilirsiniz.
 

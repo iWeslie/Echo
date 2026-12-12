@@ -65,26 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Як швидко працює диктування?
 
-73 фрагменти англійською мовою у виконанні одного читця, загалом 481 секунда. Після прогрівання моделі Parakeet медіанний час розпізнавання одного фрагмента становив 118 мс. Вимірювання не охоплює запис із мікрофона, завантаження моделі в пам’ять і вставлення тексту в редактор.
+За стандартних налаштувань можна натиснути Return, щойно відпустите клавішу із зображенням глобуса. В усіх семи тестах Echo повертав текст ще до кінця фрази. Медіана часу від зупинки введення до остаточного результату рушія становила 378 мс без урахування вставлення тексту в програму. Фіолетові смуги показують час до останньої зміни в окремому тесті без Echo.
 
-[![Розпізнавання мовлення на пристрої · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+[![Порівняння та джерела · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-Синім показано час роботи моделі. Фіолетовим позначено окреме дослідження часу від відпускання клавіші до останньої зміни тексту. Echo у ньому не тестували. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
-
-[Методика й дані](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
-
-## Порівняння Echo з іншими програмами
-
-Виберіть Echo, щоб диктувати без інтернету та створювати голос із записів, які ви самі відбираєте. Для роботи в хмарі розгляньте [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow). Якщо потрібне локальне диктування зі встановленням через Homebrew і підтримкою старіших моделей Mac, зверніть увагу на [FluidVoice](https://github.com/altic-dev/FluidVoice).
-
-| Сервіс диктування | Диктування без інтернету |
-|:---|:---|
-| **Echo** | **Працює без інтернету після завантаження моделі** |
-| [Apple Dictation](https://support.apple.com/en-md/guide/mac-help/mh40584/mac) | Залежить від моделі Mac і мови |
-| [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) | Потрібне підключення до інтернету |
-| [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) | Потрібне підключення до інтернету |
-| [Superwhisper](https://superwhisper.com/models) | Вибрати локальну модель |
-| [FluidVoice](https://github.com/altic-dev/FluidVoice) | Вибрати локальну модель |
+[Порівняння та джерела](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
 
 <a name="privacy"></a>
 
@@ -101,6 +86,8 @@ git clone https://github.com/iWeslie/Echo.git
 ### Прослухати чернетку
 
 ![Англомовний інтерфейс Echo з демонстраційними даними](../../Docs/Showcase/workspace.png)
+
+![Вибір інтонації читання в Breeze](../Showcase/styles.png)
 
 Для довших записів прослухайте окремі фрагменти в **Studio** перед навчанням. Цей голос можна також використовувати в локальній розмові із завантаженою моделлю чату.
 

@@ -65,26 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## พิมพ์ด้วยเสียงได้เร็วแค่ไหน
 
-ใช้คลิปเสียงอ่านภาษาอังกฤษ 73 คลิปจากผู้อ่านคนเดียว รวม 481 วินาที หลังอุ่นเครื่องแล้ว ค่ามัธยฐานของเวลาที่ Parakeet ใช้ถอดเสียงต่อคลิปอยู่ที่ 118 มิลลิวินาที การวัดนี้ไม่รวมเวลารับเสียงจากไมโครโฟน โหลดโมเดล หรือแทรกข้อความในโปรแกรมแก้ไขข้อความ
+เมื่อใช้ปุ่มลัดเริ่มต้น คุณกด Return ได้ทันทีที่ปล่อยปุ่มลูกโลก ในการทดสอบทั้ง 7 ครั้ง Echo ส่งข้อความกลับมาก่อนพูดจบ เวลามัธยฐานตั้งแต่หยุดป้อนเสียงจนกลไกส่งผลลัพธ์สุดท้ายคือ 378 มิลลิวินาที โดยไม่รวมเวลาพิมพ์ลงในแอป แถบสีม่วงแสดงเวลาจนถึงการแก้ไขครั้งสุดท้ายจากการทดสอบอีกชุดที่ไม่มี Echo
 
-[![รู้จำเสียงพูดในเครื่อง · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+[![การเปรียบเทียบและแหล่งข้อมูล · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-สีฟ้าแสดงเวลาประมวลผลของโมเดล สีม่วงมาจากการศึกษาอีกชุดที่วัดเวลาตั้งแต่ปล่อยปุ่มจนถึงการแก้ไขข้อความครั้งสุดท้าย การศึกษาชุดนั้นไม่ได้ทดสอบ Echo [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
-
-[วิธีวัดและข้อมูล](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
-
-## เปรียบเทียบ Echo กับแอปอื่น
-
-เลือก Echo หากต้องการพิมพ์ด้วยเสียงแบบออฟไลน์และสร้างเสียงจากคลิปที่คุณตรวจสอบเอง หากต้องการประมวลผลบนคลาวด์ ลองดู [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) หากต้องการพิมพ์ด้วยเสียงในเครื่องบน Mac รุ่นเก่าและติดตั้งผ่าน Homebrew ลองดู [FluidVoice](https://github.com/altic-dev/FluidVoice)
-
-| บริการพิมพ์ด้วยเสียง | พิมพ์ด้วยเสียงแบบออฟไลน์ |
-|:---|:---|
-| **Echo** | **ใช้งานออฟไลน์ได้หลังดาวน์โหลดโมเดล** |
-| [Apple Dictation](https://support.apple.com/en-md/guide/mac-help/mh40584/mac) | ขึ้นอยู่กับรุ่นของ Mac และภาษา |
-| [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) | ต้องเชื่อมต่ออินเทอร์เน็ต |
-| [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) | ต้องเชื่อมต่ออินเทอร์เน็ต |
-| [Superwhisper](https://superwhisper.com/models) | เลือกโมเดลในเครื่อง |
-| [FluidVoice](https://github.com/altic-dev/FluidVoice) | เลือกโมเดลในเครื่อง |
+[การเปรียบเทียบและแหล่งข้อมูล](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
 
 <a name="privacy"></a>
 
@@ -101,6 +86,8 @@ git clone https://github.com/iWeslie/Echo.git
 ### ฟังฉบับร่าง
 
 ![หน้าจอ Echo ภาษาอังกฤษพร้อมข้อมูลตัวอย่าง](../../Docs/Showcase/workspace.png)
+
+![เลือกน้ำเสียงในการอ่านด้วย Breeze](../Showcase/styles.png)
 
 หากเป็นไฟล์เสียงยาว ให้ใช้ **Studio** ตรวจสอบทีละคลิปก่อนฝึกโมเดล เมื่อดาวน์โหลดโมเดลสนทนาแล้ว คุณยังใช้เสียงนี้สนทนากับโมเดลในเครื่องได้ด้วย
 

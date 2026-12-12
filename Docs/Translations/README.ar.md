@@ -65,26 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## ما سرعة الإملاء؟
 
-يتكوّن الاختبار من 73 مقطعًا باللغة الإنجليزية بصوت قارئ واحد، مدتها الإجمالية 481 ثانية. بعد الإحماء، بلغ وسيط زمن النسخ باستخدام Parakeet لكل مقطع 118 مللي ثانية. لا يشمل القياس التقاط الصوت بالميكروفون أو تحميل النموذج أو إدراج النص في المحرّر.
+مع الاختصار الافتراضي، يمكنك الضغط على مفتاح الرجوع فور إفلات مفتاح الكرة الأرضية. في الاختبارات السبعة، أعاد محرك Echo نصًا قبل انتهاء الكلام. بلغ الوسيط من توقف الإدخال إلى النص النهائي 378 مللي ثانية، من دون احتساب إدراج النص في التطبيق. تعرض الأشرطة البنفسجية زمن الإدراج في دراسة أخرى لم تشمل Echo.
 
-[![التعرّف على الكلام على الجهاز · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+[![المقارنة والمصادر · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-يقيس الرسم الأزرق وقت النموذج فقط. وتعرض الدراسة المنفصلة بالبنفسجي المدة من رفع الإصبع عن المفتاح إلى آخر تعديل للنص. لم تشمل الدراسة Echo. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
-
-[منهجية الاختبار والبيانات](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
-
-## مقارنة Echo بالبدائل
-
-اختر Echo للإملاء دون اتصال بالإنترنت وإنشاء صوت من تسجيلات تراجعها بنفسك. إذا كنت تفضّل العمل عبر السحابة، فاطّلع على [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow). وللإملاء المحلي مع إمكانية التثبيت عبر Homebrew ودعم أجهزة Mac الأقدم، جرّب [FluidVoice](https://github.com/altic-dev/FluidVoice).
-
-| خدمة الإملاء | الإملاء دون اتصال بالإنترنت |
-|:---|:---|
-| **Echo** | **يعمل دون اتصال بعد تنزيل النموذج** |
-| [Apple Dictation](https://support.apple.com/en-md/guide/mac-help/mh40584/mac) | يعتمد على طراز Mac واللغة |
-| [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) | يتطلب اتصالًا بالإنترنت |
-| [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) | يتطلب اتصالًا بالإنترنت |
-| [Superwhisper](https://superwhisper.com/models) | اختيار نموذج محلي |
-| [FluidVoice](https://github.com/altic-dev/FluidVoice) | اختيار نموذج محلي |
+[المقارنة والمصادر](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
 
 <a name="privacy"></a>
 
@@ -101,6 +86,8 @@ git clone https://github.com/iWeslie/Echo.git
 ### قراءة المسودة بصوت عالٍ
 
 ![واجهة Echo الإنجليزية مع بيانات توضيحية](../../Docs/Showcase/workspace.png)
+
+![اختيار نبرة القراءة في Breeze](../Showcase/styles.png)
 
 للتسجيلات الطويلة، استخدم **Studio** لمراجعة كل مقطع قبل التدريب. ويمكنك أيضًا استخدام الصوت في محادثة محلية مع نموذج دردشة نزّلته على جهازك.
 

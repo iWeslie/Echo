@@ -65,26 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## 音声入力の速さは？
 
-同じ人が英語で朗読した音声73件、合計481秒を使用しました。ウォームアップ後のParakeetの文字起こし時間は、各クリップの中央値が118ミリ秒でした。マイクでの録音、モデルの読み込み、エディタへのテキスト挿入にかかる時間は含みません。
+初期設定では、地球儀キーを離した直後に Return キーを押せます。7 回のテストすべてで、話し終わる前に Echo が文字を返しました。音声入力の停止からエンジンが最終結果を返すまでの中央値は 378 ミリ秒です。アプリへの書き込み時間は含みません。紫の棒は、Echo を含まない別の試験で測った最後の書き込みまでの時間です。
 
-[![デバイス上での音声認識 · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+[![比較方法と出典 · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-青はモデルが音声を処理する時間です。紫はキーを離してから最後の文字が反映されるまでを測った別の調査で、Echo は対象に含まれていません。 [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
-
-[測定方法とデータ](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
-
-## 他のツールとの比較
-
-オフラインで音声入力し、自分で確認した録音から声を作るならEchoが向いています。クラウドで処理するなら [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow)、旧機種のMacにも対応し、Homebrewでインストールできるローカル音声入力なら [FluidVoice](https://github.com/altic-dev/FluidVoice) もご覧ください。
-
-| 音声入力サービス | オフライン音声入力 |
-|:---|:---|
-| **Echo** | **モデルのダウンロード後はオフラインで利用可能** |
-| [Apple Dictation](https://support.apple.com/en-md/guide/mac-help/mh40584/mac) | Macの機種と言語によって異なる |
-| [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) | インターネット接続が必要 |
-| [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) | インターネット接続が必要 |
-| [Superwhisper](https://superwhisper.com/models) | ローカルモデルを選択 |
-| [FluidVoice](https://github.com/altic-dev/FluidVoice) | ローカルモデルを選択 |
+[比較方法と出典](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
 
 <a name="privacy"></a>
 
@@ -101,6 +86,8 @@ git clone https://github.com/iWeslie/Echo.git
 ### 下書きを読み上げる
 
 ![サンプルデータを表示したEchoの英語画面](../../Docs/Showcase/workspace.png)
+
+![Breeze で読み上げの感情を選択](../Showcase/styles.png)
 
 長い録音は **Studio** でクリップごとに確認してから学習に使えます。チャットモデルをダウンロードすれば、その声でMac上のモデルと会話することもできます。
 

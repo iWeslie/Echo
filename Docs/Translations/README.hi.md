@@ -65,26 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## डिक्टेशन कितनी तेज़ी से काम करता है?
 
-एक ही व्यक्ति की आवाज़ में अंग्रेज़ी के 73 पाठ अंश, कुल 481 सेकंड। वॉर्म-अप के बाद Parakeet को हर क्लिप का टेक्स्ट तैयार करने में लगे समय की माध्यिका 118 मिलीसेकंड थी। इसमें माइक्रोफ़ोन से आवाज़ लेने, मॉडल लोड करने और एडिटर में टेक्स्ट दर्ज करने का समय शामिल नहीं है।
+डिफ़ॉल्ट शॉर्टकट में ग्लोब कुंजी छोड़ते ही आप Return दबा सकते हैं। सातों परीक्षणों में Echo ने बोलना ख़त्म होने से पहले ही टेक्स्ट लौटाया। इनपुट रुकने से इंजन का अंतिम परिणाम मिलने तक का माध्यक समय 378 मिलीसेकंड था। इसमें ऐप में टेक्स्ट लिखने का समय शामिल नहीं है। बैंगनी पट्टियाँ अंतिम संपादन तक का समय दिखाती हैं। इस अलग परीक्षण में Echo शामिल नहीं था।
 
-[![डिवाइस पर ही बोली की पहचान · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+[![तुलना और स्रोत · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-नीला ग्राफ़ मॉडल का समय दिखाता है। बैंगनी ग्राफ़ में कुंजी छोड़ने से लेकर टेक्स्ट में आखिरी बदलाव तक का समय है। इस अलग अध्ययन में Echo शामिल नहीं था। [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
-
-[परीक्षण की विधि और डेटा](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
-
-## दूसरे विकल्पों से Echo की तुलना
-
-अगर आप ऑफ़लाइन बोलकर लिखना चाहते हैं और अपनी जाँची हुई रिकॉर्डिंग से आवाज़ बनाना चाहते हैं, तो Echo चुनें। क्लाउड पर काम करने के लिए [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) देखें। अगर आप पुराने Mac पर स्थानीय डिक्टेशन चाहते हैं और ऐप को Homebrew से इंस्टॉल करना चाहते हैं, तो [FluidVoice](https://github.com/altic-dev/FluidVoice) देखें।
-
-| डिक्टेशन सेवा | ऑफ़लाइन डिक्टेशन |
-|:---|:---|
-| **Echo** | **मॉडल डाउनलोड होने के बाद ऑफ़लाइन काम करता है** |
-| [Apple Dictation](https://support.apple.com/en-md/guide/mac-help/mh40584/mac) | Mac के मॉडल और भाषा पर निर्भर करता है |
-| [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) | इंटरनेट ज़रूरी है |
-| [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) | इंटरनेट ज़रूरी है |
-| [Superwhisper](https://superwhisper.com/models) | स्थानीय मॉडल चुनें |
-| [FluidVoice](https://github.com/altic-dev/FluidVoice) | स्थानीय मॉडल चुनें |
+[तुलना और स्रोत](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
 
 <a name="privacy"></a>
 
@@ -101,6 +86,8 @@ git clone https://github.com/iWeslie/Echo.git
 ### ड्राफ़्ट सुनें
 
 ![नमूना डेटा के साथ Echo का अंग्रेज़ी इंटरफ़ेस](../../Docs/Showcase/workspace.png)
+
+![Breeze में पढ़ने का लहजा चुनना](../Showcase/styles.png)
 
 लंबी रिकॉर्डिंग के लिए मॉडल को प्रशिक्षित करने से पहले **Studio** में हर क्लिप की समीक्षा करें। आप डाउनलोड किए गए चैट मॉडल से अपने Mac पर बातचीत करते समय भी इस आवाज़ का इस्तेमाल कर सकते हैं।
 

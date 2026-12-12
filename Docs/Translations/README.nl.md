@@ -65,26 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Hoe snel werkt dicteren?
 
-73 Engelstalige fragmenten voorgelezen door één persoon, samen 481 seconden. Na het opwarmen bedroeg de mediane transcriptietijd van Parakeet 118 ms per fragment. De meting omvat geen opname via de microfoon, het laden van het model of het invoegen van tekst in de editor.
+Met de standaardtoetscombinatie kun je meteen op Return drukken zodra je de wereldboltoets loslaat. In alle zeven tests gaf Echo al tekst terug tijdens het spreken. De mediaan van het einde van de invoer tot het definitieve resultaat van de spraakherkenning was 378 ms, exclusief het invoegen in de app. De paarse balken tonen de tijd tot de laatste wijziging in een afzonderlijke test zonder Echo.
 
-[![Spraakherkenning op het apparaat · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+[![Vergelijking en bronnen · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-Blauw toont de verwerkingstijd van het model. Paars toont de tijd tussen het loslaten van de toets en de laatste tekstwijziging in een apart onderzoek. Echo maakte geen deel uit van dat onderzoek. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
-
-[Methode en gegevens](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
-
-## Echo vergeleken met andere apps
-
-Kies Echo om offline te dicteren en een stem te maken van opnamen die je zelf beoordeelt. Kijk voor een oplossing in de cloud naar [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow). Wil je lokaal dicteren op een oudere Mac en de app via Homebrew installeren? Bekijk dan [FluidVoice](https://github.com/altic-dev/FluidVoice).
-
-| Dicteerdienst | Offline dicteren |
-|:---|:---|
-| **Echo** | **Werkt offline na het downloaden van het model** |
-| [Apple Dictation](https://support.apple.com/en-md/guide/mac-help/mh40584/mac) | Afhankelijk van het Mac-model en de taal |
-| [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) | Internetverbinding vereist |
-| [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) | Internetverbinding vereist |
-| [Superwhisper](https://superwhisper.com/models) | Een lokaal model kiezen |
-| [FluidVoice](https://github.com/altic-dev/FluidVoice) | Een lokaal model kiezen |
+[Vergelijking en bronnen](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
 
 <a name="privacy"></a>
 
@@ -101,6 +86,8 @@ Voeg een model voor spraaksynthese toe. Maak onder **Voices → Create Voice** e
 ### Luister naar de concepttekst
 
 ![De Engelse interface van Echo met voorbeeldgegevens](../../Docs/Showcase/workspace.png)
+
+![De voorleestoon kiezen in Breeze](../Showcase/styles.png)
 
 Bij langere opnamen kun je in **Studio** afzonderlijke fragmenten beoordelen voordat je het model traint. Je kunt de stem ook gebruiken voor een lokaal gesprek met een gedownload chatmodel.
 

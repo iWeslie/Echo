@@ -65,26 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Seberapa cepat dikte di Echo?
 
-73 klip berbahasa Inggris yang dibacakan oleh satu orang, dengan durasi total 481 detik. Setelah pemanasan, median waktu transkripsi Parakeet adalah 118 milidetik per klip. Pengukuran ini tidak mencakup perekaman melalui mikrofon, pemuatan model, atau penyisipan teks ke editor.
+Dengan pintasan bawaan, tekan Return begitu Anda melepas tombol Globe. Dalam ketujuh pengujian, Echo menghasilkan teks sebelum ucapan selesai. Median waktu dari akhir masukan hingga hasil akhir mesin adalah 378 milidetik, di luar waktu penulisan ke aplikasi. Batang ungu menunjukkan waktu hingga suntingan terakhir dalam pengujian terpisah yang tidak menyertakan Echo.
 
-[![Pengenalan ucapan di perangkat · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+[![Perbandingan dan sumber · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-Grafik biru menunjukkan waktu pemrosesan model. Grafik ungu berasal dari studi terpisah yang mengukur waktu sejak tombol dilepas hingga perubahan teks terakhir. Studi itu tidak mencakup Echo. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
-
-[Metode dan data](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
-
-## Perbandingan Echo dengan aplikasi lain
-
-Pilih Echo untuk mendikte secara luring dan membuat suara dari rekaman yang Anda tinjau sendiri. Untuk pemrosesan di cloud, lihat [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow). Untuk dikte lokal yang bisa dipasang lewat Homebrew dan mendukung Mac generasi lama, lihat [FluidVoice](https://github.com/altic-dev/FluidVoice).
-
-| Layanan dikte | Dikte luring |
-|:---|:---|
-| **Echo** | **Dapat digunakan secara luring setelah model diunduh** |
-| [Apple Dictation](https://support.apple.com/en-md/guide/mac-help/mh40584/mac) | Bergantung pada model Mac dan bahasa |
-| [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) | Memerlukan koneksi internet |
-| [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) | Memerlukan koneksi internet |
-| [Superwhisper](https://superwhisper.com/models) | Pilih model lokal |
-| [FluidVoice](https://github.com/altic-dev/FluidVoice) | Pilih model lokal |
+[Perbandingan dan sumber](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
 
 <a name="privacy"></a>
 
@@ -101,6 +86,8 @@ Tambahkan model sintesis suara. Di **Voices → Create Voice**, rekam atau impor
 ### Dengarkan draf
 
 ![Antarmuka Echo dalam bahasa Inggris dengan data contoh](../../Docs/Showcase/workspace.png)
+
+![Memilih nada baca di Breeze](../Showcase/styles.png)
 
 Untuk rekaman panjang, gunakan **Studio** untuk meninjau tiap klip sebelum pelatihan. Setelah mengunduh model percakapan, Anda juga bisa menggunakan suara tersebut untuk mengobrol secara lokal.
 

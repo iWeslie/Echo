@@ -65,26 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Độ trễ khi nhập bằng giọng nói là bao lâu?
 
-73 đoạn ghi âm tiếng Anh do cùng một người đọc, tổng cộng 481 giây. Sau khi làm nóng mô hình, thời gian chuyển giọng nói thành văn bản của Parakeet có trung vị là 118 mili giây mỗi đoạn. Phép đo không tính thời gian thu âm qua micrô, tải mô hình vào bộ nhớ hoặc chèn văn bản vào trình soạn thảo.
+Với phím tắt mặc định, bạn có thể nhấn Return ngay khi thả phím quả địa cầu. Trong cả bảy lần thử, Echo đều trả về văn bản trước khi người nói dứt lời. Thời gian trung vị từ lúc dừng nhập đến khi bộ nhận dạng trả về kết quả cuối cùng là 378 mili giây, chưa tính thời gian chèn vào ứng dụng. Các thanh màu tím thể hiện thời gian đến lần sửa cuối trong một thử nghiệm riêng không có Echo.
 
-[![Nhận dạng giọng nói trên thiết bị · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+[![So sánh và nguồn dữ liệu · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-Biểu đồ xanh thể hiện thời gian xử lý của mô hình. Biểu đồ tím lấy từ một nghiên cứu riêng đo thời gian từ lúc nhả phím đến lần sửa văn bản cuối cùng. Nghiên cứu này không thử nghiệm Echo. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
-
-[Phương pháp và dữ liệu](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
-
-## So sánh Echo với các lựa chọn khác
-
-Chọn Echo nếu bạn muốn nhập bằng giọng nói khi ngoại tuyến và tạo giọng từ các bản ghi đã tự kiểm tra. Nếu muốn xử lý trên đám mây, hãy xem [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow). Nếu muốn nhập bằng giọng nói ngay trên máy Mac đời cũ và cài đặt qua Homebrew, hãy xem [FluidVoice](https://github.com/altic-dev/FluidVoice).
-
-| Dịch vụ nhập liệu bằng giọng nói | Nhập bằng giọng nói khi ngoại tuyến |
-|:---|:---|
-| **Echo** | **Hoạt động ngoại tuyến sau khi tải mô hình** |
-| [Apple Dictation](https://support.apple.com/en-md/guide/mac-help/mh40584/mac) | Tùy thuộc vào mẫu máy Mac và ngôn ngữ |
-| [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) | Cần kết nối internet |
-| [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) | Cần kết nối internet |
-| [Superwhisper](https://superwhisper.com/models) | Chọn mô hình cục bộ |
-| [FluidVoice](https://github.com/altic-dev/FluidVoice) | Chọn mô hình cục bộ |
+[So sánh và nguồn dữ liệu](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
 
 <a name="privacy"></a>
 
@@ -101,6 +86,8 @@ Thêm mô hình tổng hợp giọng nói. Trong **Voices → Create Voice**, h�
 ### Nghe bản nháp
 
 ![Giao diện tiếng Anh của Echo với dữ liệu mẫu](../../Docs/Showcase/workspace.png)
+
+![Chọn giọng điệu khi đọc bằng Breeze](../Showcase/styles.png)
 
 Với bản ghi dài, hãy dùng **Studio** để kiểm tra từng đoạn trước khi huấn luyện. Khi đã tải mô hình trò chuyện, bạn cũng có thể dùng giọng này để trò chuyện ngay trên máy.
 

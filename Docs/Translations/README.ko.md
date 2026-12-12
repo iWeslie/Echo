@@ -65,26 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## 받아쓰기는 얼마나 빠른가요?
 
-한 사람이 영어로 낭독한 음성 클립 73개를 사용했으며 전체 길이는 481초입니다. 예열 후 Parakeet의 클립당 전사 시간 중앙값은 118밀리초였습니다. 마이크 녹음, 모델 로드, 편집기에 텍스트를 입력하는 시간은 측정에서 제외했습니다.
+기본 단축키를 사용하면 지구본 키에서 손을 떼자마자 Return 키를 누를 수 있습니다. 일곱 번의 테스트 모두 발화가 끝나기 전에 Echo가 텍스트를 반환했습니다. 음성 입력 중단부터 엔진의 최종 결과까지 걸린 시간의 중앙값은 378밀리초이며 앱에 입력하는 시간은 제외했습니다. 보라색 막대는 Echo가 포함되지 않은 별도 테스트에서 마지막 수정까지 걸린 시간입니다.
 
-[![기기 내 음성 인식 · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+[![비교 방법 및 출처 · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-파란색은 모델 처리 시간입니다. 보라색은 키를 놓은 뒤 텍스트가 마지막으로 바뀔 때까지 걸린 시간을 측정한 별도 연구입니다. 이 연구에는 Echo가 포함되지 않았습니다. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
-
-[측정 방법 및 데이터](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
-
-## 다른 도구와 비교
-
-오프라인으로 받아쓰고 직접 검토한 녹음으로 목소리를 만들려면 Echo가 적합합니다. 클라우드에서 작업하려면 [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow)를, 구형 Mac에서도 Homebrew로 설치해 로컬에서 받아쓰려면 [FluidVoice](https://github.com/altic-dev/FluidVoice)를 살펴보세요.
-
-| 받아쓰기 서비스 | 오프라인 받아쓰기 |
-|:---|:---|
-| **Echo** | **모델을 다운로드한 후 오프라인 사용 가능** |
-| [Apple Dictation](https://support.apple.com/en-md/guide/mac-help/mh40584/mac) | Mac 기종과 언어에 따라 다름 |
-| [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) | 인터넷 연결 필요 |
-| [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) | 인터넷 연결 필요 |
-| [Superwhisper](https://superwhisper.com/models) | 로컬 모델 선택 |
-| [FluidVoice](https://github.com/altic-dev/FluidVoice) | 로컬 모델 선택 |
+[비교 방법 및 출처](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
 
 <a name="privacy"></a>
 
@@ -101,6 +86,8 @@ git clone https://github.com/iWeslie/Echo.git
 ### 초안 듣기
 
 ![예시 데이터가 표시된 Echo의 영어 화면](../../Docs/Showcase/workspace.png)
+
+![Breeze에서 낭독할 때 감정 선택](../Showcase/styles.png)
 
 긴 녹음은 **Studio** 에서 클립별로 검토한 뒤 학습에 사용할 수 있습니다. 대화 모델을 다운로드하면 같은 목소리로 Mac에서 대화할 수도 있습니다.
 

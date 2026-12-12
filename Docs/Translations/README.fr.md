@@ -65,26 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Quelle est la rapidité de la dictée ?
 
-73 extraits en anglais lus par une seule personne, soit 481 secondes au total. Après préchauffage, le temps médian de transcription de Parakeet était de 118 ms par extrait. La mesure exclut la capture au micro, le chargement du modèle et l’insertion du texte dans l’éditeur.
+Avec le raccourci par défaut, appuyez sur Retour dès que vous relâchez la touche Globe. Lors des sept essais, Echo a renvoyé du texte avant la fin de la dictée. Le délai médian entre la fin de la saisie vocale et le résultat final du moteur était de 378 ms, hors insertion dans l’application. Les barres violettes indiquent le temps jusqu’à la dernière modification dans une autre étude qui ne couvrait pas Echo.
 
-[![Reconnaissance sur l’appareil · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+[![Comparaison et sources · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-En bleu, le temps de calcul du modèle. En violet, une autre étude mesure le délai entre le relâchement de la touche et la dernière modification du texte. Echo ne figurait pas dans cette étude. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
-
-[Méthode et données](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
-
-## Echo et les autres solutions
-
-Choisissez Echo pour dicter hors ligne et créer une voix à partir d’enregistrements que vous avez vérifiés. Si vous préférez travailler dans le cloud, consultez [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow). Pour dicter en local sur un Mac plus ancien avec une installation via Homebrew, consultez [FluidVoice](https://github.com/altic-dev/FluidVoice).
-
-| Service de dictée | Dictée hors ligne |
-|:---|:---|
-| **Echo** | **Fonctionne hors ligne une fois le modèle téléchargé** |
-| [Apple Dictation](https://support.apple.com/en-md/guide/mac-help/mh40584/mac) | Selon le modèle de Mac et la langue |
-| [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) | Connexion Internet requise |
-| [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) | Connexion Internet requise |
-| [Superwhisper](https://superwhisper.com/models) | Choisir un modèle local |
-| [FluidVoice](https://github.com/altic-dev/FluidVoice) | Choisir un modèle local |
+[Comparaison et sources](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
 
 <a name="privacy"></a>
 
@@ -101,6 +86,8 @@ Ajoutez un modèle de synthèse vocale. Dans **Voices → Create Voice**, enregi
 ### Écouter le brouillon
 
 ![Interface d’Echo en anglais avec des données d’exemple](../../Docs/Showcase/workspace.png)
+
+![Choix du ton de lecture dans Breeze](../Showcase/styles.png)
 
 Pour les enregistrements longs, utilisez **Studio** afin de vérifier chaque extrait avant l’entraînement. Vous pouvez aussi utiliser cette voix pour converser en local avec un modèle de dialogue téléchargé sur votre Mac.
 

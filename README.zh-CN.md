@@ -1,11 +1,11 @@
 <p align="center"><img src="Docs/Showcase/icon.png" width="198" alt="Echo 彩色声波图标"></p>
 <h1 align="center">Echo</h1>
 <p align="center">
-  <strong>为 Apple 芯片 Mac 打造的本地听写工具</strong><br>
-  按住地球键（Fn）说话，文字出现在光标处。松开就结束。
+  <strong>在 Mac 上实时听写，断网也能用</strong><br>
+  按住地球键，边说边出字。松手就能按回车。
 </p>
 <p align="center">
-  <a href="#setup">开始使用</a> · <a href="Docs/Dictation.zh-CN.md">听写指南</a> · <a href="#benchmarks">识别耗时</a> · <a href="#privacy">隐私</a> · <a href="Docs/BUILDING.md">从源码构建</a><br>
+  <a href="#setup">开始使用</a> · <a href="Docs/Dictation.zh-CN.md">听写指南</a> · <a href="#benchmarks">听写对比</a> · <a href="#voices">音色工作室</a> · <a href="#privacy">隐私</a> · <a href="Docs/BUILDING.md">从源码构建</a><br>
   <sub>macOS 27 或更高版本 · Apple 芯片 · 开发者预览版</sub>
 </p>
 
@@ -14,33 +14,36 @@
   <a href="Docs/Translations/README.nl.md">Nederlands</a> · <a href="Docs/Translations/README.pl.md">Polski</a> · <a href="Docs/Translations/README.tr.md">Türkçe</a> · <a href="Docs/Translations/README.uk.md">Українська</a> · <a href="Docs/Translations/README.ru.md">Русский</a> · <a href="Docs/Translations/README.ar.md">العربية</a> · <a href="Docs/Translations/README.hi.md">हिन्दी</a> · <a href="Docs/Translations/README.id.md">Bahasa Indonesia</a> · <a href="Docs/Translations/README.vi.md">Tiếng Việt</a> · <a href="Docs/Translations/README.th.md">ไทย</a>
 </sub></p>
 
-[![地球键亮起，句子出现在 Echo 波形上方](Docs/Showcase/dictation.zh-CN.gif)](Docs/Showcase/tour.zh-CN.mp4)
+[![按住地球键时文字逐渐出现，松手后回车键随即亮起](Docs/Showcase/dictation.zh-CN.gif)](Docs/Showcase/tour.zh-CN.mp4)
 
 <p align="center">
   <a href="Docs/Showcase/tour.zh-CN.mp4">▶ 观看 19 秒界面演示</a> · <a href="Docs/Showcase/echo.gif">Echo 动效</a><br>
-  <sub>动效由 Echo 的 Metal 渲染器根据模拟音量生成。界面和视频中的记录均为虚构示例。</sub>
+  <sub>演示使用 Echo 的 Metal 波形、模拟按键和音量，文稿均为虚构示例。</sub>
 </p>
 
-## 在你常用的应用里直接说
+## 松开地球键，直接按回车
 
-**模型下载好，断网也能听写。** 识别在 Mac 上完成，无需注册 Echo 账号、配置云端 API 密钥或订阅服务。
+点进聊天框、备忘录或邮件，按住**地球键**（Fn）说话，文字就会跟着出现在光标处。模型下载好后，断开 Wi-Fi 也能继续听写。无需注册账号、订阅或配置云端 API 密钥。
 
-点进聊天框、备忘录或邮件，按住**地球键**说话，松手就结束。在兼容的 macOS 输入框里，Echo 会直接把文字写到光标处，不占用剪贴板。
+**最后几个字还在处理，也可以先按回车。** 使用默认的长按快捷键时，Echo 会暂存回车和紧随其后的按键，等写入结束再按顺序交给当前应用，最多等约一秒。回车是发送消息还是换行，由应用决定。
 
-![输入场景示意，邮件草稿里写了剪辑意见，聊天框里正在回复朋友](Docs/Showcase/in-apps.zh-CN.png)
+![邮件和聊天输入示意，邮件草稿里写了剪辑意见，聊天框里正在回复朋友](Docs/Showcase/in-apps.zh-CN.png)
 
-*上图为邮件和聊天输入示意。下方截图来自 Echo 的原生界面，使用虚构记录，展示时另加了窗口外框。*
+*上图为输入场景示意。Echo 直接写入兼容的 macOS 输入框，不占用剪贴板。[回车如何暂存，什么时候会超时](Docs/Dictation.zh-CN.md)*
 
-### 找回刚才说过的话
+<a name="benchmarks"></a>
 
-回完消息，想再看一眼早上记下的录音安排？开启听写历史后，打开「听写」，按应用和时间找到那条关于西码头的备忘录。
+## 实时听写有多快？
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="Docs/Showcase/history-dark.zh-CN.png">
-  <img src="Docs/Showcase/history-light.zh-CN.png" alt="中文听写历史，左侧列出备忘录、邮件和聊天记录，右侧打开了约在西码头录音的备忘录" width="100%">
-</picture>
+**7 组测试里，Echo 每次都在话说完前返回了文字。** 将合成语音按正常语速送入引擎，从开始输入到首次返回文字，中位数为 **379 毫秒**。停止输入后，引擎给出最终文字的中位耗时为 **378 毫秒**。这两个数字都不含物理按键和编辑器写入。
 
-部分自定义编辑器可能阻止写入。遇到文字没有出现在光标处的情况，可回到「听写」页查看未写入提示。请避开密码等安全输入框。
+[![Mac 听写对比。Echo 支持离线实时输入和回车暂存。另一项松键到最终写入测试中，Wispr Flow 中位数为 0.69 秒，Typeless 为 2.36 秒。](Docs/Benchmarks/live.zh-CN.svg)](Docs/Benchmarks/MacApps.md)
+
+**和微信输入法、豆包比，断网有什么区别？** Echo 在 Mac 本机识别。[微信输入法](https://wxkeyboardcms-1258476243.file.myqcloud.com/page/article/index/11.html)把语音送到腾讯服务器实时处理，[Typeless](https://www.typeless.com/data-controls) 也依赖云端。[豆包输入法](https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/wave_ime/ime_privacy_policy.html)有云端识别，离线语音包能否使用取决于所装版本。
+
+紫色条形表示 [Voxt 团队实测](https://www.sglang.io/blog/voxt-dictation)的**松键到最后一次写入**时间。该测试没有覆盖 Echo、微信输入法和豆包，缺少同口径数据的位置用横线标出。
+
+[测试方法与产品资料](Docs/Benchmarks/MacApps.md) · [Echo 实时听写数据](Docs/Benchmarks/streaming.csv)
 
 <a name="setup"></a>
 
@@ -57,7 +60,7 @@ git clone https://github.com/iWeslie/Echo.git
 1. **下载两项模型。** 听写先装「语音识别」和「语音活动检测」。按默认 Qwen3 ASR 配置估算，合计约 2.5 GB。首次下载需要联网。
 2. **授权。** 在 macOS「隐私与安全性」里开启麦克风、输入监控和辅助功能，分别用于收音、检测地球键和写入文字。
 3. **选好语言。** 界面默认英语，在 Settings → General 中选择简体中文，重开生效。识别默认支持中文夹英文。纯英语可在「设置 → 听写 → 识别语言」里选择「英文」。
-4. **在文本编辑里试一句。** 新建空白文档，按住地球键说「明天早上七点，咱们在西码头见」，松开后看文字是否出现在光标处。
+4. **在文本编辑里试一句。** 新建空白文档，按住地球键说「明天早上七点，咱们在西码头见」，松开后立即按回车，看看这句话是否写在上一行。
 
 ### 让文字在合适的时候出现
 
@@ -69,44 +72,43 @@ git clone https://github.com/iWeslie/Echo.git
 
 [设置离线听写、修改快捷键和找回未写入的文字](Docs/Dictation.zh-CN.md)
 
-<a name="benchmarks"></a>
-
-## 中文听写有多快？和豆包输入法相比呢？
-
-**Echo 和豆包输入法都能边说边出字。** Echo 在 Mac 上完成识别，下载模型后断网也能用。[雷科技的 Mac 评测](https://www.leikeji.com/article/77175)观察到，豆包输入法在一段口述中显示的文字大约落后两个字。评测没有记录松键后多久完成最后一次修改。
-
-[![Echo 中文录音转写中位数为 334.3 和 608.9 毫秒。另列 Typeless、Wispr Flow、Voxt、VoiceInk 的上屏测试，以及豆包输入法的实时出字表现。](Docs/Benchmarks/mandarin.zh-CN.svg)](Docs/Benchmarks/MacApps.md)
-
-**本地模型怎么选？** 用同一批 167 段中文录音测试，平均每段 2.92 秒。预热后，轻量版 Qwen3 ASR 0.6B 的整段转写中位数为 **334.3 毫秒**，默认的 1.7B 为 **608.9 毫秒**。只看这组录音的转写耗时，轻量版更快。
-
-**松键后要等多久？** 紫色图引用 [Voxt 团队的 150 段中英听写测试](https://www.sglang.io/blog/voxt-dictation)，从松键计时到编辑器最后一次写入。它没有测试 Echo 和豆包。蓝色图只计算模型处理完整录音的耗时，两组数字不能直接排名。
-
-[中文测试方法](Docs/Benchmarks/Mandarin.md) · [匿名耗时数据](Docs/Benchmarks/mandarin.csv) · [应用测试与读图指南](Docs/Benchmarks/MacApps.md) · [英文测试与词错率](Docs/Benchmarks/README.md)
-
-### 断网还能听写吗？
-
-[豆包输入法 Mac 版](https://shurufa.doubao.com/pc)支持方言和中英混输。[隐私政策第 1.2 和 2.3 节](https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/wave_ime/ime_privacy_policy.html)分别说明了离线语音包和云端转写。使用云端转写时，网络状况可能影响等待时间。
-
-| 听写工具 | 断网时能否继续听写 |
-|:---|:---|
-| **Echo** | **下载语音识别和语音活动检测模型后即可离线听写。** |
-| 豆包输入法 · 云端转写 | 需要联网。 |
-| 豆包输入法 · 离线语音包 | 支持的版本下载并启用后可离线使用，请以所用 Mac 版本的设置为准。 |
-| [Typeless](https://www.typeless.com/data-controls) | 云端转写需要联网。 |
-| [Apple 听写](https://support.apple.com/en-md/guide/mac-help/mh40584/mac) | 取决于 Mac 机型和语言。 |
-| [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) | 需要联网。 |
-| [Superwhisper](https://superwhisper.com/models) | 选用本地模型后可以。 |
-| [FluidVoice](https://github.com/altic-dev/FluidVoice) | 选用本地模型后可以。 |
-
 <a name="privacy"></a>
 
 ## Mac 上会留哪些内容？
 
 识别在本机运行。听写历史和调试文字记录是两个独立的开关，默认都打开。想减少留存，请分别关闭「设置 → 听写」里的听写历史和「设置 → 通用 → 高级」里的调试模式。已有文件仍可能留在本机。分享文件前请先检查内容。
 
-## 用自己的声音听一遍草稿
+### 找回刚才说过的话
 
-把西码头的备忘录改成三段旁白，听听哪里该停顿、哪句读着拗口。改几个字，再听一遍。
+想再确认明早几点去西码头？开启听写历史后，打开「听写」，按应用和时间找到那条备忘录。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Docs/Showcase/history-dark.zh-CN.png">
+  <img src="Docs/Showcase/history-light.zh-CN.png" alt="中文听写历史，左侧列出备忘录、邮件和聊天记录，右侧打开了约在西码头录音的备忘录" width="100%">
+</picture>
+
+部分自定义编辑器可能阻止写入。遇到文字没有出现在光标处的情况，可回到「听写」页查看未写入提示。请避开密码等安全输入框。
+
+<a name="voices"></a>
+
+## 本地音色工作室
+
+### 同一句话，换种语气听听
+
+「你就站在船头，正朝我们挥手呢。」这句该念得轻一点，还是带点兴奋？打开「朗读」，选「Breeze · 表现力 → 情绪控制」。先试试「温柔」，再切到「耳语」，听听同一个声音有什么变化。
+
+![朗读界面里的西码头故事，右侧十个彩色情绪选项中已选中「温柔」](Docs/Showcase/styles.zh-CN.png)
+
+### 逐句试听，标出想改的地方
+
+打开「实验室 → 听感复核」，勾选「只播当前句」，点哪句就听哪句。这里给第五句做了标记，提醒自己在钟声过后多留一点停顿。
+
+![听感复核的六句话与波形，第三句处于选中状态，第五句带有修改备注](Docs/Showcase/review.zh-CN.png)
+
+*截图取自 Echo 原生界面，另加窗口外框。文稿为虚构示例，复核波形和时长为模拟数据。*
+
+<details>
+<summary><strong>从一段录音创建音色，听一遍改好的稿子</strong></summary>
 
 **创建音色。** 下载语音合成模型，打开「音色库 → 创建音色」，录制或导入一段你有权使用的清晰人声。给音色起名，逐字填好录音里的原话。用这段参考录音就能试听，无需先训练。
 
@@ -117,6 +119,8 @@ git clone https://github.com/iWeslie/Echo.git
 ![朗读页选中「清晨随笔」音色，准备朗读修改后的西码头故事](Docs/Showcase/workspace.zh-CN.png)
 
 长录音可以先在「工作室」里逐段筛选，再决定是否训练。下载对话模型后，还可以用这个音色在本机对话。
+
+</details>
 
 [从一段录音创建音色，试听改稿前后的区别](Docs/Voices.zh-CN.md)
 
