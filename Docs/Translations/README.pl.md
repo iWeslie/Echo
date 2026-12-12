@@ -56,6 +56,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Wybierz język.** Interfejs jest domyślnie po angielsku. Dostępny jest też chiński uproszczony. Domyślnym językiem rozpoznawania mowy jest chiński. Aby dyktować po angielsku, wybierz Settings → Dictation → Recognition Language → English.
 4. **Wypróbuj w TextEdit.** Otwórz pusty dokument, przytrzymaj Fn i powiedz “Meet me at the west pier.” Puść Fn i sprawdź tekst w miejscu, w którym był kursor.
 
+[Konfiguracja dyktowania i rozwiązywanie problemów (po angielsku)](../Dictation.md)
+
 <a name="benchmarks"></a>
 
 ## Jak szybko działa dyktowanie?
@@ -92,6 +94,8 @@ Dodaj model syntezy mowy. W **Voices → Create Voice** nagraj lub zaimportuj wy
 ![Angielski interfejs Echo z przykładowymi danymi](../../Docs/Showcase/workspace.png)
 
 W przypadku dłuższych nagrań odsłuchaj poszczególne fragmenty w **Studio** przed rozpoczęciem treningu. Możesz też użyć tego głosu do lokalnej rozmowy z pobranym modelem językowym.
+
+[Tworzenie głosu z nagrania (po angielsku)](../Voices.md)
 
 ## Dla programistów
 

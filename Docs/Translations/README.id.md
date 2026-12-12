@@ -56,6 +56,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Pilih bahasa.** Antarmuka awal menggunakan bahasa Inggris dan juga mendukung bahasa Mandarin dengan aksara sederhana. Bahasa pengenalan ucapan awal adalah bahasa Mandarin. Untuk bahasa Inggris, pilih Settings → Dictation → Recognition Language → English.
 4. **Coba di TextEdit.** Buka dokumen kosong, tahan Fn, lalu ucapkan “Meet me at the west pier.” Lepaskan Fn dan periksa teks di posisi kursor.
 
+[Pengaturan dikte dan pemecahan masalah (bahasa Inggris)](../Dictation.md)
+
 <a name="benchmarks"></a>
 
 ## Seberapa cepat dikte di Echo?
@@ -92,6 +94,8 @@ Tambahkan model sintesis suara. Di **Voices → Create Voice**, rekam atau impor
 ![Antarmuka Echo dalam bahasa Inggris dengan data contoh](../../Docs/Showcase/workspace.png)
 
 Untuk rekaman panjang, gunakan **Studio** untuk meninjau tiap klip sebelum pelatihan. Setelah mengunduh model percakapan, Anda juga bisa menggunakan suara tersebut untuk mengobrol secara lokal.
+
+[Membuat suara dari rekaman (bahasa Inggris)](../Voices.md)
 
 ## Untuk pengembang
 

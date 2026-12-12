@@ -10,7 +10,7 @@
   Tieni premuto Fn. Parla nel campo in cui stai scrivendo. Rilascia il tasto per finire.
 </p>
 <p align="center">
-  <a href="#setup">Scarica Echo</a> · <a href="#benchmarks">Latenza</a> · <a href="#privacy">Privacy</a> · <a href="../../Docs/BUILDING.md">Compilare dai sorgenti</a><br>
+  <a href="#setup">Per iniziare</a> · <a href="#benchmarks">Latenza</a> · <a href="#privacy">Privacy</a> · <a href="../../Docs/BUILDING.md">Compilare dai sorgenti</a><br>
   <sub>macOS 27 o successivo · Chip Apple · Anteprima per sviluppatori</sub>
 </p>
 
@@ -30,7 +30,7 @@
 
 **Una volta scaricati i modelli sul Mac, puoi dettare offline.** Il Mac riconosce la tua voce in locale. Non servono un account Echo, una chiave API per servizi cloud o un abbonamento.
 
-Posiziona il cursore in un campo di testo modificabile e tieni premuto **Fn**. Echo scrive direttamente nelle app Mac compatibili senza usare gli appunti. La forma d’onda Echo segue la tua voce e sfuma quando rilasci il tasto.
+Posiziona il cursore in un campo di testo modificabile e tieni premuto **Fn**. Echo scrive direttamente nelle app Mac compatibili senza usare gli appunti. La forma d’onda di Echo segue la tua voce e sfuma quando rilasci il tasto.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/history-dark.png">
@@ -55,6 +55,8 @@ git clone https://github.com/iWeslie/Echo.git
 2. **Concedi le autorizzazioni.** In Privacy e sicurezza di macOS, abilita Microfono, Monitoraggio input e Accessibilità. Queste autorizzazioni permettono a Echo di ascoltarti, rilevare la pressione di Fn e inserire il testo.
 3. **Scegli una lingua.** L’interfaccia si apre in inglese ed è disponibile anche in cinese semplificato. La lingua di riconoscimento iniziale è il cinese. Per dettare in inglese, scegli Settings → Dictation → Recognition Language → English.
 4. **Fai una prova in TextEdit.** Apri un documento vuoto, tieni premuto Fn e di’ “Meet me at the west pier.” Rilascia Fn e controlla il testo nel punto in cui si trova il cursore.
+
+[Configurare la dettatura e risolvere i problemi (in inglese)](../Dictation.md)
 
 <a name="benchmarks"></a>
 
@@ -92,6 +94,8 @@ Aggiungi un modello di sintesi vocale. In **Voices → Create Voice**, registra 
 ![Interfaccia inglese di Echo con dati di esempio](../../Docs/Showcase/workspace.png)
 
 Per le registrazioni più lunghe, usa **Studio** per esaminare le singole clip prima dell’addestramento. Puoi usare la voce anche per conversare in locale con un modello di chat scaricato sul Mac.
+
+[Creare una voce da una registrazione (in inglese)](../Voices.md)
 
 ## Sviluppatori
 

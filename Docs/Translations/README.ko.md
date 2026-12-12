@@ -56,6 +56,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **언어를 선택하세요.** 기본 화면 언어는 영어이며 중국어 간체도 지원합니다. 음성 인식의 기본 언어는 중국어입니다. 영어로 받아쓰려면 Settings → Dictation → Recognition Language → English를 선택하세요.
 4. **TextEdit에서 시험해 보세요.** 빈 문서를 열고 Fn을 누른 채 “Meet me at the west pier.”라고 말하세요. Fn을 놓고 커서 위치에 입력된 내용을 확인하세요.
 
+[받아쓰기 설정 및 문제 해결 (영어)](../Dictation.md)
+
 <a name="benchmarks"></a>
 
 ## 받아쓰기는 얼마나 빠른가요?
@@ -92,6 +94,8 @@ git clone https://github.com/iWeslie/Echo.git
 ![예시 데이터가 표시된 Echo의 영어 화면](../../Docs/Showcase/workspace.png)
 
 긴 녹음은 **Studio** 에서 클립별로 검토한 뒤 학습에 사용할 수 있습니다. 대화 모델을 다운로드하면 같은 목소리로 Mac에서 대화할 수도 있습니다.
+
+[녹음으로 목소리 만들기 (영어)](../Voices.md)
 
 ## 개발자용 정보
 

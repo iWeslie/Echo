@@ -56,6 +56,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Wähle eine Sprache.** Die Oberfläche startet auf Englisch und ist auch auf vereinfachtem Chinesisch verfügbar. Die Spracherkennung ist zunächst auf Chinesisch eingestellt. Für Englisch wähle Settings → Dictation → Recognition Language → English.
 4. **Probiere es in TextEdit aus.** Öffne ein leeres Dokument, halte Fn gedrückt und sage “Meet me at the west pier.” Lass Fn los und prüfe den Text an der Cursorposition.
 
+[Diktieren und Probleme beheben (Englisch)](../Dictation.md)
+
 <a name="benchmarks"></a>
 
 ## Wie schnell ist die Diktierfunktion?
@@ -92,6 +94,8 @@ Füge ein Modell für die Sprachsynthese hinzu. Nimm unter **Voices → Create V
 ![Englische Benutzeroberfläche von Echo mit Beispieldaten](../../Docs/Showcase/workspace.png)
 
 Bei längeren Aufnahmen kannst du unter **Studio** die einzelnen Ausschnitte vor dem Training prüfen. Du kannst die Stimme auch für ein lokales Gespräch mit einem heruntergeladenen Chatmodell verwenden.
+
+[Eine Stimme aus einer Aufnahme erstellen (Englisch)](../Voices.md)
 
 ## Für Entwickler
 

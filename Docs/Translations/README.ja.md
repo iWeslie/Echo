@@ -56,6 +56,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **言語を選びます。** 初期の表示言語は英語で、簡体字中国語にも対応しています。音声認識の初期設定は中国語です。英語で入力するには、Settings → Dictation → Recognition Language → English を選びます。
 4. **TextEditで試します。** 空の書類を開き、Fnを押しながら “Meet me at the west pier.” と話します。Fnを離し、カーソルの位置に入力された文字を確認します。
 
+[音声入力の設定とトラブルシューティング (英語)](../Dictation.md)
+
 <a name="benchmarks"></a>
 
 ## 音声入力の速さは？
@@ -92,6 +94,8 @@ git clone https://github.com/iWeslie/Echo.git
 ![サンプルデータを表示したEchoの英語画面](../../Docs/Showcase/workspace.png)
 
 長い録音は **Studio** でクリップごとに確認してから学習に使えます。チャットモデルをダウンロードすれば、その声でMac上のモデルと会話することもできます。
+
+[録音から声を作る (英語)](../Voices.md)
 
 ## 開発者向け情報
 

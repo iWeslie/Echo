@@ -56,6 +56,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Kies een taal.** De interface opent standaard in het Engels en is ook beschikbaar in het vereenvoudigd Chinees. Spraakherkenning staat aanvankelijk op Chinees. Kies Settings → Dictation → Recognition Language → English om in het Engels te dicteren.
 4. **Probeer het in TextEdit.** Open een leeg document, houd Fn ingedrukt en zeg “Meet me at the west pier.” Laat Fn los en controleer de tekst bij de cursor.
 
+[Dicteren instellen en problemen oplossen (Engels)](../Dictation.md)
+
 <a name="benchmarks"></a>
 
 ## Hoe snel werkt dicteren?
@@ -92,6 +94,8 @@ Voeg een model voor spraaksynthese toe. Maak onder **Voices → Create Voice** e
 ![De Engelse interface van Echo met voorbeeldgegevens](../../Docs/Showcase/workspace.png)
 
 Bij langere opnamen kun je in **Studio** afzonderlijke fragmenten beoordelen voordat je het model traint. Je kunt de stem ook gebruiken voor een lokaal gesprek met een gedownload chatmodel.
+
+[Een stem maken van een opname (Engels)](../Voices.md)
 
 ## Voor ontwikkelaars
 

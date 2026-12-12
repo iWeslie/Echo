@@ -10,7 +10,7 @@
   Hold Fn to speak. Release to finish. Your words appear at the cursor.
 </p>
 <p align="center">
-  <a href="#setup">Get started</a> · <a href="#benchmarks">Latency</a> · <a href="#privacy">Privacy</a> · <a href="Docs/BUILDING.md">Build from source</a><br>
+  <a href="#setup">Get started</a> · <a href="Docs/Dictation.md">Dictation</a> · <a href="#benchmarks">Latency</a> · <a href="#privacy">Privacy</a> · <a href="Docs/BUILDING.md">Build from source</a><br>
   <sub>macOS 27 or later · Apple silicon · Developer preview</sub>
 </p>
 
@@ -56,6 +56,14 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Choose what you speak.** The app opens in English and also supports Simplified Chinese. The default recognizer handles Chinese with English mixed in. For English dictation, choose **Settings → Dictation → Recognition Language → English**.
 4. **Try it in TextEdit.** Open a blank document, hold Fn and say “Meet me at the west pier.” Release Fn and check the text at the cursor.
 
+### Choose when the words appear
+
+Writing a long note? Leave **Insert as You Speak** on to see the sentence take shape. Echo can revise earlier words as it hears more. For a message you want to finish before it appears, choose **After You Finish Speaking**. You can also insert one sentence at a time.
+
+Find these options in **Settings → Dictation → Insert Text**. If you often dictate a person’s name or a project title, add it to **Custom Words**.
+
+[Set up offline dictation, change the shortcut and recover missing text](Docs/Dictation.md)
+
 <a name="benchmarks"></a>
 
 ## How fast does Echo transcribe a clip?
@@ -68,7 +76,7 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## How Echo compares
 
-Echo can read a draft back in your own voice after you dictate it offline. [FluidVoice](https://github.com/altic-dev/FluidVoice) also runs locally and supports macOS 15 or later. [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) offers cloud dictation and translation. The table covers speech recognition only.
+In Echo, you can dictate offline and use **Read Aloud** to listen to a draft in your own voice. [FluidVoice](https://github.com/altic-dev/FluidVoice) also runs locally and supports macOS 15 or later. [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) offers cloud dictation and translation. The table covers speech recognition only.
 
 | Dictation service | Offline dictation |
 |:---|:---|
@@ -87,11 +95,13 @@ Echo can read a draft back in your own voice after you dictate it offline. [Flui
 
 ## Hear your draft in your own voice
 
-Add a speech synthesis model. In **Voices → Create Voice**, name your voice and record or import a clear clip you have permission to use. Enter exactly what the speaker said. In **Read Aloud**, select the voice, type your revised text and press **⌘ Return**.
+Download a speech synthesis model. No training is required to try a reference recording. In **Voices → Create Voice**, name your voice and record or import a clear clip you have permission to use. Enter exactly what the speaker said. In **Read Aloud**, select the voice, type your revised text and press **⌘ Return**.
 
 ![The Fn shortcut in Dictation settings and an edited draft in Read Aloud](Docs/Showcase/workspace.png)
 
 For longer recordings, use **Studio** to review individual clips before training. You can also use the voice in a local conversation with a downloaded chat model.
+
+[Create your first voice and listen to a revised sentence](Docs/Voices.md)
 
 ## Developers
 

@@ -56,6 +56,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Chọn ngôn ngữ.** Giao diện mặc định là tiếng Anh và cũng hỗ trợ tiếng Trung giản thể. Ngôn ngữ nhận dạng mặc định là tiếng Trung. Để dùng tiếng Anh, hãy chọn Settings → Dictation → Recognition Language → English.
 4. **Thử trong TextEdit.** Mở một tài liệu trống, nhấn giữ Fn và nói “Meet me at the west pier.” Thả Fn rồi kiểm tra văn bản tại vị trí con trỏ.
 
+[Thiết lập tính năng đọc chính tả và khắc phục sự cố (tiếng Anh)](../Dictation.md)
+
 <a name="benchmarks"></a>
 
 ## Độ trễ khi nhập bằng giọng nói là bao lâu?
@@ -92,6 +94,8 @@ Thêm mô hình tổng hợp giọng nói. Trong **Voices → Create Voice**, h�
 ![Giao diện tiếng Anh của Echo với dữ liệu mẫu](../../Docs/Showcase/workspace.png)
 
 Với bản ghi dài, hãy dùng **Studio** để kiểm tra từng đoạn trước khi huấn luyện. Khi đã tải mô hình trò chuyện, bạn cũng có thể dùng giọng này để trò chuyện ngay trên máy.
+
+[Tạo giọng nói từ bản ghi âm (tiếng Anh)](../Voices.md)
 
 ## Dành cho nhà phát triển
 

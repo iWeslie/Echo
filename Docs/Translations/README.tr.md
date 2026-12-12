@@ -56,6 +56,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Dil seçin.** Arayüz varsayılan olarak İngilizce açılır ve Basitleştirilmiş Çinceyi de destekler. Konuşma tanıma dili başlangıçta Çincedir. İngilizce için Settings → Dictation → Recognition Language → English yolunu izleyin.
 4. **TextEdit’te deneyin.** Boş bir belge açın, Fn tuşunu basılı tutun ve “Meet me at the west pier.” deyin. Fn tuşunu bırakıp imlecin olduğu yerdeki metni kontrol edin.
 
+[Dikte ayarları ve sorun giderme (İngilizce)](../Dictation.md)
+
 <a name="benchmarks"></a>
 
 ## Dikte ne kadar hızlı?
@@ -92,6 +94,8 @@ Bir konuşma sentezi modeli ekleyin. **Voices → Create Voice** bölümünde ne
 ![Örnek verilerle Echo’nun İngilizce arayüzü](../../Docs/Showcase/workspace.png)
 
 Uzun kayıtlarda eğitimden önce **Studio** ile her bir bölümü gözden geçirin. İndirdiğiniz bir sohbet modeliyle Mac’inizde konuşurken de bu sesi kullanabilirsiniz.
+
+[Kayıttan ses oluşturma (İngilizce)](../Voices.md)
 
 ## Geliştiriciler için
 

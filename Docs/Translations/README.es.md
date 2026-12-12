@@ -56,6 +56,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Elige un idioma.** La interfaz se abre en inglés y también está disponible en chino simplificado. El idioma inicial de reconocimiento es el chino. Para dictar en inglés, elige Settings → Dictation → Recognition Language → English.
 4. **Haz una prueba en TextEdit.** Abre un documento en blanco, mantén pulsada Fn y di “Meet me at the west pier.” Suelta Fn y comprueba el texto en la posición del cursor.
 
+[Configurar el dictado y resolver problemas (en inglés)](../Dictation.md)
+
 <a name="benchmarks"></a>
 
 ## ¿Cuánto tarda el dictado?
@@ -92,6 +94,8 @@ Añade un modelo de síntesis de voz. En **Voices → Create Voice**, graba o im
 ![Interfaz de Echo en inglés con datos de ejemplo](../../Docs/Showcase/workspace.png)
 
 Para grabaciones más largas, usa **Studio** para revisar cada fragmento antes del entrenamiento. También puedes usar la voz en una conversación local con un modelo de chat que hayas descargado.
+
+[Crear una voz a partir de una grabación (en inglés)](../Voices.md)
 
 ## Desarrolladores
 

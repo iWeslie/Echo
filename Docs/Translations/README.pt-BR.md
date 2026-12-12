@@ -56,6 +56,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Escolha um idioma.** A interface abre em inglês e também está disponível em chinês simplificado. O idioma inicial de reconhecimento é o chinês. Para ditar em inglês, escolha Settings → Dictation → Recognition Language → English.
 4. **Faça um teste no Editor de Texto (TextEdit).** Abra um documento em branco, mantenha Fn pressionada e diga “Meet me at the west pier.” Solte Fn e confira o texto na posição do cursor.
 
+[Configurar o ditado e resolver problemas (em inglês)](../Dictation.md)
+
 <a name="benchmarks"></a>
 
 ## Qual é a velocidade do ditado?
@@ -92,6 +94,8 @@ Adicione um modelo de síntese de voz. Em **Voices → Create Voice**, grave ou 
 ![Interface do Echo em inglês com dados de exemplo](../../Docs/Showcase/workspace.png)
 
 Para gravações mais longas, use o **Studio** para revisar cada trecho antes do treinamento. Você também pode usar a voz em uma conversa local com um modelo de chat baixado no Mac.
+
+[Criar uma voz a partir de uma gravação (em inglês)](../Voices.md)
 
 ## Para desenvolvedores
 

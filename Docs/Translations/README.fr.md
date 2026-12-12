@@ -56,6 +56,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Choisissez une langue.** L’interface s’ouvre en anglais et est également disponible en chinois simplifié. La reconnaissance vocale est réglée initialement sur le chinois. Pour dicter en anglais, choisissez Settings → Dictation → Recognition Language → English.
 4. **Faites un essai dans TextEdit.** Ouvrez un document vierge, maintenez Fn enfoncée et dites “Meet me at the west pier.” Relâchez Fn et vérifiez le texte à l’emplacement du curseur.
 
+[Configurer la dictée et résoudre les problèmes (en anglais)](../Dictation.md)
+
 <a name="benchmarks"></a>
 
 ## Quelle est la rapidité de la dictée ?
@@ -92,6 +94,8 @@ Ajoutez un modèle de synthèse vocale. Dans **Voices → Create Voice**, enregi
 ![Interface d’Echo en anglais avec des données d’exemple](../../Docs/Showcase/workspace.png)
 
 Pour les enregistrements longs, utilisez **Studio** afin de vérifier chaque extrait avant l’entraînement. Vous pouvez aussi utiliser cette voix pour converser en local avec un modèle de dialogue téléchargé sur votre Mac.
+
+[Créer une voix à partir d’un enregistrement (en anglais)](../Voices.md)
 
 ## Développeurs
 
