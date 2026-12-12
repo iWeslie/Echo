@@ -12,6 +12,10 @@
 
 **Scope.** The [LibriSpeech sample](https://huggingface.co/datasets/hf-internal-testing/librispeech_asr_dummy) contains 481 seconds of clean read English from a single speaker across three chapters. The mean clip length was 6.59 seconds. This is a small sanity check. It says little about other accents, conversational speech, Mandarin, mixed languages or background noise. It does not measure a cloud service. The original reports did not record the host chip, memory or OS version. Compare models within this run only.
 
+The model calls for all 73 recordings took 9.5 seconds in total for Parakeet, 75.8 seconds for Whisper Turbo and 117.5 seconds for Whisper Large. These totals exclude time between calls. The [Mac app comparison](MacApps.md) explains the separate study under the blue bars.
+
+![Times and normalized word error rates for the three English models, followed by published app timings](english.svg)
+
 ## Measurement
 
 - The [runner](https://github.com/iWeslie/Echo/blob/50d9eb50052f113b2eeaa352e8ad24ce53c5e63f/Tools/asr_english_check.py#L90-L131) loaded each model, warmed it with the first clip and timed one call to `models.transcribe` per complete 16 kHz mono clip using a monotonic clock. The first clip is included in the sample. The app’s default Qwen model was outside this comparison.

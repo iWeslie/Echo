@@ -11,6 +11,8 @@ Echo transcribed the same 167 Chinese speech clips with two 8-bit Qwen3 ASR mode
 
 ![Chinese speech recognition times for the two Qwen3 ASR models](mandarin.svg)
 
+Adding just the timed calls gives 65.3 seconds for the smaller model and 111.6 seconds for the larger one. The [app comparison](MacApps.md) explains the separate release-to-insertion study and [Leikeji’s live Doubao test](https://www.leikeji.com/article/77175).
+
 The [benchmark runner](https://github.com/iWeslie/Echo/blob/50d9eb50052f113b2eeaa352e8ad24ce53c5e63f/Tools/asr_model_bench.py#L53-L80) loaded each model in a fresh process and warmed it up once with the first clip. It then timed one call to `models.transcribe` per complete 16 kHz clip, including the first. Microphone capture, model loading, silence detection and delivery to the editor are outside the timer.
 
 The original reports did not record the chip, memory or OS version. Compare the two models only within this run. The [English test](README.md) used different audio. Neither test measures the time between releasing a key and seeing text in an editor.
@@ -22,6 +24,8 @@ The [CSV](mandarin.csv) contains only durations in milliseconds, sorted independ
 2026 年 11 月，Echo 用两个 8 位 Qwen3 ASR 模型分别转写同一批 167 段中文真人录音，总长 488.29 秒，平均每段约 2.92 秒。两个模型都完成了全部录音的转写。另测的 44 段合成语音未计入。
 
 ![两个千问模型的中文转写耗时中位数和第 95 百分位](mandarin.zh-CN.svg)
+
+把每段录音的模型调用时间相加，0.6B 累计为 65.3 秒，1.7B 为 111.6 秒。[读图指南](MacApps.md)介绍了下方的应用上屏测试和[豆包实时出字评测](https://www.leikeji.com/article/77175)。
 
 [测试脚本](https://github.com/iWeslie/Echo/blob/50d9eb50052f113b2eeaa352e8ad24ce53c5e63f/Tools/asr_model_bench.py#L53-L80)在两个独立进程中分别加载模型，用第一段录音预热一次，再从第一段开始逐段计时。计时范围仅限对每段完整的 16 kHz 音频调用一次 `models.transcribe`，不含录音、模型加载、静音检测或编辑器写入。
 

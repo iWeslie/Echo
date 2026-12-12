@@ -1,22 +1,85 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="418" viewBox="0 0 1200 418" role="img">
-<title>中文语音识别 · 每段转写耗时中位数</title>
-<rect x="1" y="1" width="1198" height="416" rx="28" fill="#ffffff" stroke="#dce5ef" stroke-width="2"/>
-<g font-family="Inter, -apple-system, system-ui, sans-serif" fill="#18212e">
-<text x="44" y="66" font-size="35" font-weight="650">中文语音识别</text>
-<text x="44" y="108" font-size="22" fill="#506176">同一批 167 段真人录音 · 模型已预热 · 不含录音与文字写入</text>
-<path d="M44 140 H1156" stroke="#dce5ef"/>
-<text x="328" y="184" font-size="21" fill="#506176">每段转写耗时中位数</text>
-<text x="1156" y="184" font-size="21" fill="#506176" text-anchor="end">第 95 百分位</text>
-<text x="44" y="239" font-size="25" font-weight="550">Qwen3 ASR 0.6B</text>
-<rect x="328" y="220" width="472" height="18" rx="9" fill="#eaf0f6"/>
-<rect x="328" y="220" width="259.14" height="18" rx="9" fill="#2875ee"/>
-<text x="960" y="239" text-anchor="end" font-size="25">334.3 ms</text>
-<text x="1156" y="239" text-anchor="end" font-size="25">706.7 ms</text>
-<text x="44" y="307" font-size="25" font-weight="550">Qwen3 ASR 1.7B</text>
-<rect x="328" y="288" width="472" height="18" rx="9" fill="#eaf0f6"/>
-<rect x="328" y="288" width="472.00" height="18" rx="9" fill="#2875ee"/>
-<text x="960" y="307" text-anchor="end" font-size="25">608.9 ms</text>
-<text x="1156" y="307" text-anchor="end" font-size="25">1,195.4 ms</text>
-<path d="M44 342 H1156" stroke="#dce5ef"/>
-<text x="44" y="386" font-size="21" fill="#506176">条形越短，转写越快。每段录音平均约 2.92 秒。</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1132" viewBox="0 0 1280 1132" role="img">
+<title>Echo  /  中文听写</title><desc>本地模型转写耗时与另一项Mac 应用上屏测试。</desc>
+<g font-family="-apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif">
+<rect x="1" y="1" width="1278.00" height="339" rx="30" fill="#ffffff" stroke="#dae4f1" stroke-width="2"/>
+<text x="44" y="60" text-anchor="start" font-size="36" font-weight="680" fill="#172338">Echo  /  中文听写</text>
+<text x="1236" y="58" text-anchor="end" font-size="22" font-weight="650" fill="#1464d9">本机模型实测</text>
+<text x="44" y="105" text-anchor="start" font-size="23" font-weight="450" fill="#475972">167 段录音，平均 2.92 秒  ·  模型已预热  ·  整段转写，不含收音与写入</text>
+<path d="M44 132h1192" stroke="#dae4f1" stroke-width="2"/>
+<text x="44" y="175" text-anchor="start" font-size="22" font-weight="450" fill="#475972">本地模型</text>
+<text x="364" y="175" text-anchor="start" font-size="22" font-weight="450" fill="#475972">每段转写耗时</text>
+<text x="862" y="175" text-anchor="end" font-size="22" font-weight="500" fill="#475972">中位数</text>
+<text x="1062" y="175" text-anchor="end" font-size="22" font-weight="500" fill="#475972">P95</text>
+<text x="1236" y="175" text-anchor="end" font-size="22" font-weight="500" fill="#475972">累计</text>
+<text x="44" y="234" text-anchor="start" font-size="24" font-weight="560" fill="#172338">Qwen3 ASR 0.6B</text>
+<rect x="364" y="216" width="344.00" height="17" rx="8.5" fill="#e8eff9" stroke="none" stroke-width="2"/>
+<rect x="364" y="216" width="188.86" height="17" rx="8.5" fill="#2777eb" stroke="none" stroke-width="2"/>
+<text x="862" y="234" text-anchor="end" font-size="24" font-weight="630" fill="#1464d9">334.3 ms</text>
+<text x="1062" y="234" text-anchor="end" font-size="24" font-weight="500" fill="#172338">706.7 ms</text>
+<text x="1236" y="234" text-anchor="end" font-size="24" font-weight="500" fill="#172338">65.3 s</text>
+<text x="44" y="299" text-anchor="start" font-size="24" font-weight="560" fill="#172338">Qwen3 ASR 1.7B</text>
+<rect x="364" y="281" width="344.00" height="17" rx="8.5" fill="#e8eff9" stroke="none" stroke-width="2"/>
+<rect x="364" y="281" width="344.00" height="17" rx="8.5" fill="#2777eb" stroke="none" stroke-width="2"/>
+<text x="862" y="299" text-anchor="end" font-size="24" font-weight="630" fill="#1464d9">608.9 ms</text>
+<text x="1062" y="299" text-anchor="end" font-size="24" font-weight="500" fill="#172338">1,195.4 ms</text>
+<text x="1236" y="299" text-anchor="end" font-size="24" font-weight="500" fill="#172338">111.6 s</text>
+<rect x="1" y="361" width="1278.00" height="542" rx="30" fill="#faf9ff" stroke="#e2dff4" stroke-width="2"/>
+<text x="44" y="420" text-anchor="start" font-size="34" font-weight="670" fill="#172338">Mac 应用  /  从松键到最后一次写入</text>
+<text x="1236" y="418" text-anchor="end" font-size="22" font-weight="650" fill="#6040c6">另一组测试，计时范围不同</text>
+<text x="44" y="464" text-anchor="start" font-size="23" font-weight="450" fill="#475972">SGLang Omni 团队  ·  普通话 83 段、英文 67 段合并统计  ·  未测试 Echo 和豆包输入法</text>
+<path d="M44 489h1192" stroke="#dae4f1" stroke-width="2"/>
+<text x="44" y="530" text-anchor="start" font-size="22" font-weight="450" fill="#475972">应用</text>
+<text x="264" y="530" text-anchor="start" font-size="22" font-weight="450" fill="#475972">配置</text>
+<text x="538" y="530" text-anchor="start" font-size="22" font-weight="450" fill="#475972">中位数至 P95</text>
+<text x="1062" y="530" text-anchor="end" font-size="22" font-weight="500" fill="#475972">中位数</text>
+<text x="1236" y="530" text-anchor="end" font-size="22" font-weight="500" fill="#475972">P95</text>
+<text x="44" y="584" text-anchor="start" font-size="25" font-weight="590" fill="#172338">Voxt</text>
+<text x="264" y="584" text-anchor="start" font-size="24" font-weight="450" fill="#475972">仅识别</text>
+<rect x="538" y="573" width="380.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="546.97" y="571" width="5.52" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<rect x="550.49" y="565" width="4.00" height="20" rx="2" fill="#6040c6" stroke="none" stroke-width="2"/>
+<circle cx="546.97" cy="575" r="8" fill="#6040c6"/>
+<text x="1062" y="584" text-anchor="end" font-size="25" font-weight="630" fill="#6040c6">0.13 s</text>
+<text x="1236" y="584" text-anchor="end" font-size="25" font-weight="500" fill="#172338">0.21 s</text>
+<text x="44" y="639" text-anchor="start" font-size="25" font-weight="590" fill="#172338">Wispr Flow</text>
+<text x="264" y="639" text-anchor="start" font-size="24" font-weight="450" fill="#475972">云端</text>
+<rect x="538" y="628" width="380.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="585.61" y="626" width="26.91" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<rect x="610.52" y="620" width="4.00" height="20" rx="2" fill="#6040c6" stroke="none" stroke-width="2"/>
+<circle cx="585.61" cy="630" r="8" fill="#6040c6"/>
+<text x="1062" y="639" text-anchor="end" font-size="25" font-weight="630" fill="#6040c6">0.69 s</text>
+<text x="1236" y="639" text-anchor="end" font-size="25" font-weight="500" fill="#172338">1.08 s</text>
+<text x="44" y="694" text-anchor="start" font-size="25" font-weight="590" fill="#172338">Voxt</text>
+<text x="264" y="694" text-anchor="start" font-size="24" font-weight="450" fill="#475972">本地 Qwen3-4B</text>
+<rect x="538" y="683" width="380.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="592.51" y="681" width="50.37" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<rect x="640.88" y="675" width="4.00" height="20" rx="2" fill="#6040c6" stroke="none" stroke-width="2"/>
+<circle cx="592.51" cy="685" r="8" fill="#6040c6"/>
+<text x="1062" y="694" text-anchor="end" font-size="25" font-weight="630" fill="#6040c6">0.79 s</text>
+<text x="1236" y="694" text-anchor="end" font-size="25" font-weight="500" fill="#172338">1.52 s</text>
+<text x="44" y="749" text-anchor="start" font-size="25" font-weight="590" fill="#172338">VoiceInk</text>
+<text x="264" y="749" text-anchor="start" font-size="24" font-weight="450" fill="#475972">本地 Qwen3-4B</text>
+<rect x="538" y="738" width="380.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="674.62" y="736" width="64.86" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<rect x="737.48" y="730" width="4.00" height="20" rx="2" fill="#6040c6" stroke="none" stroke-width="2"/>
+<circle cx="674.62" cy="740" r="8" fill="#6040c6"/>
+<text x="1062" y="749" text-anchor="end" font-size="25" font-weight="630" fill="#6040c6">1.98 s</text>
+<text x="1236" y="749" text-anchor="end" font-size="25" font-weight="500" fill="#172338">2.92 s</text>
+<text x="44" y="804" text-anchor="start" font-size="25" font-weight="590" fill="#172338">Typeless</text>
+<text x="264" y="804" text-anchor="start" font-size="24" font-weight="450" fill="#475972">云端</text>
+<rect x="538" y="793" width="380.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="700.84" y="791" width="192.51" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<rect x="891.35" y="785" width="4.00" height="20" rx="2" fill="#6040c6" stroke="none" stroke-width="2"/>
+<circle cx="700.84" cy="795" r="8" fill="#6040c6"/>
+<text x="1062" y="804" text-anchor="end" font-size="25" font-weight="630" fill="#6040c6">2.36 s</text>
+<text x="1236" y="804" text-anchor="end" font-size="25" font-weight="500" fill="#172338">5.15 s</text>
+<path d="M44 834h1192" stroke="#dae4f1" stroke-width="2"/>
+<text x="44" y="877" text-anchor="start" font-size="22" font-weight="450" fill="#475972">Voxt 开发团队于 2026 年 12 月 9 日发布。仅在本组内比较应用。</text>
+<rect x="1" y="924" width="1278.00" height="207" rx="30" fill="#f5fbfb" stroke="#cfe5e6" stroke-width="2"/>
+<text x="44" y="980" text-anchor="start" font-size="30" font-weight="650" fill="#172338">说话时，文字什么时候出现？</text>
+<text x="1236" y="978" text-anchor="end" font-size="22" font-weight="650" fill="#146e70">中文实时输入</text>
+<text x="44" y="1038" text-anchor="start" font-size="25" font-weight="590" fill="#172338">Echo</text>
+<text x="264" y="1038" text-anchor="start" font-size="23" font-weight="450" fill="#475972">「边说边输入」在 Mac 上实时出字，可根据后文修正前面的词，断网可用。</text>
+<text x="44" y="1092" text-anchor="start" font-size="25" font-weight="590" fill="#172338">豆包输入法</text>
+<text x="264" y="1092" text-anchor="start" font-size="23" font-weight="450" fill="#475972">雷科技观察到实时文字约落后口述两个字，未报告松键到最终写入的耗时。</text>
 </g></svg>
