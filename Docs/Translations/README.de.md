@@ -27,6 +27,12 @@
 
 Setze den Cursor in ein bearbeitbares Textfeld und halte **Fn** gedrückt. Echo schreibt direkt in kompatible Mac-Apps, ohne die Zwischenablage zu verwenden. Die Wellenform folgt deiner Stimme und verblasst, wenn du die Taste loslässt.
 
+![Illustration mit diktierten Entwürfen für E-Mail und Chat](../../Docs/Showcase/in-apps.png)
+
+*Illustration mit diktierten Entwürfen für E-Mail und Chat*
+
+### Diktatverlauf
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/history-dark.png">
   <img src="../../Docs/Showcase/history-light.png" alt="Englische Benutzeroberfläche von Echo mit Beispieldaten" width="100%">
@@ -51,6 +57,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Wähle eine Sprache.** Die Oberfläche startet auf Englisch und ist auch auf vereinfachtem Chinesisch verfügbar. Die Spracherkennung ist zunächst auf Chinesisch eingestellt. Für Englisch wähle Settings → Dictation → Recognition Language → English.
 4. **Probiere es in TextEdit aus.** Öffne ein leeres Dokument, halte Fn gedrückt und sage “Meet me at the west pier.” Lass Fn los und prüfe den Text an der Cursorposition.
 
+![Erkennungssprache, Einfügemodus und eigene Wörter](../../Docs/Showcase/recognition.png)
+
 [Diktieren und Probleme beheben (Englisch)](../Dictation.md)
 
 <a name="benchmarks"></a>
@@ -60,6 +68,8 @@ git clone https://github.com/iWeslie/Echo.git
 73 englische Audioclips von derselben vorlesenden Person, insgesamt 481 Sekunden. Nach dem Aufwärmen lag die Transkriptionszeit von Parakeet im Median bei 118 ms pro Clip. Die Messung schließt die Mikrofonaufnahme, das Laden des Modells und das Einfügen im Editor aus.
 
 [![Spracherkennung auf dem Gerät · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+
+Blau zeigt die Rechenzeit der Modelle. Violett zeigt eine separate Messung vom Loslassen der Taste bis zur letzten Textänderung. Echo war an diesem Test nicht beteiligt. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
 
 [Methode und Daten](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
 
@@ -85,6 +95,10 @@ Nach der Einrichtung läuft die Spracherkennung lokal. Der Diktatverlauf und die
 ## Hör dir deinen Entwurf mit deiner eigenen Stimme an
 
 Füge ein Modell für die Sprachsynthese hinzu. Nimm unter **Voices → Create Voice** eine klare Sprachprobe auf oder importiere eine Aufnahme, die du verwenden darfst. Gib der Stimme einen Namen und schreibe den genauen Wortlaut der Aufnahme auf. Wähle die Stimme unter **Read Aloud**, gib deinen überarbeiteten Text ein und starte die Wiedergabe.
+
+<p align="center"><img src="../../Docs/Showcase/create-voice.png" width="600" alt="Eine Stimme aus einer Aufnahme und dem zugehörigen Text erstellen"></p>
+
+### Den Entwurf vorlesen lassen
 
 ![Englische Benutzeroberfläche von Echo mit Beispieldaten](../../Docs/Showcase/workspace.png)
 

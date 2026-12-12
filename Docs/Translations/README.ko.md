@@ -27,6 +27,12 @@
 
 편집할 수 있는 입력란에 커서를 놓고 **Fn** 키를 누른 채 말하세요. Echo는 클립보드를 사용하지 않고 호환되는 Mac 앱에 직접 글자를 입력합니다. Echo 파형이 목소리에 따라 움직이다가 키를 놓으면 서서히 사라집니다.
 
+![메일과 채팅창에 받아쓰는 예시 그림](../../Docs/Showcase/in-apps.png)
+
+*메일과 채팅창에 받아쓰는 예시 그림*
+
+### 받아쓰기 기록
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/history-dark.png">
   <img src="../../Docs/Showcase/history-light.png" alt="예시 데이터가 표시된 Echo의 영어 화면" width="100%">
@@ -51,6 +57,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **언어를 선택하세요.** 기본 화면 언어는 영어이며 중국어 간체도 지원합니다. 음성 인식의 기본 언어는 중국어입니다. 영어로 받아쓰려면 Settings → Dictation → Recognition Language → English를 선택하세요.
 4. **TextEdit에서 시험해 보세요.** 빈 문서를 열고 Fn을 누른 채 “Meet me at the west pier.”라고 말하세요. Fn을 놓고 커서 위치에 입력된 내용을 확인하세요.
 
+![인식 언어와 입력 시점, 사용자 단어 설정](../../Docs/Showcase/recognition.png)
+
 [받아쓰기 설정 및 문제 해결 (영어)](../Dictation.md)
 
 <a name="benchmarks"></a>
@@ -60,6 +68,8 @@ git clone https://github.com/iWeslie/Echo.git
 한 사람이 영어로 낭독한 음성 클립 73개를 사용했으며 전체 길이는 481초입니다. 예열 후 Parakeet의 클립당 전사 시간 중앙값은 118밀리초였습니다. 마이크 녹음, 모델 로드, 편집기에 텍스트를 입력하는 시간은 측정에서 제외했습니다.
 
 [![기기 내 음성 인식 · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+
+파란색은 모델 처리 시간입니다. 보라색은 키를 놓은 뒤 텍스트가 마지막으로 바뀔 때까지 걸린 시간을 측정한 별도 연구입니다. 이 연구에는 Echo가 포함되지 않았습니다. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
 
 [측정 방법 및 데이터](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
 
@@ -85,6 +95,10 @@ git clone https://github.com/iWeslie/Echo.git
 ## 내 목소리로 초안 들어 보기
 
 음성 합성 모델을 추가하세요. **Voices → Create Voice** 에서 사용 권한이 있는 깨끗한 음성을 녹음하거나 불러오세요. 목소리에 이름을 붙이고 녹음에서 말한 내용을 그대로 입력하세요. **Read Aloud** 에서 이 목소리를 선택한 뒤 수정한 글을 입력하고 재생하세요.
+
+<p align="center"><img src="../../Docs/Showcase/create-voice.png" width="600" alt="녹음과 일치하는 텍스트로 음성 만들기"></p>
+
+### 초안 듣기
 
 ![예시 데이터가 표시된 Echo의 영어 화면](../../Docs/Showcase/workspace.png)
 

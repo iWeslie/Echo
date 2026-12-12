@@ -27,6 +27,12 @@
 
 Letakkan kursor di kolom yang bisa diedit, lalu tahan **Fn**. Echo memasukkan teks langsung ke aplikasi Mac yang kompatibel tanpa menggunakan papan klip. Gelombang Echo mengikuti suara Anda dan memudar saat tombol dilepas.
 
+![Ilustrasi dikte di surel dan obrolan](../../Docs/Showcase/in-apps.png)
+
+*Ilustrasi dikte di surel dan obrolan*
+
+### Riwayat dikte
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/history-dark.png">
   <img src="../../Docs/Showcase/history-light.png" alt="Antarmuka Echo dalam bahasa Inggris dengan data contoh" width="100%">
@@ -51,6 +57,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Pilih bahasa.** Antarmuka awal menggunakan bahasa Inggris dan juga mendukung bahasa Mandarin dengan aksara sederhana. Bahasa pengenalan ucapan awal adalah bahasa Mandarin. Untuk bahasa Inggris, pilih Settings → Dictation → Recognition Language → English.
 4. **Coba di TextEdit.** Buka dokumen kosong, tahan Fn, lalu ucapkan “Meet me at the west pier.” Lepaskan Fn dan periksa teks di posisi kursor.
 
+![Bahasa pengenalan, waktu penyisipan, dan kosakata khusus](../../Docs/Showcase/recognition.png)
+
 [Pengaturan dikte dan pemecahan masalah (bahasa Inggris)](../Dictation.md)
 
 <a name="benchmarks"></a>
@@ -60,6 +68,8 @@ git clone https://github.com/iWeslie/Echo.git
 73 klip berbahasa Inggris yang dibacakan oleh satu orang, dengan durasi total 481 detik. Setelah pemanasan, median waktu transkripsi Parakeet adalah 118 milidetik per klip. Pengukuran ini tidak mencakup perekaman melalui mikrofon, pemuatan model, atau penyisipan teks ke editor.
 
 [![Pengenalan ucapan di perangkat · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+
+Grafik biru menunjukkan waktu pemrosesan model. Grafik ungu berasal dari studi terpisah yang mengukur waktu sejak tombol dilepas hingga perubahan teks terakhir. Studi itu tidak mencakup Echo. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
 
 [Metode dan data](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
 
@@ -85,6 +95,10 @@ Setelah penyiapan, pengenalan ucapan berjalan di Mac. Riwayat dikte dan pencatat
 ## Dengarkan draf dengan suara Anda sendiri
 
 Tambahkan model sintesis suara. Di **Voices → Create Voice**, rekam atau impor klip suara jernih yang boleh Anda gunakan. Beri nama suara tersebut dan ketik persis apa yang diucapkan dalam rekaman. Pilih suara itu di **Read Aloud**, masukkan teks yang telah Anda revisi, lalu putar.
+
+<p align="center"><img src="../../Docs/Showcase/create-voice.png" width="600" alt="Membuat suara dari rekaman dan transkripnya"></p>
+
+### Dengarkan draf
 
 ![Antarmuka Echo dalam bahasa Inggris dengan data contoh](../../Docs/Showcase/workspace.png)
 

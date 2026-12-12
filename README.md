@@ -27,14 +27,18 @@
 
 Click in a message, note or email. Hold the **Globe key** to speak, then release it to finish. Echo types directly into compatible text fields across macOS and leaves your clipboard untouched.
 
-Switch from Notes to Mail and keep dictating. With history on, you can reopen the note about the ferry even after you’ve sent the email.
+![Illustration of an email about a film edit and a half-written chat reply at the cursor](Docs/Showcase/in-apps.png)
+
+*Illustration with sample drafts. The Echo screenshots below use fictional records and added window frames.*
+
+### Find the note you dictated earlier
+
+You’ve sent the email and replied to a message. Where did you put the instructions for tomorrow’s recording? With history on, open **Dictation** and look for the entry from Notes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Docs/Showcase/history-dark.png">
   <img src="Docs/Showcase/history-light.png" alt="English dictation history with a note about recording the first ferry and sample messages from other apps" width="100%">
 </picture>
-
-*The screenshots show Echo’s Mac interface with fictional entries and an added window frame.*
 
 Some custom editors may block insertion. If a sentence goes missing, look for the recovery banner in **Dictation**. Avoid password fields.
 
@@ -61,23 +65,25 @@ Writing a long note? Leave **Insert as You Speak** on to see the sentence take s
 
 Find these options in **Settings → Dictation → Insert Text**. If you often dictate a person’s name or a project title, add it to **Custom Words**.
 
+![Recognition settings with English, Insert as You Speak and West Pier in Custom Words](Docs/Showcase/recognition.png)
+
 [Set up offline dictation, change the shortcut and recover missing text](Docs/Dictation.md)
 
 <a name="benchmarks"></a>
 
-## How fast is English recognition?
+## How fast is dictation?
 
-On 73 English clips from one reader, Parakeet took a median of **118 ms** to transcribe a complete clip. The clips averaged 6.59 seconds. All three models ran locally after warm-up.
+**Parakeet took a median of 118 ms per English clip in Echo.** We tested 73 recordings from one reader, averaging 6.59 seconds each. Parakeet also had the lowest word error rate of the three local models in this test.
 
-[![Median transcription time per clip for Parakeet 118 ms, Whisper Large v3 Turbo 1,015 ms and Whisper Large v3 1,562 ms](Docs/Benchmarks/english.svg)](Docs/Benchmarks/README.md)
+[![Echo median model time for Parakeet 118 ms, Whisper Large v3 Turbo 1,015 ms and Whisper Large v3 1,562 ms. Separate app study with Voxt, VoiceInk, Wispr Flow and Typeless.](Docs/Benchmarks/english.svg)](Docs/Benchmarks/MacApps.md)
 
-The timer excludes recording, model loading and insertion into the editor. It cannot tell you how soon you’ll see text after releasing the key.
+**What about Typeless?** The [Voxt team’s Mac test](https://www.sglang.io/blog/voxt-dictation) measured the wait from key release to the last edit. Across 150 Mandarin and English clips, the median was **2.36 s for Typeless** and **0.69 s for Wispr Flow**. The study didn’t include Echo. Our blue bars measure only the time a warmed model takes to process a complete clip. Compare results within each panel.
 
-[English results and word error rates](Docs/Benchmarks/README.md) · [CSV](Docs/Benchmarks/english.csv) · [Chinese results](Docs/Benchmarks/Mandarin.md)
+[Local results and word errors](Docs/Benchmarks/README.md) · [CSV](Docs/Benchmarks/english.csv) · [App study and timing definitions](Docs/Benchmarks/MacApps.md) · [Chinese results](Docs/Benchmarks/Mandarin.md)
 
-## Echo and Typeless on a Mac
+### Can I dictate without Wi-Fi?
 
-**Echo runs recognition on your Mac.** Once you have the models, you can keep dictating on a flight or a train without Wi-Fi. [Typeless](https://www.typeless.com/data-controls) processes speech and context in the cloud. Connection quality can affect how long you wait for a result. We haven’t measured the two apps side by side.
+After you download the models, **Echo works offline**. [Typeless](https://www.typeless.com/data-controls) processes speech and context in the cloud. A slow connection can add to the wait.
 
 | Dictation tool | Can I dictate offline? |
 |:---|:---|
@@ -98,9 +104,11 @@ The timer excludes recording, model loading and insertion into the editor. It ca
 
 The note about the first ferry is now a three-paragraph story. Listen for where you’d take a breath, change a line and play it again.
 
-1. Download a speech synthesis model. In **Voices → Create Voice**, record or import a clear clip you have permission to use.
-2. Name the voice and enter exactly what the speaker said. You can try it without training.
-3. In **Read Aloud**, select the voice, enter the revised draft and press **⌘ Return**.
+**Create a voice.** Download a speech synthesis model. In **Voices → Create Voice**, record or import a clear clip you have permission to use. Name the voice and enter exactly what the speaker said. You can try it without training.
+
+<p align="center"><img src="Docs/Showcase/create-voice.png" width="600" alt="Create Voice with a sample recording called west-pier.wav and its matching transcript"></p>
+
+**Listen to the rewrite.** In **Read Aloud**, choose your voice (here, *Morning notes*), enter the revised draft and press **⌘ Return**.
 
 ![A revised draft in Read Aloud with the Morning notes voice selected](Docs/Showcase/workspace.png)
 

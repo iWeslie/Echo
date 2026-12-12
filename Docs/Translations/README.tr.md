@@ -27,6 +27,12 @@
 
 İmleci düzenlenebilir bir metin alanına getirin ve **Fn** tuşunu basılı tutun. Echo, panoyu kullanmadan metni doğrudan uyumlu Mac uygulamalarına yazar. Echo dalgası sesinize göre hareket eder ve tuşu bıraktığınızda yavaşça kaybolur.
 
+![E-posta ve sohbet alanlarında dikte örneği](../../Docs/Showcase/in-apps.png)
+
+*E-posta ve sohbet alanlarında dikte örneği*
+
+### Dikte geçmişi
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/history-dark.png">
   <img src="../../Docs/Showcase/history-light.png" alt="Örnek verilerle Echo’nun İngilizce arayüzü" width="100%">
@@ -51,6 +57,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Dil seçin.** Arayüz varsayılan olarak İngilizce açılır ve Basitleştirilmiş Çinceyi de destekler. Konuşma tanıma dili başlangıçta Çincedir. İngilizce için Settings → Dictation → Recognition Language → English yolunu izleyin.
 4. **TextEdit’te deneyin.** Boş bir belge açın, Fn tuşunu basılı tutun ve “Meet me at the west pier.” deyin. Fn tuşunu bırakıp imlecin olduğu yerdeki metni kontrol edin.
 
+![Tanıma dili, metin ekleme zamanı ve özel sözcükler](../../Docs/Showcase/recognition.png)
+
 [Dikte ayarları ve sorun giderme (İngilizce)](../Dictation.md)
 
 <a name="benchmarks"></a>
@@ -60,6 +68,8 @@ git clone https://github.com/iWeslie/Echo.git
 Aynı kişinin İngilizce okuduğu 73 ses kaydı toplam 481 saniye sürdü. Isınma sonrasında Parakeet’in kayıt başına metne dönüştürme süresinin medyanı 118 ms idi. Ölçüme mikrofondan ses alma, modeli yükleme ve metni düzenleyiciye ekleme süreleri dahil değildir.
 
 [![Cihazda konuşma tanıma · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+
+Mavi grafik modelin işlem süresini gösterir. Mor grafik, tuşu bırakma ile son metin değişikliği arasındaki süreyi ölçen ayrı bir çalışmaya aittir. Bu çalışmada Echo yer almamıştır. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
 
 [Yöntem ve veriler](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
 
@@ -85,6 +95,10 @@ Kurulumdan sonra konuşma tanıma Mac’inizde çalışır. Dikte geçmişi ile 
 ## Taslağınızı kendi sesinizden dinleyin
 
 Bir konuşma sentezi modeli ekleyin. **Voices → Create Voice** bölümünde net bir ses kaydı yapın veya kullanma izniniz olan bir kaydı içe aktarın. Sese bir ad verin ve kayıtta söylenenleri kelimesi kelimesine yazın. **Read Aloud** bölümünde sesi seçin, düzenlediğiniz metni girin ve oynatın.
+
+<p align="center"><img src="../../Docs/Showcase/create-voice.png" width="600" alt="Bir kayıt ve dökümünden ses oluşturma"></p>
+
+### Taslağı dinleyin
 
 ![Örnek verilerle Echo’nun İngilizce arayüzü](../../Docs/Showcase/workspace.png)
 

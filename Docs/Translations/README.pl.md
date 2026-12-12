@@ -27,6 +27,12 @@
 
 Ustaw kursor w polu tekstowym i przytrzymaj **Fn**. Echo wprowadza tekst bezpośrednio do zgodnych aplikacji na Macu, bez użycia schowka. Fala Echo reaguje na Twój głos i wygasa, gdy puszczasz klawisz.
 
+![Przykład dyktowania wiadomości e-mail i tekstu na czacie](../../Docs/Showcase/in-apps.png)
+
+*Przykład dyktowania wiadomości e-mail i tekstu na czacie*
+
+### Historia dyktowania
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/history-dark.png">
   <img src="../../Docs/Showcase/history-light.png" alt="Angielski interfejs Echo z przykładowymi danymi" width="100%">
@@ -51,6 +57,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Wybierz język.** Interfejs jest domyślnie po angielsku. Dostępny jest też chiński uproszczony. Domyślnym językiem rozpoznawania mowy jest chiński. Aby dyktować po angielsku, wybierz Settings → Dictation → Recognition Language → English.
 4. **Wypróbuj w TextEdit.** Otwórz pusty dokument, przytrzymaj Fn i powiedz “Meet me at the west pier.” Puść Fn i sprawdź tekst w miejscu, w którym był kursor.
 
+![Język rozpoznawania, moment wstawiania tekstu i własne słowa](../../Docs/Showcase/recognition.png)
+
 [Konfiguracja dyktowania i rozwiązywanie problemów (po angielsku)](../Dictation.md)
 
 <a name="benchmarks"></a>
@@ -60,6 +68,8 @@ git clone https://github.com/iWeslie/Echo.git
 73 fragmenty w języku angielskim przeczytane przez jedną osobę, łącznie 481 sekund. Po rozgrzaniu modelu Parakeet mediana czasu transkrypcji wyniosła 118 ms na fragment. Pomiar nie obejmuje nagrywania przez mikrofon, ładowania modelu ani wstawiania tekstu do edytora.
 
 [![Rozpoznawanie mowy na urządzeniu · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+
+Kolor niebieski pokazuje czas pracy modelu. Fioletowy przedstawia osobny test czasu od zwolnienia klawisza do ostatniej zmiany tekstu. Test nie obejmował Echo. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
 
 [Metoda i dane](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
 
@@ -85,6 +95,10 @@ Po zakończeniu konfiguracji rozpoznawanie mowy odbywa się lokalnie. Historia d
 ## Posłuchaj szkicu czytanego Twoim głosem
 
 Dodaj model syntezy mowy. W **Voices → Create Voice** nagraj lub zaimportuj wyraźny fragment mowy, do którego masz prawa. Nadaj głosowi nazwę i wpisz słowo w słowo treść nagrania. Wybierz głos w **Read Aloud**, wpisz poprawiony tekst i uruchom odtwarzanie.
+
+<p align="center"><img src="../../Docs/Showcase/create-voice.png" width="600" alt="Tworzenie głosu z nagrania i jego transkrypcji"></p>
+
+### Odsłuchaj wersję roboczą
 
 ![Angielski interfejs Echo z przykładowymi danymi](../../Docs/Showcase/workspace.png)
 

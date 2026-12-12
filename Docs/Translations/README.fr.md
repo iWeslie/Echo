@@ -27,6 +27,12 @@
 
 Placez le curseur dans un champ de texte modifiable et maintenez **Fn** enfoncée. Echo écrit directement dans les apps Mac compatibles sans passer par le presse-papiers. La forme d’onde Echo suit votre voix et s’estompe lorsque vous relâchez la touche.
 
+![Illustration de la dictée dans un courriel et une conversation](../../Docs/Showcase/in-apps.png)
+
+*Illustration de la dictée dans un courriel et une conversation*
+
+### Historique des dictées
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/history-dark.png">
   <img src="../../Docs/Showcase/history-light.png" alt="Interface d’Echo en anglais avec des données d’exemple" width="100%">
@@ -51,6 +57,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Choisissez une langue.** L’interface s’ouvre en anglais et est également disponible en chinois simplifié. La reconnaissance vocale est réglée initialement sur le chinois. Pour dicter en anglais, choisissez Settings → Dictation → Recognition Language → English.
 4. **Faites un essai dans TextEdit.** Ouvrez un document vierge, maintenez Fn enfoncée et dites “Meet me at the west pier.” Relâchez Fn et vérifiez le texte à l’emplacement du curseur.
 
+![Langue, mode d’insertion et vocabulaire personnalisé](../../Docs/Showcase/recognition.png)
+
 [Configurer la dictée et résoudre les problèmes (en anglais)](../Dictation.md)
 
 <a name="benchmarks"></a>
@@ -60,6 +68,8 @@ git clone https://github.com/iWeslie/Echo.git
 73 extraits en anglais lus par une seule personne, soit 481 secondes au total. Après préchauffage, le temps médian de transcription de Parakeet était de 118 ms par extrait. La mesure exclut la capture au micro, le chargement du modèle et l’insertion du texte dans l’éditeur.
 
 [![Reconnaissance sur l’appareil · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+
+En bleu, le temps de calcul du modèle. En violet, une autre étude mesure le délai entre le relâchement de la touche et la dernière modification du texte. Echo ne figurait pas dans cette étude. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
 
 [Méthode et données](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
 
@@ -85,6 +95,10 @@ Après la configuration, la reconnaissance vocale s’effectue en local. L’his
 ## Écoutez votre brouillon avec votre propre voix
 
 Ajoutez un modèle de synthèse vocale. Dans **Voices → Create Voice**, enregistrez ou importez un extrait audio clair que vous avez le droit d’utiliser. Donnez un nom à la voix et retranscrivez exactement les paroles. Sélectionnez la voix dans **Read Aloud**, saisissez le texte révisé et lancez la lecture.
+
+<p align="center"><img src="../../Docs/Showcase/create-voice.png" width="600" alt="Créer une voix à partir d’un enregistrement et de sa transcription"></p>
+
+### Écouter le brouillon
 
 ![Interface d’Echo en anglais avec des données d’exemple](../../Docs/Showcase/workspace.png)
 

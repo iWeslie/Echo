@@ -27,6 +27,12 @@
 
 Zet de cursor in een bewerkbaar tekstveld en houd **Fn** ingedrukt. Echo voert tekst rechtstreeks in ondersteunde Mac-apps in zonder het klembord te gebruiken. De golfvorm beweegt mee met je stem en vervaagt zodra je de toets loslaat.
 
+![Illustratie van dicteren in een e-mail en een chat](../../Docs/Showcase/in-apps.png)
+
+*Illustratie van dicteren in een e-mail en een chat*
+
+### Dicteergeschiedenis
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/history-dark.png">
   <img src="../../Docs/Showcase/history-light.png" alt="De Engelse interface van Echo met voorbeeldgegevens" width="100%">
@@ -51,6 +57,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Kies een taal.** De interface opent standaard in het Engels en is ook beschikbaar in het vereenvoudigd Chinees. Spraakherkenning staat aanvankelijk op Chinees. Kies Settings → Dictation → Recognition Language → English om in het Engels te dicteren.
 4. **Probeer het in TextEdit.** Open een leeg document, houd Fn ingedrukt en zeg “Meet me at the west pier.” Laat Fn los en controleer de tekst bij de cursor.
 
+![Herkenningstaal, invoermoment en eigen woorden](../../Docs/Showcase/recognition.png)
+
 [Dicteren instellen en problemen oplossen (Engels)](../Dictation.md)
 
 <a name="benchmarks"></a>
@@ -60,6 +68,8 @@ git clone https://github.com/iWeslie/Echo.git
 73 Engelstalige fragmenten voorgelezen door één persoon, samen 481 seconden. Na het opwarmen bedroeg de mediane transcriptietijd van Parakeet 118 ms per fragment. De meting omvat geen opname via de microfoon, het laden van het model of het invoegen van tekst in de editor.
 
 [![Spraakherkenning op het apparaat · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+
+Blauw toont de verwerkingstijd van het model. Paars toont de tijd tussen het loslaten van de toets en de laatste tekstwijziging in een apart onderzoek. Echo maakte geen deel uit van dat onderzoek. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
 
 [Methode en gegevens](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
 
@@ -85,6 +95,10 @@ Na de installatie vindt de spraakherkenning lokaal plaats. De dicteergeschiedeni
 ## Luister naar je concept in je eigen stem
 
 Voeg een model voor spraaksynthese toe. Maak onder **Voices → Create Voice** een heldere opname of importeer een fragment dat je mag gebruiken. Geef de stem een naam en typ precies wat er is gezegd. Kies de stem in **Read Aloud**, voer je herziene tekst in en speel die af.
+
+<p align="center"><img src="../../Docs/Showcase/create-voice.png" width="600" alt="Een stem maken met een opname en de bijbehorende tekst"></p>
+
+### Luister naar de concepttekst
 
 ![De Engelse interface van Echo met voorbeeldgegevens](../../Docs/Showcase/workspace.png)
 

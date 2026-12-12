@@ -27,6 +27,12 @@
 
 Posiziona il cursore in un campo di testo modificabile e tieni premuto **Fn**. Echo scrive direttamente nelle app Mac compatibili senza usare gli appunti. La forma d’onda di Echo segue la tua voce e sfuma quando rilasci il tasto.
 
+![Esempio illustrato di dettatura in una mail e in una chat](../../Docs/Showcase/in-apps.png)
+
+*Esempio illustrato di dettatura in una mail e in una chat*
+
+### Cronologia della dettatura
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/history-dark.png">
   <img src="../../Docs/Showcase/history-light.png" alt="Interfaccia inglese di Echo con dati di esempio" width="100%">
@@ -51,6 +57,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Scegli una lingua.** L’interfaccia si apre in inglese ed è disponibile anche in cinese semplificato. La lingua di riconoscimento iniziale è il cinese. Per dettare in inglese, scegli Settings → Dictation → Recognition Language → English.
 4. **Fai una prova in TextEdit.** Apri un documento vuoto, tieni premuto Fn e di’ “Meet me at the west pier.” Rilascia Fn e controlla il testo nel punto in cui si trova il cursore.
 
+![Lingua, modalità di inserimento e parole personalizzate](../../Docs/Showcase/recognition.png)
+
 [Configurare la dettatura e risolvere i problemi (in inglese)](../Dictation.md)
 
 <a name="benchmarks"></a>
@@ -60,6 +68,8 @@ git clone https://github.com/iWeslie/Echo.git
 73 brani in inglese letti dalla stessa persona, per un totale di 481 secondi. Dopo il riscaldamento, il tempo mediano di trascrizione di Parakeet è stato di 118 ms per brano. La misurazione esclude la registrazione dal microfono, il caricamento del modello e l’inserimento del testo nell’editor.
 
 [![Riconoscimento sul dispositivo · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+
+In blu trovi i tempi di elaborazione dei modelli. In viola vedi uno studio separato che misura il tempo fra il rilascio del tasto e l’ultima modifica del testo. Lo studio non include Echo. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
 
 [Metodo e dati](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
 
@@ -85,6 +95,10 @@ Dopo la configurazione, il riconoscimento avviene in locale. La cronologia della
 ## Ascolta la bozza con la tua voce
 
 Aggiungi un modello di sintesi vocale. In **Voices → Create Voice**, registra o importa una clip nitida che hai il permesso di usare. Dai un nome alla voce e trascrivi esattamente le parole pronunciate. Seleziona la voce in **Read Aloud**, inserisci il testo rivisto e avvia la riproduzione.
+
+<p align="center"><img src="../../Docs/Showcase/create-voice.png" width="600" alt="Creare una voce con una registrazione e la sua trascrizione"></p>
+
+### Ascoltare la bozza
 
 ![Interfaccia inglese di Echo con dati di esempio](../../Docs/Showcase/workspace.png)
 

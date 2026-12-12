@@ -27,6 +27,12 @@
 
 入力欄にカーソルを置き、**Fn** キーを押したまま話します。Echoはクリップボードを使わず、対応するMacアプリに直接文字を入力します。Echoの波形は声に合わせて動き、キーを離すと徐々に消えます。
 
+![メールとチャットに音声で入力するイメージ](../../Docs/Showcase/in-apps.png)
+
+*メールとチャットに音声で入力するイメージ*
+
+### 音声入力の履歴
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/history-dark.png">
   <img src="../../Docs/Showcase/history-light.png" alt="サンプルデータを表示したEchoの英語画面" width="100%">
@@ -51,6 +57,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **言語を選びます。** 初期の表示言語は英語で、簡体字中国語にも対応しています。音声認識の初期設定は中国語です。英語で入力するには、Settings → Dictation → Recognition Language → English を選びます。
 4. **TextEditで試します。** 空の書類を開き、Fnを押しながら “Meet me at the west pier.” と話します。Fnを離し、カーソルの位置に入力された文字を確認します。
 
+![認識言語、入力のタイミング、カスタム単語の設定](../../Docs/Showcase/recognition.png)
+
 [音声入力の設定とトラブルシューティング (英語)](../Dictation.md)
 
 <a name="benchmarks"></a>
@@ -60,6 +68,8 @@ git clone https://github.com/iWeslie/Echo.git
 同じ人が英語で朗読した音声73件、合計481秒を使用しました。ウォームアップ後のParakeetの文字起こし時間は、各クリップの中央値が118ミリ秒でした。マイクでの録音、モデルの読み込み、エディタへのテキスト挿入にかかる時間は含みません。
 
 [![デバイス上での音声認識 · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+
+青はモデルが音声を処理する時間です。紫はキーを離してから最後の文字が反映されるまでを測った別の調査で、Echo は対象に含まれていません。 [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
 
 [測定方法とデータ](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
 
@@ -85,6 +95,10 @@ git clone https://github.com/iWeslie/Echo.git
 ## 下書きを自分の声で聞く
 
 音声合成モデルを追加します。**Voices → Create Voice** で、使用許可のある明瞭な音声を録音または読み込みます。声に名前を付け、録音の内容を一言一句そのまま入力します。**Read Aloud** でその声を選び、修正した文章を入力して再生します。
+
+<p align="center"><img src="../../Docs/Showcase/create-voice.png" width="600" alt="録音とその書き起こしから声を作成"></p>
+
+### 下書きを読み上げる
 
 ![サンプルデータを表示したEchoの英語画面](../../Docs/Showcase/workspace.png)
 

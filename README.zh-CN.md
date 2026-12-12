@@ -27,14 +27,18 @@
 
 点进聊天框、备忘录或邮件，按住**地球键**说话，松手就结束。在兼容的 macOS 输入框里，Echo 会直接把文字写到光标处，不占用剪贴板。
 
-早上用备忘录约好去西码头录音，转头又口述了一封邮件。打开听写历史，就能按应用和时间找回刚才说过的话。
+![输入场景示意，邮件草稿里写了剪辑意见，聊天框里正在回复朋友](Docs/Showcase/in-apps.zh-CN.png)
+
+*上图为邮件和聊天输入示意。下方截图来自 Echo 的原生界面，使用虚构记录，展示时另加了窗口外框。*
+
+### 找回刚才说过的话
+
+回完消息，想再看一眼早上记下的录音安排？开启听写历史后，打开「听写」，按应用和时间找到那条关于西码头的备忘录。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Docs/Showcase/history-dark.zh-CN.png">
   <img src="Docs/Showcase/history-light.zh-CN.png" alt="中文听写历史，左侧列出备忘录、邮件和聊天记录，右侧打开了约在西码头录音的备忘录" width="100%">
 </picture>
-
-*截图来自 Echo 的 Mac 界面，使用虚构的示例记录，展示时另加了窗口外框。*
 
 部分自定义编辑器可能阻止写入。遇到文字没有出现在光标处的情况，可回到「听写」页查看未写入提示。请避开密码等安全输入框。
 
@@ -51,7 +55,7 @@ git clone https://github.com/iWeslie/Echo.git
 > 安装包发布后，从 [Releases](https://github.com/iWeslie/Echo/releases) 下载适用于 Apple 芯片的磁盘映像，将 Echo 拖进「应用程序」后打开。应用已内置语音引擎和 Python 运行时，无需另装 Xcode、Homebrew 或 Python。
 
 1. **下载两项模型。** 听写先装「语音识别」和「语音活动检测」。按默认 Qwen3 ASR 配置估算，合计约 2.5 GB。首次下载需要联网。
-2. **授权。** 在 macOS「隐私与安全性」里开启麦克风、输入监控和辅助功能，分别用于收音、检测地球键 和写入文字。
+2. **授权。** 在 macOS「隐私与安全性」里开启麦克风、输入监控和辅助功能，分别用于收音、检测地球键和写入文字。
 3. **选好语言。** 界面默认英语，在 Settings → General 中选择简体中文，重开生效。识别默认支持中文夹英文。纯英语可在「设置 → 听写 → 识别语言」里选择「英文」。
 4. **在文本编辑里试一句。** 新建空白文档，按住地球键说「明天早上七点，咱们在西码头见」，松开后看文字是否出现在光标处。
 
@@ -61,25 +65,27 @@ git clone https://github.com/iWeslie/Echo.git
 
 这些选项都在「设置 → 听写 → 输入时机」里。常说的人名和项目名还可以加进「热词」。
 
+![听写设置支持中英混说、边说边输入，热词已填入西码头、听潮阁和 Echo](Docs/Showcase/recognition.zh-CN.png)
+
 [设置离线听写、修改快捷键和找回未写入的文字](Docs/Dictation.zh-CN.md)
 
 <a name="benchmarks"></a>
 
-## 识别一段中文需要多久？
+## 中文听写有多快？和豆包输入法相比呢？
 
-同一批 167 段中文真人录音，平均每段 2.92 秒。模型预热后，Qwen3 ASR 0.6B 的整段转写耗时中位数为 **334.3 毫秒**，默认的 1.7B 模型为 **608.9 毫秒**。
+**Echo 和豆包输入法都能边说边出字。** Echo 在 Mac 上完成识别，下载模型后断网也能用。[雷科技的 Mac 评测](https://www.leikeji.com/article/77175)观察到，豆包输入法在一段口述中显示的文字大约落后两个字。评测没有记录松键后多久完成最后一次修改。
 
-[![中文整段转写耗时中位数，Qwen3 ASR 0.6B 为 334.3 毫秒，1.7B 为 608.9 毫秒](Docs/Benchmarks/mandarin.zh-CN.svg)](Docs/Benchmarks/Mandarin.md)
+[![Echo 中文录音转写中位数为 334.3 和 608.9 毫秒。另列 Typeless、Wispr Flow、Voxt、VoiceInk 的上屏测试，以及豆包输入法的实时出字表现。](Docs/Benchmarks/mandarin.zh-CN.svg)](Docs/Benchmarks/MacApps.md)
 
-这里只计算模型转写完整录音的时间，不含收音、加载模型和写入编辑器。松开地球键后多久能看到文字，还取决于输入模式和目标应用。
+**本地模型怎么选？** 用同一批 167 段中文录音测试，平均每段 2.92 秒。预热后，轻量版 Qwen3 ASR 0.6B 的整段转写中位数为 **334.3 毫秒**，默认的 1.7B 为 **608.9 毫秒**。只看这组录音的转写耗时，轻量版更快。
 
-[中文测试方法](Docs/Benchmarks/Mandarin.md) · [匿名耗时数据](Docs/Benchmarks/mandarin.csv) · [英文测试与词错误率](Docs/Benchmarks/README.md)
+**松键后要等多久？** 紫色图引用 [Voxt 团队的 150 段中英听写测试](https://www.sglang.io/blog/voxt-dictation)，从松键计时到编辑器最后一次写入。它没有测试 Echo 和豆包。蓝色图只计算模型处理完整录音的耗时，两组数字不能直接排名。
 
-## Echo 和豆包输入法，断网还能听写吗？
+[中文测试方法](Docs/Benchmarks/Mandarin.md) · [匿名耗时数据](Docs/Benchmarks/mandarin.csv) · [应用测试与读图指南](Docs/Benchmarks/MacApps.md) · [英文测试与词错率](Docs/Benchmarks/README.md)
 
-**Echo 下载好模型后，听写全程在 Mac 上完成。** 坐高铁时即使连接不稳定，也不用等服务器返回文字。
+### 断网还能听写吗？
 
-[豆包输入法 Mac 版](https://shurufa.doubao.com/pc)支持方言和中英混输。它的[隐私政策第 1.2 和 2.3 节](https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/wave_ime/ime_privacy_policy.html)分别说明了离线语音包和云端转写。云端模式的等待时间会受网络状况影响。我们没有在相同条件下实测两款应用的上屏时间。
+[豆包输入法 Mac 版](https://shurufa.doubao.com/pc)支持方言和中英混输。[隐私政策第 1.2 和 2.3 节](https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/wave_ime/ime_privacy_policy.html)分别说明了离线语音包和云端转写。使用云端转写时，网络状况可能影响等待时间。
 
 | 听写工具 | 断网时能否继续听写 |
 |:---|:---|
@@ -102,9 +108,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 把西码头的备忘录改成三段旁白，听听哪里该停顿、哪句读着拗口。改几个字，再听一遍。
 
-1. 下载语音合成模型。打开「音色库 → 创建音色」，录制或导入一段你有权使用的清晰人声。
-2. 给音色起名，逐字填好录音里的原话。用这段参考录音就能试听，无需先训练。
-3. 在「朗读」里选好音色，输入改好的文稿，点击「朗读」。
+**创建音色。** 下载语音合成模型，打开「音色库 → 创建音色」，录制或导入一段你有权使用的清晰人声。给音色起名，逐字填好录音里的原话。用这段参考录音就能试听，无需先训练。
+
+<p align="center"><img src="Docs/Showcase/create-voice.zh-CN.png" width="600" alt="创建清晨随笔音色，表单中已填入示例参考录音和对应的原文"></p>
+
+**听改好的稿子。** 在「朗读」里选好刚才的音色，这里用的是「清晨随笔」。输入改好的文稿，点击「朗读」。
 
 ![朗读页选中「清晨随笔」音色，准备朗读修改后的西码头故事](Docs/Showcase/workspace.zh-CN.png)
 

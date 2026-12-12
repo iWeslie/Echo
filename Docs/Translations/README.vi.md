@@ -27,6 +27,12 @@
 
 Đặt con trỏ vào ô có thể nhập văn bản rồi nhấn giữ **Fn**. Echo nhập trực tiếp vào các ứng dụng Mac tương thích mà không cần dùng bộ nhớ tạm. Dạng sóng Echo chuyển động theo giọng nói và mờ dần khi bạn thả phím.
 
+![Minh họa nhập liệu bằng giọng nói trong email và tin nhắn](../../Docs/Showcase/in-apps.png)
+
+*Minh họa nhập liệu bằng giọng nói trong email và tin nhắn*
+
+### Lịch sử đọc chính tả
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/history-dark.png">
   <img src="../../Docs/Showcase/history-light.png" alt="Giao diện tiếng Anh của Echo với dữ liệu mẫu" width="100%">
@@ -51,6 +57,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **Chọn ngôn ngữ.** Giao diện mặc định là tiếng Anh và cũng hỗ trợ tiếng Trung giản thể. Ngôn ngữ nhận dạng mặc định là tiếng Trung. Để dùng tiếng Anh, hãy chọn Settings → Dictation → Recognition Language → English.
 4. **Thử trong TextEdit.** Mở một tài liệu trống, nhấn giữ Fn và nói “Meet me at the west pier.” Thả Fn rồi kiểm tra văn bản tại vị trí con trỏ.
 
+![Ngôn ngữ nhận dạng, thời điểm chèn và từ tùy chỉnh](../../Docs/Showcase/recognition.png)
+
 [Thiết lập tính năng đọc chính tả và khắc phục sự cố (tiếng Anh)](../Dictation.md)
 
 <a name="benchmarks"></a>
@@ -60,6 +68,8 @@ git clone https://github.com/iWeslie/Echo.git
 73 đoạn ghi âm tiếng Anh do cùng một người đọc, tổng cộng 481 giây. Sau khi làm nóng mô hình, thời gian chuyển giọng nói thành văn bản của Parakeet có trung vị là 118 mili giây mỗi đoạn. Phép đo không tính thời gian thu âm qua micrô, tải mô hình vào bộ nhớ hoặc chèn văn bản vào trình soạn thảo.
 
 [![Nhận dạng giọng nói trên thiết bị · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+
+Biểu đồ xanh thể hiện thời gian xử lý của mô hình. Biểu đồ tím lấy từ một nghiên cứu riêng đo thời gian từ lúc nhả phím đến lần sửa văn bản cuối cùng. Nghiên cứu này không thử nghiệm Echo. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
 
 [Phương pháp và dữ liệu](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
 
@@ -85,6 +95,10 @@ Sau khi thiết lập, quá trình nhận dạng giọng nói diễn ra trên m�
 ## Nghe bản nháp bằng chính giọng của bạn
 
 Thêm mô hình tổng hợp giọng nói. Trong **Voices → Create Voice**, hãy ghi âm hoặc nhập một đoạn thu rõ tiếng mà bạn có quyền sử dụng. Đặt tên cho giọng và nhập nguyên văn nội dung đã nói. Chọn giọng đó trong **Read Aloud**, nhập văn bản đã chỉnh sửa rồi nhấn phát.
+
+<p align="center"><img src="../../Docs/Showcase/create-voice.png" width="600" alt="Tạo giọng nói từ bản ghi và lời thoại tương ứng"></p>
+
+### Nghe bản nháp
 
 ![Giao diện tiếng Anh của Echo với dữ liệu mẫu](../../Docs/Showcase/workspace.png)
 

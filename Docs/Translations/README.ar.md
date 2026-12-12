@@ -27,6 +27,12 @@
 
 ضع المؤشر في حقل نصي قابل للتحرير واضغط مطولًا على **Fn**. يُدخل Echo النص مباشرةً في تطبيقات Mac المتوافقة دون استخدام الحافظة. تتحرك موجة Echo مع صوتك وتتلاشى عند إفلات المفتاح.
 
+![رسم توضيحي للإملاء في البريد والمحادثات](../../Docs/Showcase/in-apps.png)
+
+*رسم توضيحي للإملاء في البريد والمحادثات*
+
+### سجل الإملاء
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/history-dark.png">
   <img src="../../Docs/Showcase/history-light.png" alt="واجهة Echo الإنجليزية مع بيانات توضيحية" width="100%">
@@ -51,6 +57,8 @@ git clone https://github.com/iWeslie/Echo.git
 3. **اختر اللغة.** تفتح الواجهة بالإنجليزية وتدعم أيضًا الصينية المبسّطة. لغة التعرّف على الكلام الافتراضية هي الصينية. لاختيار الإنجليزية، انتقل إلى Settings → Dictation → Recognition Language → English.
 4. **جرّب الإملاء في TextEdit.** افتح مستندًا فارغًا واضغط مطولًا على Fn وقل “Meet me at the west pier.” ثم أفلت مفتاح Fn وراجع النص في موضع المؤشر.
 
+![لغة التعرف وتوقيت الإدخال والكلمات المخصصة](../../Docs/Showcase/recognition.png)
+
 [إعداد الإملاء وحل المشكلات (بالإنجليزية)](../Dictation.md)
 
 <a name="benchmarks"></a>
@@ -60,6 +68,8 @@ git clone https://github.com/iWeslie/Echo.git
 يتكوّن الاختبار من 73 مقطعًا باللغة الإنجليزية بصوت قارئ واحد، مدتها الإجمالية 481 ثانية. بعد الإحماء، بلغ وسيط زمن النسخ باستخدام Parakeet لكل مقطع 118 مللي ثانية. لا يشمل القياس التقاط الصوت بالميكروفون أو تحميل النموذج أو إدراج النص في المحرّر.
 
 [![التعرّف على الكلام على الجهاز · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](../../Docs/Benchmarks/english.svg)](../../Docs/Benchmarks/README.md)
+
+يقيس الرسم الأزرق وقت النموذج فقط. وتعرض الدراسة المنفصلة بالبنفسجي المدة من رفع الإصبع عن المفتاح إلى آخر تعديل للنص. لم تشمل الدراسة Echo. [Typeless · Wispr Flow · Voxt · VoiceInk](../Benchmarks/MacApps.md)
 
 [منهجية الاختبار والبيانات](../../Docs/Benchmarks/README.md) · [CSV](../../Docs/Benchmarks/english.csv)
 
@@ -85,6 +95,10 @@ git clone https://github.com/iWeslie/Echo.git
 ## استمع إلى مسوّدتك بصوتك
 
 أضف نموذجًا لتحويل النص إلى كلام. في **Voices → Create Voice**، سجّل مقطعًا صوتيًا واضحًا أو استورد مقطعًا لديك إذن باستخدامه. سمِّ الصوت وأدخل نص التسجيل حرفيًا. اختر الصوت في **Read Aloud**، ثم أدخل النص بعد مراجعته وشغّله.
+
+<p align="center"><img src="../../Docs/Showcase/create-voice.png" width="600" alt="إنشاء صوت من تسجيل ونص مطابق"></p>
+
+### قراءة المسودة بصوت عالٍ
 
 ![واجهة Echo الإنجليزية مع بيانات توضيحية](../../Docs/Showcase/workspace.png)
 
