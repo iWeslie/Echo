@@ -4,6 +4,8 @@
 
 项目在 2026-12-11 从 VoiceDock 改名为 Echo。交接文档和带日期的历史记录保留旧名字；新旧名字对照、改名后的命令和设置迁移方式见 **[Docs/Handoff/PROGRESS-2026-12-11.md](Docs/Handoff/PROGRESS-2026-12-11.md)** 的「改名为 Echo」一节，命令以那里为准。
 
+涉及 Breeze、语音合成实验、旧音色脚本，先读 [2026-12-12 归档交接](Docs/Handoff/PROGRESS-2026-12-12.md) 和 [Breeze 研究索引](Docs/Archive/Breeze/README.md)。按旧文件名查去向，先看当前引擎和测试。不要导入归档脚本或整包解压回 `Tools/`。
+
 最要紧的几条（全文见交接文档第 3 节）：
 - 日常使用 `/Applications/Echo.app` 和仓库的 `Assets/`。需要实验时才准备隔离数据；源码引擎和 Xcode Debug 默认用 `Build/TestData/`。实验、训练与测试合成均在隔离目录运行，工具默认使用隔离目录。`.signing/` 不读不改。
 - 所有测试静音；不用剪贴板；不索要云凭据或 API Key。

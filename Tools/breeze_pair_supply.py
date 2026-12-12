@@ -6,6 +6,21 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'Engine'))
 os.environ.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',USE_TORCH='0')
 
 
+def check_pair_budget():
+    """Keep live dictation ahead of this probe, with 4 GiB free in either allowed state."""
+    from echo import store
+    from echo.memory_usage import available_memory_mb, system_memory_pressure_level
+
+    status = store.ROOT / 'dictation-status.json'
+    if status.exists() and json.loads(status.read_text()).get('stage') not in (
+        'idle', 'finished', 'cancelled', 'error'
+    ):
+        raise InterruptedError('Actual Fn dictation takes priority; pair probe deferred')
+    available, pressure = available_memory_mb(), system_memory_pressure_level()
+    if pressure not in (1, 2) or available is None or available < 4096:
+        raise InterruptedError(f'Pair probe deferred at pressure={pressure}, available_mb={available}')
+
+
 def run(args):
     import numpy as np
     import soundfile as sf
@@ -13,7 +28,6 @@ def run(args):
     from echo.models import models
     from echo.breeze_options import validate
     from echo.memory_usage import process_memory,available_memory_mb,system_memory_pressure_level
-    from breeze_proposal_distill import slot
     args.output.mkdir(parents=True,exist_ok=False);voice=store.voice('voice_8aac2ca47ee940c0');ref=voice['references'][0];reference=store.ROOT/'voices'/voice['id']/ref['audio']
     options=validate(dict(mode='clone'));models.active_tts='tts-breeze'
     models.prepare_tts(reference,ref['text'],args.text,options=options,complete_preview=True)
@@ -22,12 +36,12 @@ def run(args):
     report=dict(audio_played=False,texts=args.text,cases=[]);ordinary=[]
     try:
         for index,text in enumerate(args.text):
-            slot(warning_minimum=4096);rt.cpu_codec=None;chunks=[]
+            check_pair_budget();rt.cpu_codec=None;chunks=[]
             meta=models.synthesize(text,reference,ref['text'],lambda audio,rate:chunks.append(audio.copy()),threading.Event(),options=options)
             ordinary.append((meta,np.concatenate(chunks)));rt.cpu_codec=cpu
         models.prepare_tts_pair(reference,ref['text'],args.text,options=options)
         for trial in range(args.repeats):
-            slot(warning_minimum=4096);waves=[[],[]];arrivals=[];lengths=[];lanes=[];began=time.perf_counter()
+            check_pair_budget();waves=[[],[]];arrivals=[];lengths=[];lanes=[];began=time.perf_counter()
             def output(lane,audio,rate):
                 assert rate==24000 and np.isfinite(audio).all();assert not lanes or lane>=lanes[-1]
                 waves[lane].append(audio.copy());arrivals.append((time.perf_counter()-began)*1000);lengths.append(audio.size/24);lanes.append(lane)
