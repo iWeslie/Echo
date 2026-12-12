@@ -419,7 +419,7 @@ class Models:
         except ImportError:
             pass
 
-    def transcribe(self, audio, context=None, deadline=None, cancelled=None):
+    def transcribe(self, audio, context=None, deadline=None, cancelled=None, *, draft_ids=None):
         from mlx_qwen3_asr import transcribe
 
         self.load(self.active_asr)
@@ -432,6 +432,9 @@ class Models:
             return text if supported(text) else ""
         from contextlib import nullcontext
         budget = getattr(model, 'decode_budget', None)
+        if draft_ids is not None:
+            from .asr_acceleration import VerifiedRefinementModel
+            model = VerifiedRefinementModel.wrap(model, draft_ids)
         with budget(deadline, cancelled) if budget else nullcontext():
             result = transcribe(audio, model=model, context=hint, language=forced_language(), max_new_tokens=512)
         if getattr(result, 'truncated', False):

@@ -7,6 +7,7 @@ import os
 import threading
 import time
 import tempfile
+from functools import partial
 import numpy as np
 from .models import models, compute, context_hint
 from . import store
@@ -196,6 +197,14 @@ class Decoder:
     def next_feed_samples(self):
         # A 480 ms target must not be rounded up by a 320 ms transport tick.
         return max(1, self.pacing.chunk_samples - len(self.state.buffer))
+
+    def refinement_draft(self):
+        # A committed rolling window may contain only the last few seconds of
+        # this segment. Never offer it as a candidate for the entire recording.
+        if self.replay is None or getattr(self.state, 'committed_text', None) != '':
+            return ()
+        tokens = getattr(self.state, '_window_raw_ids', ())
+        return tuple(tokens) if isinstance(tokens, (list, tuple)) and 2 <= len(tokens) <= 32 else ()
 
     def finish(self):
         from mlx_qwen3_asr.streaming import finish_streaming, streaming_metrics, _decode_and_update
@@ -449,7 +458,7 @@ async def _session(ws, events, start, config):
             if not publisher.done(): publisher.cancel()
             await asyncio.gather(publisher, return_exceptions=True)
 
-    async def finish_chunk():
+    async def finish_chunk(*, last=False):
         nonlocal decoder, committed, audio_parts, sample_count, second_pass_ms, pending, last_text
         nonlocal max_finish_ms, max_decode_ms
         nonlocal queued_work_pending, pending_packets, coalesced_audio_packets
@@ -472,9 +481,16 @@ async def _session(ws, events, start, config):
         max_finish_ms = max(max_finish_ms, (time.monotonic()-began)*1000)
         metrics.append(cache_metrics)
         if start.get("two_pass", True) and audio_parts and not cancelled.is_set() and not latency_constrained and not correction_worker.realtime_limited:
-            offset = refinement_audio.tell()
-            await asyncio.to_thread(np.save, refinement_audio, np.concatenate(audio_parts))
-            refinement_chunks.append((len(committed_parts), offset))
+            # Keep the last phrase in memory for immediate review. Earlier
+            # phrases still spill to disk, keeping long holds bounded.
+            block = np.concatenate(audio_parts)
+            offset = None
+            if not last:
+                offset = refinement_audio.tell()
+                await asyncio.to_thread(np.save, refinement_audio, block)
+                block = None
+            draft = decoder.refinement_draft() if hasattr(decoder, 'refinement_draft') else ()
+            refinement_chunks.append((len(committed_parts), offset, block, draft))
         committed_parts.append(text)
         committed = join_text(committed, text)
         last_text = committed
@@ -533,13 +549,22 @@ async def _session(ws, events, start, config):
             draining = queued_work_pending and not start.get('auto_endpoint',False)
             ready = (len(pending) >= required if not draining else
                 len(pending) >= 5120 and (queued_audio_bytes == 0 or len(pending) > 20160 or (vad and vad.endpoint)))
+            # Once stop has arrived, input is closed. Let VAD see every
+            # queued packet, but decode the pending tail just once. A pause
+            # or a segment boundary still calls finish_chunk below.
+            if stop_received.is_set() and queued_audio_bytes and not start.get("auto_endpoint", False):
+                ready = False
+            endpoint = vad is not None and vad.endpoint and sample_count >= 8000
+            at_boundary = endpoint or sample_count >= MAX_STREAM_CHUNK_SAMPLES
             if ready:
                 decode_began = time.monotonic()
                 # The receiver can see release while the owner is decoding.
                 # Drain its remaining PCM with the complete mutable-tail review
                 # now, rather than doing a short review and then repeating it
                 # in finish(). No samples or accuracy checks are skipped.
-                finishing = stop_received.is_set() and not start.get('auto_endpoint', False)
+                # The last packet of a segment has the same full review
+                # requirement as a stop, even during a longer recording.
+                finishing = at_boundary or (stop_received.is_set() and not start.get('auto_endpoint', False))
                 if finishing:
                     decoder.finalizing = True
                 if finishing or draining or (not start.get('auto_endpoint', False) and len(pending) >= required * 2):
@@ -561,8 +586,7 @@ async def _session(ws, events, start, config):
                 if whole != last_text:
                     await publish(whole, len(join_text(committed, stable)))
                     last_text = whole
-            endpoint = vad is not None and vad.endpoint and sample_count >= 8000
-            if endpoint or sample_count >= MAX_STREAM_CHUNK_SAMPLES:
+            if at_boundary:
                 await finish_chunk()
                 await publish(committed, len(committed), review=True)
                 if endpoint and start.get("auto_endpoint", False):
@@ -574,7 +598,7 @@ async def _session(ws, events, start, config):
         then = time.monotonic()
         if corrector:
             await corrector.stop()
-        await finish_chunk()
+        await finish_chunk(last=True)
         latency_constrained |= correction_worker.realtime_limited
         raw_text = language_guard.accept(committed)
         # Always publish the completed streaming hypothesis before slower
@@ -583,21 +607,23 @@ async def _session(ws, events, start, config):
             await publish(committed, len(committed))
             last_text = committed
         refinement_deadline = time.monotonic() + MAX_REFINEMENT_SECONDS if start.get('bounded_refinement',True) else None
-        for index, offset in refinement_chunks:
+        for index, offset, audio, draft in refinement_chunks:
             if latency_constrained or correction_worker.realtime_limited:
                 refinement_skipped_for_latency = True
                 break
             if cancelled.is_set():
                 return
             began = time.monotonic()
-            refinement_audio.seek(offset)
-            audio = await asyncio.to_thread(np.load, refinement_audio, allow_pickle=False)
+            if offset is not None:
+                refinement_audio.seek(offset)
+                audio = await asyncio.to_thread(np.load, refinement_audio, allow_pickle=False)
             if accuracy_cancelled.is_set():
                 latency_constrained |= correction_worker.realtime_limited
                 refinement_skipped_for_latency = True
                 break
             try:
-                refined = await compute(models.transcribe, audio, context, refinement_deadline, accuracy_cancelled)
+                transcribe = partial(models.transcribe, draft_ids=draft) if draft else models.transcribe
+                refined = await measured_voice(transcribe, audio, context, refinement_deadline, accuracy_cancelled)
             except DecodeBudgetExceeded:
                 if correction_worker.realtime_limited:
                     latency_constrained = refinement_skipped_for_latency = True

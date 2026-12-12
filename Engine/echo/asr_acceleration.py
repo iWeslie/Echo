@@ -23,6 +23,7 @@ class ExactConvStemCache:
         self.base = base
         self.entries = OrderedDict()
         self.hits = self.misses = 0
+        self._full_batch = None
 
     def __getattr__(self, name):
         return getattr(self.base, name)
@@ -35,10 +36,22 @@ class ExactConvStemCache:
             return self.base.encode_frames(mel)
         # Rebind only this call to the proxy, preserving the upstream forward
         # algorithm. Never monkeypatch the shared model or third-party module.
-        return type(self.base)._encode_single(
-            self, mel, self.config.n_window * 2, self.config.n_window_infer)
+        width = self.config.n_window * 2
+        if mel.shape[1] < width:
+            return self.base.encode_frames(mel)
+        # The encoder batches all full chunks before processing the growing
+        # padded tail. Only the full batch can be reused on the next refresh.
+        self._full_batch = True
+        try:
+            return type(self.base)._encode_single(self, mel, width, self.config.n_window_infer)
+        finally:
+            self._full_batch = None
 
     def _apply_conv_stem(self, x):
+        if self._full_batch is False:
+            return self.base._apply_conv_stem(x)
+        if self._full_batch:
+            self._full_batch = False
         import numpy as np
         import mlx.core as mx
         array = np.asarray(x)
@@ -46,8 +59,7 @@ class ExactConvStemCache:
         missing = [i for i, key in enumerate(keys) if key not in self.entries]
         computed = None
         if missing:
-            computed = self.base._apply_conv_stem(x[mx.array(missing)])
-            mx.eval(computed)
+            computed = self.base._apply_conv_stem(x if len(missing) == len(keys) else x[mx.array(missing)])
         fresh = {index: computed[j:j+1] for j, index in enumerate(missing)}
         outputs = []
         for index, key in enumerate(keys):
@@ -60,22 +72,15 @@ class ExactConvStemCache:
             outputs.append(self.entries[key])
         while len(self.entries) > self.MAX_CHUNKS:
             self.entries.popitem(last=False)
-        return mx.concatenate(outputs, axis=0)
+        if len(missing) == len(keys):
+            return computed
+        return outputs[0] if len(outputs) == 1 else mx.concatenate(outputs, axis=0)
 
 
-class VerifiedStreamingModel:
-    MAX_REPLAY_TOKENS = 16
-    MAX_CARRY_REPLAY_TOKENS = 32
-
-    def __init__(self, base, state):
+class _VerifiedReplay:
+    """Share causal candidate verification between live and whole-clip decoding."""
+    def __init__(self, base):
         self.base = base
-        self._state = weakref.ref(state)
-        self.audio_tower = ExactConvStemCache(base.audio_tower) if hasattr(base, 'audio_tower') else None
-        self.on_partial = None
-        self._live_ids = []
-        self._live_committed = ''
-        self._live_min_chars = 0
-        self._precut_ids = None
         self.carry_prefills = self.carry_verified = 0
         self.clear_replay()
         self.verified = self.mismatches = self.prefills = self.proposed = self.fallbacks = 0
@@ -89,6 +94,66 @@ class VerifiedStreamingModel:
         self._draft = []
         self._cursor = self._offset = 0
         self._using_carry = False
+
+    @staticmethod
+    def _adopt(destination, prepared, length):
+        keys = [k[..., :length, :] if k is not None else None for k in prepared.keys]
+        values = [v[..., :length, :] if v is not None else None for v in prepared.values]
+        destination.keys, destination.values, destination.offset = keys, values, length
+
+    def _verify_candidates(self, input_ids, audio_features, position_ids, cache, draft, *, carry=False):
+        import mlx.core as mx
+        length = cache.offset + int(input_ids.shape[1])
+        positions = mx.arange(length, length + len(draft), dtype=position_ids.dtype)[None, :]
+        positions = mx.stack([positions, positions, positions], axis=1)
+        prepared = cache.fork()
+        logits = self.base.prefill_tail(
+            mx.concatenate([input_ids, mx.array([draft], dtype=input_ids.dtype)], axis=1),
+            audio_features, mx.concatenate([position_ids, positions], axis=2), prepared,
+            output_tail=len(draft) + 1)
+        mx.eval(logits, *[k for k in prepared.keys if k is not None],
+                *[v for v in prepared.values if v is not None])
+        if logits.ndim != 3 or logits.shape[1] != len(draft) + 1:
+            raise ValueError('Unexpected target-model replay logits')
+        initial_logits = logits[:, :1, :]
+        self._adopt(cache, prepared, length)
+        self._cache, self._prepared, self._logits = cache, prepared, logits
+        self._offset, self._draft = length, draft
+        self._using_carry = carry
+        if self._using_carry: self.carry_prefills += 1
+        self.prefills += 1
+        self.proposed += len(draft)
+        return initial_logits
+
+    def step(self, input_ids, position_ids, cache, *, validate_input_ids=True):
+        if cache is self._cache and self._cursor < len(self._draft):
+            token = input_ids.tolist()[0]
+            expected_position = self._offset + self._cursor
+            if (token == [self._draft[self._cursor]] and cache.offset == expected_position
+                    and position_ids.tolist() == [[[expected_position]] * 3]):
+                self._cursor += 1
+                self._adopt(cache, self._prepared, self._offset + self._cursor)
+                self.verified += 1
+                if self._using_carry: self.carry_verified += 1
+                return self._logits[:, self._cursor:self._cursor + 1, :]
+            self.mismatches += 1
+        self.clear_replay()
+        return self.base.step(input_ids, position_ids, cache, validate_input_ids=validate_input_ids)
+
+
+class VerifiedStreamingModel(_VerifiedReplay):
+    MAX_REPLAY_TOKENS = 16
+    MAX_CARRY_REPLAY_TOKENS = 32
+
+    def __init__(self, base, state):
+        super().__init__(base)
+        self._state = weakref.ref(state)
+        self.audio_tower = ExactConvStemCache(base.audio_tower) if hasattr(base, 'audio_tower') else None
+        self.on_partial = None
+        self._live_ids = []
+        self._live_committed = ''
+        self._live_min_chars = 0
+        self._precut_ids = None
 
     @classmethod
     def retained_suffix(cls, full, cut, tokenizer):
@@ -123,12 +188,6 @@ class VerifiedStreamingModel:
         while suffix and punctuation(suffix[0]): suffix = suffix[1:]
         return suffix
 
-    @staticmethod
-    def _adopt(destination, prepared, length):
-        keys = [k[..., :length, :] if k is not None else None for k in prepared.keys]
-        values = [v[..., :length, :] if v is not None else None for v in prepared.values]
-        destination.keys, destination.values, destination.offset = keys, values, length
-
     def prefill(self, input_ids, audio_features, position_ids, cache):
         self.clear_replay()
         state = self._state()
@@ -162,7 +221,6 @@ class VerifiedStreamingModel:
         return self.base.prefill(input_ids, audio_features, position_ids, cache)
 
     def _prefill_replay(self, input_ids, audio_features, position_ids, cache, carry_draft=()):
-        import mlx.core as mx
         state = self._state()
         if state is None or cache.max_seq_len is not None:
             return None
@@ -179,27 +237,8 @@ class VerifiedStreamingModel:
         # Do not infer a forced prefix from a different caller's prompt.
         if prefix and input_ids.tolist()[0][-len(prefix):] != prefix:
             return None
-        length = cache.offset + int(input_ids.shape[1])
-        positions = mx.arange(length, length + len(draft), dtype=position_ids.dtype)[None, :]
-        positions = mx.stack([positions, positions, positions], axis=1)
-        prepared = cache.fork()
-        logits = self.base.prefill_tail(
-            mx.concatenate([input_ids, mx.array([draft], dtype=input_ids.dtype)], axis=1),
-            audio_features, mx.concatenate([position_ids, positions], axis=2), prepared,
-            output_tail=len(draft) + 1)
-        mx.eval(logits, *[k for k in prepared.keys if k is not None],
-                *[v for v in prepared.values if v is not None])
-        if logits.ndim != 3 or logits.shape[1] != len(draft) + 1:
-            raise ValueError('Unexpected target-model replay logits')
-        initial_logits = logits[:, :1, :]
-        self._adopt(cache, prepared, length)
-        self._cache, self._prepared, self._logits = cache, prepared, logits
-        self._offset, self._draft = length, draft
-        self._using_carry = bool(carry_draft)
-        if self._using_carry: self.carry_prefills += 1
-        self.prefills += 1
-        self.proposed += len(draft)
-        return initial_logits
+        return self._verify_candidates(input_ids, audio_features, position_ids, cache, draft,
+                                       carry=bool(carry_draft))
 
     def step(self, input_ids, position_ids, cache, *, validate_input_ids=True):
         self._live_ids.extend(input_ids.tolist()[0])
@@ -212,19 +251,26 @@ class VerifiedStreamingModel:
             # This is an actual greedy target-model token, never a draft guess.
             if len(whole) >= self._live_min_chars:
                 self.on_partial(whole, len(self._live_committed))
-        if cache is self._cache and self._cursor < len(self._draft):
-            token = input_ids.tolist()[0]
-            expected_position = self._offset + self._cursor
-            if (token == [self._draft[self._cursor]] and cache.offset == expected_position
-                    and position_ids.tolist() == [[[expected_position]] * 3]):
-                self._cursor += 1
-                self._adopt(cache, self._prepared, self._offset + self._cursor)
-                self.verified += 1
-                if self._using_carry: self.carry_verified += 1
-                return self._logits[:, self._cursor:self._cursor + 1, :]
-            self.mismatches += 1
-        self.clear_replay()
-        return self.base.step(input_ids, position_ids, cache, validate_input_ids=validate_input_ids)
+        # A new word often occupies the position of the previous full stop.
+        # Evaluate that word and the old punctuation together on a fork. The
+        # real next token must still match before we adopt the punctuation.
+        if (cache is self._cache and self._cursor == len(self._draft) - 1
+                and self._cursor > 0 and not self._using_carry
+                and self._live_ids[-1] != self._draft[-1]):
+            state = self._state()
+            mark = self._draft[-1]
+            if (state is not None and hasattr(state, '_tokenizer')
+                    and state._tokenizer.decode([mark]) in {'.', '。', '?', '？', '!', '！'}
+                    and cache.offset == self._offset + self._cursor
+                    and position_ids.tolist() == [[[cache.offset]] * 3]):
+                self.mismatches += 1
+                self.clear_replay()
+                try:
+                    return self._verify_candidates(input_ids, None, position_ids, cache, [mark])
+                except (AttributeError, TypeError, ValueError, RuntimeError):
+                    self.fallbacks += 1
+                    self.clear_replay()
+        return super().step(input_ids, position_ids, cache, validate_input_ids=validate_input_ids)
 
     def metrics(self):
         return dict(replay_prefills=self.prefills, replay_proposed_tokens=self.proposed,
@@ -232,6 +278,60 @@ class VerifiedStreamingModel:
                     carry_replay_prefills=self.carry_prefills,carry_replay_verified_tokens=self.carry_verified,
                     stem_cache_hits=self.audio_tower.hits if self.audio_tower else 0,
                     stem_cache_misses=self.audio_tower.misses if self.audio_tower else 0)
+
+
+class VerifiedRefinementModel(_VerifiedReplay):
+    """Offer one live hypothesis to the full second pass, without forcing a prefix.
+
+    The upstream decoder still encodes the complete audio and chooses each
+    token, including EOS. Only a matching token may reuse the next KV slice.
+    """
+    MAX_DRAFT = 32
+
+    @classmethod
+    def wrap(cls, base, draft_ids):
+        if (not isinstance(draft_ids, (list, tuple)) or not 2 <= len(draft_ids) <= cls.MAX_DRAFT
+                or not getattr(base, 'supports_verified_replay', False)):
+            return base
+        allowed = getattr(base, '_allowed', ())
+        if not callable(getattr(base, '_check_budget', None)):
+            return base
+        if any(type(token) is not int or not 0 <= token < len(allowed)
+               or not allowed[token] or token == getattr(base, 'audio_token_id', None) for token in draft_ids):
+            return base
+        return cls(base, tuple(draft_ids))
+
+    def __init__(self, base, draft):
+        super().__init__(base)
+        self._candidates = draft
+
+    def create_cache(self, max_seq_len=None):
+        # Preallocated KV buffers must never expose unverified positions.
+        # Use the same forkable dynamic cache as streaming for the first chunk.
+        if self._candidates:
+            return self.base.create_cache()
+        return self.base.create_cache(max_seq_len=max_seq_len)
+
+    def prefill(self, input_ids, audio_features, position_ids, cache):
+        self.clear_replay()
+        draft, self._candidates = self._candidates, ()
+        if draft and cache.offset == 0 and cache.max_seq_len is None:
+            try:
+                result = self._verify_candidates(input_ids, audio_features, position_ids, cache, draft)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                # The optional prefill only writes a fork. DecodeBudgetExceeded
+                # is a TimeoutError and must propagate to the session.
+                self.fallbacks += 1
+                self.clear_replay()
+            else:
+                self.base._check_budget()
+                return result
+        return self.base.prefill(input_ids, audio_features, position_ids, cache)
+
+    def step(self, input_ids, position_ids, cache, *, validate_input_ids=True):
+        # A cache hit bypasses BilingualASRModel.step, including its timeout.
+        self.base._check_budget()
+        return super().step(input_ids, position_ids, cache, validate_input_ids=validate_input_ids)
 
 
 class DecodePacing:
