@@ -65,11 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Dikte ne kadar hızlı?
 
-Varsayılan kısayolla, dünya tuşunu bırakır bırakmaz Return tuşuna basabilirsiniz. Echo yedi testin tamamında konuşma bitmeden metin döndürdü. Ses girişinin durması ile motorun nihai sonucu vermesi arasındaki ortanca süre, uygulamaya yazma süresi hariç 378 ms oldu. Mor çubuklar Echo’nun yer almadığı ayrı bir testte son düzenlemeye kadar geçen süreyi gösterir.
+M4 işlemcili bir Mac’te 40 cümlenin her biri biter bitmez dünya tuşunun bırakılmasını simüle ettik. AppKit alanındaki son değişikliğe kadar geçen ortanca süre 83 ms idi (P95 337 ms). Diğer uygulamalar ayrı testlerde ölçüldü.
 
 [![Karşılaştırma ve kaynaklar · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-[Karşılaştırma ve kaynaklar](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
+[Karşılaştırma ve kaynaklar](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
 
 <a name="privacy"></a>
 

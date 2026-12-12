@@ -65,11 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Quelle est la rapidité de la dictée ?
 
-Avec le raccourci par défaut, appuyez sur Retour dès que vous relâchez la touche Globe. Lors des sept essais, Echo a renvoyé du texte avant la fin de la dictée. Le délai médian entre la fin de la saisie vocale et le résultat final du moteur était de 378 ms, hors insertion dans l’application. Les barres violettes indiquent le temps jusqu’à la dernière modification dans une autre étude qui ne couvrait pas Echo.
+Sur un Mac M4, le délai médian entre le relâchement simulé de la touche Globe et la dernière modification dans un champ AppKit était de 83 ms (P95 337 ms). Nous avons testé 40 phrases sans pause finale. Les autres applications ont été mesurées séparément.
 
 [![Comparaison et sources · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-[Comparaison et sources](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
+[Comparaison et sources](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
 
 <a name="privacy"></a>
 

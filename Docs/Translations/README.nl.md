@@ -65,11 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Hoe snel werkt dicteren?
 
-Met de standaardtoetscombinatie kun je meteen op Return drukken zodra je de wereldboltoets loslaat. In alle zeven tests gaf Echo al tekst terug tijdens het spreken. De mediaan van het einde van de invoer tot het definitieve resultaat van de spraakherkenning was 378 ms, exclusief het invoegen in de app. De paarse balken tonen de tijd tot de laatste wijziging in een afzonderlijke test zonder Echo.
+Op een Mac met M4 simuleerden we bij 40 zinnen het loslaten van de wereldboltoets direct na het spreken. De mediaan tot de laatste wijziging in een AppKit-tekstveld was 83 ms (P95 337 ms). De andere apps zijn apart getest.
 
 [![Vergelijking en bronnen · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-[Vergelijking en bronnen](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
+[Vergelijking en bronnen](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
 
 <a name="privacy"></a>
 

@@ -65,11 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Quanto è veloce la dettatura?
 
-Con la scorciatoia predefinita puoi premere Invio appena rilasci il tasto Globo. In tutte e sette le prove Echo ha restituito del testo prima della fine del parlato. Il tempo mediano dalla fine dell’input al risultato finale del motore è stato di 378 ms, esclusa la scrittura nell’app. Le barre viola mostrano il tempo fino all’ultima modifica in uno studio separato che non includeva Echo.
+Su un Mac M4, il tempo mediano dal rilascio simulato del tasto Globo all’ultima modifica in un campo AppKit è stato di 83 ms (P95 337 ms). Abbiamo usato 40 frasi senza pausa finale. I dati delle altre app provengono da test separati.
 
 [![Confronto e fonti · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-[Confronto e fonti](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
+[Confronto e fonti](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
 
 <a name="privacy"></a>
 

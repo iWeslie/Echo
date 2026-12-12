@@ -33,17 +33,19 @@ Click in a chat, a note or an email. Hold the **Globe key (Fn)** and Echo types 
 
 <a name="benchmarks"></a>
 
-## How fast is live dictation?
+## How long until the last word lands?
 
-**Echo returned text before speech ended in all 7 trials.** We streamed synthetic speech at a natural pace. The engine returned its first words in a median of **379 ms**. After input stopped, the engine took a median of **378 ms** to finalize the text. These timings exclude keyboard events and writing into the app.
+**83 ms median from simulated Globe release to the last edit.** On an M4 Mac, Echo dictated 20 Mandarin and 20 English sentences into an AppKit text view using synthetic speech. With no pause at the end of speech, the 95th percentile was **337 ms**. In 13 trials, the text was complete before release.
 
-[![Mac dictation comparison. Echo runs offline and queues Return. The separate key-release-to-final-write study reports medians of 0.69 s for Wispr Flow and 2.36 s for Typeless.](Docs/Benchmarks/live.svg)](Docs/Benchmarks/MacApps.md)
+[![Echo on M4. Immediate release to last text change took a median of 83 ms, with a P95 of 337 ms. Separate tests cover Typeless, Wispr Flow, WeChat Input and Doubao.](Docs/Benchmarks/live.svg)](Docs/Benchmarks/MacApps.md)
 
-**What changes when you go offline?** Echo runs recognition on your Mac. [Typeless](https://www.typeless.com/data-controls) and [WeChat Input](https://wxkeyboardcms-1258476243.file.myqcloud.com/page/article/index/11.html) send speech to a server. [Doubao IME](https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/wave_ime/ime_privacy_policy.html) also describes an offline pack for supported versions.
+**Why does the second row say 0 ms?** When we added a 120 ms pause before release, 29 of 40 sentences needed no more edits. Echo can still be checking the ending. These in-process tests exclude physical key events, cross-app delivery and display refresh.
 
-The purple bars show **key release to final edit** in the [Voxt team’s Mac study](https://www.sglang.io/blog/voxt-dictation). It didn’t test Echo, WeChat Input or Doubao. A dash means there’s no comparable result.
+**Offline on your Mac.** Once you have the models, Echo works without a connection. [Typeless](https://www.typeless.com/data-controls) and [WeChat Input](https://wxkeyboardcms-1258476243.file.myqcloud.com/page/article/index/11.html) use servers. [Doubao IME](https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/wave_ime/ime_privacy_policy.html) offers an offline pack on supported versions.
 
-[How to read the chart and check the sources](Docs/Benchmarks/MacApps.md) · [Echo timing data](Docs/Benchmarks/streaming.csv)
+The [Voxt](https://www.sglang.io/blog/voxt-dictation) and [Talkify](https://github.com/tornikegomareli/talkify-latency-bench/blob/main/RESULTS.md) teams ran separate Mac studies. [Founder Park](https://hub.baai.ac.cn/view/50742) timed WeChat Input and Doubao on mobile. Compare results within each study.
+
+[Methods and sources](Docs/Benchmarks/MacApps.md) · [80 measurements](Docs/Benchmarks/editor.csv) · [Test sentences](Docs/Benchmarks/prompts.csv)
 
 <a name="setup"></a>
 

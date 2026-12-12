@@ -65,11 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Wie schnell ist die Diktierfunktion?
 
-Mit dem Standardkurzbefehl kannst du direkt nach dem Loslassen der Globustaste die Eingabetaste drücken. In allen sieben Tests lieferte Echo schon beim Sprechen Text. Vom Ende der Eingabe bis zum endgültigen Ergebnis brauchte die Engine im Median 378 ms. Das Einfügen in der App ist darin nicht enthalten. Die violetten Balken zeigen eine separate Messung bis zur letzten Textänderung ohne Echo.
+Auf einem M4 Mac vergingen zwischen dem simulierten Loslassen der Globustaste und der letzten Änderung im AppKit-Textfeld im Median 83 ms (P95 337 ms). Wir testeten 40 Sätze ohne Pause am Ende. Die anderen Apps wurden separat getestet.
 
 [![Vergleich und Quellen · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-[Vergleich und Quellen](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
+[Vergleich und Quellen](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
 
 <a name="privacy"></a>
 

@@ -65,11 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Qual é a velocidade do ditado?
 
-Com o atalho padrão, você pode pressionar Return assim que soltar a tecla Globo. Em todos os sete testes, o Echo retornou texto antes do fim da fala. A mediana do tempo entre o fim da entrada e o resultado final do mecanismo foi de 378 ms, sem contar a inserção no app. As barras roxas mostram o tempo até a última edição em outro teste que não incluiu o Echo.
+Em um Mac M4, a mediana entre a simulação de soltar a tecla Globo e a última alteração em um campo do AppKit foi de 83 ms (P95 de 337 ms). Testamos 40 frases sem pausa final. Os outros apps foram avaliados em testes separados.
 
 [![Comparação e fontes · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-[Comparação e fontes](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
+[Comparação e fontes](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
 
 <a name="privacy"></a>
 

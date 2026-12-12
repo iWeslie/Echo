@@ -65,11 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## ¿Cuánto tarda el dictado?
 
-Con el atajo predeterminado puedes pulsar Retorno en cuanto sueltes la tecla del globo. En las siete pruebas, Echo devolvió texto antes de que terminara la frase. La mediana desde el fin de la entrada hasta el resultado final del motor fue de 378 ms, sin contar la escritura en la aplicación. Las barras moradas muestran otra prueba que midió la última edición y no incluyó a Echo.
+En un Mac M4, la mediana desde que se simuló soltar la tecla del globo hasta el último cambio en un campo de AppKit fue de 83 ms (P95 337 ms). Probamos 40 frases sin pausa final. Las otras aplicaciones se midieron en pruebas independientes.
 
 [![Comparativa y fuentes · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-[Comparativa y fuentes](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
+[Comparativa y fuentes](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
 
 <a name="privacy"></a>
 

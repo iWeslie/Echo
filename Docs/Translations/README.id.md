@@ -65,11 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Seberapa cepat dikte di Echo?
 
-Dengan pintasan bawaan, tekan Return begitu Anda melepas tombol Globe. Dalam ketujuh pengujian, Echo menghasilkan teks sebelum ucapan selesai. Median waktu dari akhir masukan hingga hasil akhir mesin adalah 378 milidetik, di luar waktu penulisan ke aplikasi. Batang ungu menunjukkan waktu hingga suntingan terakhir dalam pengujian terpisah yang tidak menyertakan Echo.
+Pada Mac M4, kami menyimulasikan pelepasan tombol Globe tepat setelah 40 kalimat selesai diucapkan. Median waktu hingga perubahan terakhir di kolom AppKit adalah 83 milidetik (P95 337 milidetik). Aplikasi lain diuji secara terpisah.
 
 [![Perbandingan dan sumber · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-[Perbandingan dan sumber](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
+[Perbandingan dan sumber](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
 
 <a name="privacy"></a>
 

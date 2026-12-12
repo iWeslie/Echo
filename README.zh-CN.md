@@ -33,17 +33,19 @@
 
 <a name="benchmarks"></a>
 
-## 实时听写有多快？
+## 松开地球键，最后一个字还要等多久？
 
-**7 组测试里，Echo 每次都在话说完前返回了文字。** 将合成语音按正常语速送入引擎，从开始输入到首次返回文字，中位数为 **379 毫秒**。停止输入后，引擎给出最终文字的中位耗时为 **378 毫秒**。这两个数字都不含物理按键和编辑器写入。
+**说完就松键，等到文字稳定的中位时间为 83 毫秒，P95 约为 337 毫秒。** 我们在 M4 Mac 上用 20 句普通话、20 句英文合成语音测试，从模拟松开地球键计时，直到 AppKit 输入框最后一次改字。40 句里有 13 句在松键前就已写完。
 
-[![Mac 听写对比。Echo 支持离线实时输入和回车暂存。另一项松键到最终写入测试中，Wispr Flow 中位数为 0.69 秒，Typeless 为 2.36 秒。](Docs/Benchmarks/live.zh-CN.svg)](Docs/Benchmarks/MacApps.md)
+[![Echo 在 M4 上立即松键到最后一次改字的中位数为 83 毫秒，P95 为 337 毫秒。另列 Typeless、微信输入法、豆包等产品的独立测试。](Docs/Benchmarks/live.zh-CN.svg)](Docs/Benchmarks/MacApps.md)
 
-**和微信输入法、豆包比，断网有什么区别？** Echo 在 Mac 本机识别。[微信输入法](https://wxkeyboardcms-1258476243.file.myqcloud.com/page/article/index/11.html)把语音送到腾讯服务器实时处理，[Typeless](https://www.typeless.com/data-controls) 也依赖云端。[豆包输入法](https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/wave_ime/ime_privacy_policy.html)有云端识别，离线语音包能否使用取决于所装版本。
+**为什么第二行是 0 毫秒？** 同样的 40 句话，说完停 120 毫秒再松键，有 29 句已经写完，松键后无需再等文字变化。Echo 此时可能还在核对句尾。测试使用同进程输入框，未计入实体按键、跨应用写入和屏幕刷新。
 
-紫色条形表示 [Voxt 团队实测](https://www.sglang.io/blog/voxt-dictation)的**松键到最后一次写入**时间。该测试没有覆盖 Echo、微信输入法和豆包，缺少同口径数据的位置用横线标出。
+**断网也能继续听写。** Echo 下载模型后在本机识别。[微信输入法](https://wxkeyboardcms-1258476243.file.myqcloud.com/page/article/index/11.html)和 [Typeless](https://www.typeless.com/data-controls) 在服务器上处理语音。[豆包输入法](https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/wave_ime/ime_privacy_policy.html)的离线语音包能否使用取决于所装版本。
 
-[测试方法与产品资料](Docs/Benchmarks/MacApps.md) · [Echo 实时听写数据](Docs/Benchmarks/streaming.csv)
+[Voxt](https://www.sglang.io/blog/voxt-dictation) 和 [Talkify](https://github.com/tornikegomareli/talkify-latency-bench/blob/main/RESULTS.md) 团队分别做了 Mac 测试。[Founder Park](https://hub.baai.ac.cn/view/50742) 的微信和豆包数据来自手机，计时从说完话开始。各组条件不同，耗时只适合在组内比较。
+
+[测试方法与来源](Docs/Benchmarks/MacApps.md) · [80 次测试明细](Docs/Benchmarks/editor.csv) · [测试用句](Docs/Benchmarks/prompts.csv)
 
 <a name="setup"></a>
 

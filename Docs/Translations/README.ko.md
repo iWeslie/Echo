@@ -65,11 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## 받아쓰기는 얼마나 빠른가요?
 
-기본 단축키를 사용하면 지구본 키에서 손을 떼자마자 Return 키를 누를 수 있습니다. 일곱 번의 테스트 모두 발화가 끝나기 전에 Echo가 텍스트를 반환했습니다. 음성 입력 중단부터 엔진의 최종 결과까지 걸린 시간의 중앙값은 378밀리초이며 앱에 입력하는 시간은 제외했습니다. 보라색 막대는 Echo가 포함되지 않은 별도 테스트에서 마지막 수정까지 걸린 시간입니다.
+M4 Mac에서 40개 문장의 발화가 끝나자마자 지구본 키를 떼는 동작을 시뮬레이션했습니다. AppKit 입력란의 마지막 변경까지 걸린 시간은 중앙값 83밀리초, 95백분위수 337밀리초였습니다. 다른 앱의 수치는 별도 테스트에서 나온 결과입니다.
 
 [![비교 방법 및 출처 · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-[비교 방법 및 출처](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
+[비교 방법 및 출처](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
 
 <a name="privacy"></a>
 

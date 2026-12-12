@@ -65,11 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Jak szybko działa dyktowanie?
 
-Przy domyślnych ustawieniach możesz nacisnąć Return od razu po zwolnieniu klawisza globusa. We wszystkich siedmiu próbach Echo zwróciło tekst jeszcze w trakcie mówienia. Mediana czasu od zatrzymania wejścia do ostatecznego wyniku silnika wyniosła 378 ms bez wpisywania tekstu w aplikacji. Fioletowe słupki pokazują czas do ostatniej zmiany w osobnym badaniu bez udziału Echo.
+Na Macu z układem M4 symulowaliśmy zwolnienie klawisza globusa tuż po każdym z 40 zdań. Mediana czasu do ostatniej zmiany w polu AppKit wyniosła 83 ms (P95 337 ms). Pozostałe aplikacje testowano oddzielnie.
 
 [![Porównanie i źródła · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-[Porównanie i źródła](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
+[Porównanie i źródła](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
 
 <a name="privacy"></a>
 

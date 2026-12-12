@@ -65,11 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## 音声入力の速さは？
 
-初期設定では、地球儀キーを離した直後に Return キーを押せます。7 回のテストすべてで、話し終わる前に Echo が文字を返しました。音声入力の停止からエンジンが最終結果を返すまでの中央値は 378 ミリ秒です。アプリへの書き込み時間は含みません。紫の棒は、Echo を含まない別の試験で測った最後の書き込みまでの時間です。
+M4 Mac で 40 文を使い、発話直後に地球儀キーを離す操作をシミュレートしました。AppKit の入力欄で最後に文字が変わるまでの中央値は 83 ミリ秒、95 パーセンタイルは 337 ミリ秒でした。他のアプリの数値は別の試験によるものです。
 
 [![比較方法と出典 · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-[比較方法と出典](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
+[比較方法と出典](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
 
 <a name="privacy"></a>
 

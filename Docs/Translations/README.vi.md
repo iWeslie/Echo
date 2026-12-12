@@ -65,11 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Độ trễ khi nhập bằng giọng nói là bao lâu?
 
-Với phím tắt mặc định, bạn có thể nhấn Return ngay khi thả phím quả địa cầu. Trong cả bảy lần thử, Echo đều trả về văn bản trước khi người nói dứt lời. Thời gian trung vị từ lúc dừng nhập đến khi bộ nhận dạng trả về kết quả cuối cùng là 378 mili giây, chưa tính thời gian chèn vào ứng dụng. Các thanh màu tím thể hiện thời gian đến lần sửa cuối trong một thử nghiệm riêng không có Echo.
+Trên Mac M4, chúng tôi mô phỏng thao tác thả phím quả địa cầu ngay khi nói xong từng câu trong 40 câu. Thời gian trung vị đến lần sửa cuối trong ô AppKit là 83 mili giây (P95 337 mili giây). Các ứng dụng khác được đo trong những thử nghiệm riêng.
 
 [![So sánh và nguồn dữ liệu · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
-[So sánh và nguồn dữ liệu](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/streaming.csv)
+[So sánh và nguồn dữ liệu](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
 
 <a name="privacy"></a>
 
