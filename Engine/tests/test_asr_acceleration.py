@@ -293,6 +293,47 @@ def test_actual_model_fused_prefill_matches_original_scores_and_cache(prefix,pre
     for first,second in zip(accelerated.keys,original.keys):
         np.testing.assert_allclose(np.asarray(first),np.asarray(second),atol=tolerance,rtol=tolerance)
 
+    # A two-token text continuation at a nonzero offset must match two
+    # individual autoregressive steps, even if the second guess is wrong.
+    pos = prefix + 5
+    pair = mx.array([[9, 5]])
+    first = model.step(pair[:, :1], mx.array(positions(pos)), original)
+    second = model.step(pair[:, 1:], mx.array(positions(pos + 1)), original)
+    fused = model.prefill_tail(pair, None, mx.array(positions(pos, 2)), accelerated, output_tail=2)
+    for i, reference in enumerate((first, second)):
+        np.testing.assert_allclose(np.asarray(fused[:, i:i+1, :]), np.asarray(reference),
+                                   atol=tolerance, rtol=tolerance)
+    assert accelerated.offset == original.offset == pos + 2
+    for bad in (7, -1, 128):
+        with pytest.raises(ValueError):
+            model.prefill_tail(mx.array([[9, bad]]), None, mx.array(positions(pos + 2, 2)),
+                               accelerated, output_tail=2)
+    assert accelerated.offset == pos + 2
+
+
+@pytest.mark.parametrize('mark,fail,expected_hits', [(5, False, 2), (7, False, 1), (5, True, 1)])
+def test_end_mark_is_only_used_when_the_next_token_agrees(metal, mark, fail, expected_hits):
+    state = State()
+    state._window_raw_ids = [4, mark]
+    state._tokenizer = SimpleNamespace(decode=lambda ids: "。" if ids == [mark] else "词")
+
+    class TryMark(Target):
+        def prefill_tail(self, *args, **kwargs):
+            result = super().prefill_tail(*args, **kwargs)
+            if fail and self.bulk == 2:
+                raise RuntimeError("fail after writing to fork")
+            return result
+
+    base, cache = TryMark(), Cache()
+    model = VerifiedStreamingModel(base, state)
+    logits = model.prefill(np.array([[99, 100]]), None, positions(0, 2), cache)
+    for token in [4, 2, 5]:
+        assert int(logits.argmax()) == token
+        logits = model.step(np.array([[token]]), positions(cache.offset), cache)
+    assert int(logits.argmax()) == 1
+    assert model.verified == expected_hits and base.bulk == 2
+    assert cache.keys[0].reshape(-1).tolist() == [99, 100, 4, 2, 5]
+
 
 @pytest.mark.parametrize('prefix', [0, 23, 128])
 @pytest.mark.parametrize('precision', ['float32', 'float16'])

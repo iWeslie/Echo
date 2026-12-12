@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="341" viewBox="0 0 1280 341" role="img">
+<title>Echo  /  中文模型测试</title><desc>模型预热后的整段转写耗时。</desc>
+<g font-family="-apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif">
+<rect x="1" y="1" width="1278.00" height="339" rx="30" fill="#ffffff" stroke="#dae4f1" stroke-width="2"/>
+<text x="44" y="60" text-anchor="start" font-size="36" font-weight="680" fill="#172338">Echo  /  中文模型测试</text>
+<text x="1236" y="58" text-anchor="end" font-size="22" font-weight="650" fill="#125fce">本机模型实测</text>
+<text x="44" y="105" text-anchor="start" font-size="23" font-weight="450" fill="#475972">167 段录音，平均 2.92 秒  ·  模型已预热  ·  整段转写，不含收音与写入</text>
+<path d="M44 132h1192" stroke="#dae4f1" stroke-width="2"/>
+<text x="44" y="175" text-anchor="start" font-size="22" font-weight="450" fill="#475972">本地模型</text>
+<text x="364" y="175" text-anchor="start" font-size="22" font-weight="450" fill="#475972">每段转写耗时</text>
+<text x="862" y="175" text-anchor="end" font-size="22" font-weight="500" fill="#475972">中位数</text>
+<text x="1062" y="175" text-anchor="end" font-size="22" font-weight="500" fill="#475972">P95</text>
+<text x="1236" y="175" text-anchor="end" font-size="22" font-weight="500" fill="#475972">累计</text>
+<text x="44" y="234" text-anchor="start" font-size="24" font-weight="560" fill="#172338">Qwen3 ASR 0.6B</text>
+<rect x="364" y="216" width="344.00" height="17" rx="8.5" fill="#e8eff9" stroke="none" stroke-width="2"/>
+<rect x="364" y="216" width="188.86" height="17" rx="8.5" fill="#2777eb" stroke="none" stroke-width="2"/>
+<text x="862" y="234" text-anchor="end" font-size="24" font-weight="630" fill="#125fce">334.3 ms</text>
+<text x="1062" y="234" text-anchor="end" font-size="24" font-weight="500" fill="#172338">706.7 ms</text>
+<text x="1236" y="234" text-anchor="end" font-size="24" font-weight="500" fill="#172338">65.3 s</text>
+<text x="44" y="299" text-anchor="start" font-size="24" font-weight="560" fill="#172338">Qwen3 ASR 1.7B</text>
+<rect x="364" y="281" width="344.00" height="17" rx="8.5" fill="#e8eff9" stroke="none" stroke-width="2"/>
+<rect x="364" y="281" width="344.00" height="17" rx="8.5" fill="#2777eb" stroke="none" stroke-width="2"/>
+<text x="862" y="299" text-anchor="end" font-size="24" font-weight="630" fill="#125fce">608.9 ms</text>
+<text x="1062" y="299" text-anchor="end" font-size="24" font-weight="500" fill="#172338">1,195.4 ms</text>
+<text x="1236" y="299" text-anchor="end" font-size="24" font-weight="500" fill="#172338">111.6 s</text>
+</g></svg>

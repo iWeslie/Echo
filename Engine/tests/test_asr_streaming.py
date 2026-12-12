@@ -1060,3 +1060,63 @@ def test_final_sub_batch_is_decoded_once_with_all_previously_retained_samples(mo
     monkeypatch.setitem(asr.models.loaded, asr.models.active_asr, object())
     decoder = asr.Decoder({}); decoder.feed(np.zeros(2680), catch_up=True)
     assert decoded == [3680] and decoder.pending_samples == 0
+
+
+def test_last_phrase_review_keeps_every_sample_and_uses_verified_candidates(monkeypatch):
+    _, temporary = install_fakes(monkeypatch)
+    calls = []
+
+    class WithDraft(Decoder):
+        def refinement_draft(self):
+            return (9, 6, 8)
+
+    def review(audio, context, deadline, cancelled, *, draft_ids):
+        calls.append((audio, draft_ids))
+        return '改词后。'
+
+    monkeypatch.setattr(asr, 'Decoder', WithDraft)
+    monkeypatch.setattr(asr.models, 'transcribe', review)
+    samples = np.arange(1, 15031, dtype='<i2')
+
+    async def run():
+        ws, events = Socket(), Events()
+        await ws.queue.put({'bytes': samples.tobytes()})
+        await ws.queue.put({'text': '{"type":"stop"}'})
+        await asr.session(ws, events, {'two_pass': True}, {'history_enabled': False})
+        final = next(v for k, v in events.items if k == 'final')
+        assert final['raw_text'] == '语音。'
+        assert final['text'] == '改词后。'
+        assert not final['refinement_failures']
+
+    asyncio.run(run())
+    assert len(calls) == 1 and calls[0][1] == (9, 6, 8)
+    np.testing.assert_array_equal(calls[0][0], samples.astype(np.float32) / 32768)
+    assert all(f.closed for f in temporary)
+
+
+def test_stop_merges_the_queued_tail_without_crossing_a_pause(monkeypatch):
+    install_fakes(monkeypatch)
+    feeds = []
+
+    class Observe(Decoder):
+        def feed(self, audio, catch_up=False):
+            feeds.append((audio.copy(), self.finalizing, catch_up))
+            return '语音', ''
+
+    monkeypatch.setattr(asr, 'Decoder', Observe)
+    first = np.full(8000, 1000, dtype='<i2')
+    pause = np.zeros(9600, dtype='<i2')
+    last = np.full(1927, 3000, dtype='<i2')
+
+    async def run():
+        ws, events = Socket(), Events()
+        for data in (first, pause, last):
+            await ws.queue.put({'bytes': data.tobytes()})
+        await ws.queue.put({'text': '{"type":"stop"}'})
+        await asr.session(ws, events, {'two_pass': False}, {'history_enabled': False})
+        assert events.items[-1][1]['text'] == '语音。语音。'
+
+    asyncio.run(run())
+    assert len(feeds) == 2 and all(final and catch_up for _, final, catch_up in feeds)
+    np.testing.assert_array_equal(feeds[0][0], np.concatenate((first, pause)).astype(np.float32) / 32768)
+    np.testing.assert_array_equal(feeds[1][0], last.astype(np.float32) / 32768)

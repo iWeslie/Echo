@@ -1,0 +1,236 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1258" viewBox="0 0 1280 1258" role="img">
+<title>Mac dictation · Stop to final text</title><desc>Echo in TextEdit. Release only, 40/40 complete (39 exact), median 87 ms, P95 231 ms. With immediate Return, 40/40 complete (39 exact), median 83 ms, P95 244 ms.</desc>
+<g font-family="-apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif">
+<defs><linearGradient id="tint" x2="1" y2="0.5"><stop stop-color="#ffe4ea"/><stop offset="1" stop-color="#fff5f4"/></linearGradient></defs>
+<rect x="1" y="1" width="1278.00" height="1256" rx="30" fill="#ffffff" stroke="#dae4f1" stroke-width="2"/>
+<text x="44" y="64" text-anchor="start" font-size="39" font-weight="700" fill="#172338">Mac dictation</text>
+<text x="1236" y="62" text-anchor="end" font-size="29" font-weight="560" fill="#475972">Stop to final text</text>
+<path d="M44 91h1192" stroke="#dae4f1" stroke-width="2"/>
+<text x="44" y="139" text-anchor="start" font-size="23" font-weight="450" fill="#475972">App</text>
+<text x="256" y="139" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Mode</text>
+<text x="487.0" y="139" text-anchor="middle" font-size="20" font-weight="480" fill="#475972">0s</text>
+<text x="540.8344685122831" y="139" text-anchor="middle" font-size="20" font-weight="480" fill="#475972">0.1s</text>
+<text x="607.377531126037" y="139" text-anchor="middle" font-size="20" font-weight="480" fill="#475972">0.5s</text>
+<text x="657.2395371234309" y="139" text-anchor="middle" font-size="20" font-weight="480" fill="#475972">1s</text>
+<text x="727.7550622520739" y="139" text-anchor="middle" font-size="20" font-weight="480" fill="#475972">2s</text>
+<text x="827.4790742468617" y="139" text-anchor="middle" font-size="20" font-weight="480" fill="#475972">4s</text>
+<text x="904.0" y="139" text-anchor="middle" font-size="20" font-weight="480" fill="#475972">6s</text>
+<circle cx="957.00" cy="130" r="7" fill="#172338"/>
+<text x="1059" y="139" text-anchor="end" font-size="25" font-weight="600" fill="#172338">Median</text>
+<rect x="1168" y="118" width="4.00" height="24" rx="2" fill="#172338" stroke="none" stroke-width="2"/>
+<text x="1236" y="139" text-anchor="end" font-size="25" font-weight="600" fill="#172338">P95</text>
+<rect x="18" y="163" width="1244.00" height="228" rx="20" fill="url(#tint)" stroke="none" stroke-width="2"/>
+<text x="44" y="218" text-anchor="start" font-size="43" font-weight="740" fill="#cb203f">Echo</text>
+<text x="44" y="276" text-anchor="start" font-size="24" font-weight="600" fill="#9d2944">Local · M4</text>
+<text x="256" y="214" text-anchor="start" font-size="26" font-weight="620" fill="#9d2944">Release only</text>
+<rect x="487" y="203" width="417.00" height="4" rx="2" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="537.2382614050288" y="201" width="31.52" height="8" rx="4" fill="#f76b82" stroke="none" stroke-width="2"/>
+<circle cx="537.24" cy="205" r="9" fill="#cb203f"/>
+<rect x="565.260539660034" y="191" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="566.760539660034" y="192" width="4.00" height="26" rx="2" fill="#cb203f" stroke="none" stroke-width="2"/>
+<text x="1059" y="217" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">87 ms</text>
+<text x="1236" y="217" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">231 ms</text>
+<text x="256" y="275" text-anchor="start" font-size="26" font-weight="620" fill="#9d2944">Instant Return</text>
+<rect x="487" y="264" width="417.00" height="4" rx="2" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="536.0446485918699" y="262" width="35.09" height="8" rx="4" fill="#f76b82" stroke="none" stroke-width="2"/>
+<circle cx="536.04" cy="266" r="9" fill="#cb203f"/>
+<rect x="567.636747075817" y="252" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="569.136747075817" y="253" width="4.00" height="26" rx="2" fill="#cb203f" stroke="none" stroke-width="2"/>
+<text x="1059" y="278" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">83 ms</text>
+<text x="1236" y="278" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">244 ms</text>
+<rect x="44" y="301" width="1192.00" height="2" rx="1" fill="#f5ccd3" stroke="none" stroke-width="2"/>
+<text x="44" y="340" text-anchor="start" font-size="32" font-weight="720" fill="#cb203f">40 / 40</text>
+<text x="256" y="337" text-anchor="start" font-size="24" font-weight="640" fill="#9d2944">Complete with one line break</text>
+<text x="1236" y="337" text-anchor="end" font-size="23" font-weight="540" fill="#9d2944">39 exact  ·  1 auto-capitalized</text>
+<text x="44" y="374" text-anchor="start" font-size="22" font-weight="500" fill="#9d2944">Simulated Globe release to stable text in TextEdit  ·  40/40 complete without Return</text>
+<text x="44" y="448" text-anchor="start" font-size="28" font-weight="650" fill="#5a43c2">Voxt study</text>
+<text x="1236" y="448" text-anchor="end" font-size="23" font-weight="500" fill="#475972">Key release to final edit  ·  83 Mandarin + 67 English  ·  Dec 2026</text>
+<rect x="20" y="475" width="1240.00" height="50" rx="10" fill="#f7f6fc" stroke="none" stroke-width="2"/>
+<text x="44" y="509" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Voxt</text>
+<text x="256" y="509" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Local · ASR only</text>
+<rect x="487" y="498" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="495" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="495" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="495" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="495" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="495" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="548.3807380209786" y="496" width="16.63" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="548.38" cy="500" r="7" fill="#5a43c2"/>
+<rect x="561.5135565142367" y="486" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="563.0135565142367" y="487" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="509" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">130 ms</text>
+<text x="1236" y="509" text-anchor="end" font-size="25" font-weight="540" fill="#172338">210 ms</text>
+<text x="44" y="561" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Wispr Flow</text>
+<text x="256" y="561" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Cloud</text>
+<rect x="487" y="550" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="547" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="547" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="547" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="547" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="547" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="628.4115801481619" y="548" width="35.51" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="628.41" cy="552" r="7" fill="#5a43c2"/>
+<rect x="660.4181166528742" y="538" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="661.9181166528742" y="539" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="561" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">690 ms</text>
+<text x="1236" y="561" text-anchor="end" font-size="25" font-weight="540" fill="#172338">1,080 ms</text>
+<rect x="20" y="579" width="1240.00" height="50" rx="10" fill="#f7f6fc" stroke="none" stroke-width="2"/>
+<text x="44" y="613" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Voxt</text>
+<text x="256" y="613" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Local · Qwen3-4B</text>
+<rect x="487" y="602" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="599" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="599" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="599" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="599" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="599" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="638.3122103466868" y="600" width="58.57" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="638.31" cy="604" r="7" fill="#5a43c2"/>
+<rect x="693.3853973005268" y="590" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="694.8853973005268" y="591" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="613" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">790 ms</text>
+<text x="1236" y="613" text-anchor="end" font-size="25" font-weight="540" fill="#172338">1,520 ms</text>
+<text x="44" y="665" text-anchor="start" font-size="25" font-weight="600" fill="#172338">VoiceInk</text>
+<text x="256" y="665" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Local · Qwen3-4B</text>
+<rect x="487" y="654" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="651" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="651" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="651" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="651" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="651" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.5482623606358" y="652" width="51.36" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="726.55" cy="656" r="7" fill="#5a43c2"/>
+<rect x="774.4054485567433" y="642" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="775.9054485567433" y="643" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="665" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">1,980 ms</text>
+<text x="1236" y="665" text-anchor="end" font-size="25" font-weight="540" fill="#172338">2,920 ms</text>
+<rect x="20" y="683" width="1240.00" height="50" rx="10" fill="#f7f6fc" stroke="none" stroke-width="2"/>
+<text x="44" y="717" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Typeless</text>
+<text x="256" y="717" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Cloud</text>
+<rect x="487" y="706" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="703" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="703" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="703" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="703" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="703" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="748.5269393389522" y="704" width="124.81" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="748.53" cy="708" r="7" fill="#5a43c2"/>
+<rect x="869.8349906493069" y="694" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="871.3349906493069" y="695" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="717" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">2,360 ms</text>
+<text x="1236" y="717" text-anchor="end" font-size="25" font-weight="540" fill="#172338">5,150 ms</text>
+<text x="44" y="796" text-anchor="start" font-size="28" font-weight="650" fill="#5a43c2">Talkify study</text>
+<text x="1236" y="796" text-anchor="end" font-size="23" font-weight="500" fill="#475972">Stop to final text  ·  One English phrase × 20  ·  M4 Max  ·  Aug 2026</text>
+<rect x="20" y="823" width="1240.00" height="50" rx="10" fill="#f7f6fc" stroke="none" stroke-width="2"/>
+<text x="44" y="857" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Talkify</text>
+<text x="256" y="857" text-anchor="start" font-size="23" font-weight="450" fill="#475972">SpeechAnalyzer</text>
+<rect x="487" y="846" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="843" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="843" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="843" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="843" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="843" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="546.7053138338624" y="844" width="3.99" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="546.71" cy="848" r="7" fill="#5a43c2"/>
+<rect x="547.1978021598861" y="834" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="548.6978021598861" y="835" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="857" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">123 ms</text>
+<text x="1236" y="857" text-anchor="end" font-size="25" font-weight="540" fill="#172338">140 ms</text>
+<text x="44" y="909" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Spokenly</text>
+<text x="256" y="909" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Parakeet V3</text>
+<rect x="487" y="898" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="895" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="895" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="895" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="895" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="895" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="561.0101580865762" y="896" width="3.82" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="561.01" cy="900" r="7" fill="#5a43c2"/>
+<rect x="561.327588296182" y="886" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="562.827588296182" y="887" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="909" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">189 ms</text>
+<text x="1236" y="909" text-anchor="end" font-size="25" font-weight="540" fill="#172338">209 ms</text>
+<rect x="20" y="927" width="1240.00" height="50" rx="10" fill="#f7f6fc" stroke="none" stroke-width="2"/>
+<text x="44" y="961" text-anchor="start" font-size="25" font-weight="600" fill="#172338">superwhisper</text>
+<text x="256" y="961" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Standard EN</text>
+<rect x="487" y="950" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="947" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="947" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="947" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="947" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="947" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="566.1201870574129" y="948" width="5.49" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="566.12" cy="952" r="7" fill="#5a43c2"/>
+<rect x="568.1075085320446" y="938" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="569.6075085320446" y="939" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="961" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">216 ms</text>
+<text x="1236" y="961" text-anchor="end" font-size="25" font-weight="540" fill="#172338">247 ms</text>
+<text x="44" y="1013" text-anchor="start" font-size="25" font-weight="600" fill="#172338">VoiceInk</text>
+<text x="256" y="1013" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Parakeet V3</text>
+<rect x="487" y="1002" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="999" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="999" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="999" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="999" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="999" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="583.9020433221095" y="1000" width="3.96" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="583.90" cy="1004" r="7" fill="#5a43c2"/>
+<rect x="584.3588444312148" y="990" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="585.8588444312148" y="991" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="1013" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">324 ms</text>
+<text x="1236" y="1013" text-anchor="end" font-size="25" font-weight="540" fill="#172338">351 ms</text>
+<rect x="20" y="1031" width="1240.00" height="50" rx="10" fill="#f7f6fc" stroke="none" stroke-width="2"/>
+<text x="44" y="1065" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Wispr Flow</text>
+<text x="256" y="1065" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Cloud</text>
+<rect x="487" y="1054" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="1051" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="1051" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="1051" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="1051" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="1051" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="617.430596487174" y="1052" width="11.29" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="617.43" cy="1056" r="7" fill="#5a43c2"/>
+<rect x="625.2186632028399" y="1042" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="626.7186632028399" y="1043" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="1065" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">587 ms</text>
+<text x="1236" y="1065" text-anchor="end" font-size="25" font-weight="540" fill="#172338">693 ms</text>
+<text x="44" y="1117" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Aqua Voice</text>
+<text x="256" y="1117" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Avalon · Cloud</text>
+<rect x="487" y="1106" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="1103" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="1103" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="1103" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="1103" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="1103" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="622.1234435618039" y="1104" width="23.85" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="622.12" cy="1108" r="7" fill="#5a43c2"/>
+<rect x="642.4712804251133" y="1094" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="643.9712804251133" y="1095" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="1117" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">630 ms</text>
+<text x="1236" y="1117" text-anchor="end" font-size="25" font-weight="540" fill="#172338">872 ms</text>
+<rect x="20" y="1135" width="1240.00" height="50" rx="10" fill="#f7f6fc" stroke="none" stroke-width="2"/>
+<text x="44" y="1169" text-anchor="start" font-size="25" font-weight="600" fill="#172338">MacWhisper</text>
+<text x="256" y="1169" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Large v3 Turbo</text>
+<rect x="487" y="1158" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="1155" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="1155" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="1155" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="1155" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="1155" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="669.4821731019225" y="1156" width="6.02" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="669.48" cy="1160" r="7" fill="#5a43c2"/>
+<rect x="671.9975304878024" y="1146" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="673.4975304878024" y="1147" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="1169" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">1,149 ms</text>
+<text x="1236" y="1169" text-anchor="end" font-size="25" font-weight="540" fill="#172338">1,226 ms</text>
+<text x="44" y="1221" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Square-root time scale  ·  Audio and equipment differ. Compare results within each study.</text>
+</g></svg>

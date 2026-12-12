@@ -124,8 +124,16 @@ class BilingualASRModel:
         """
         self._check_budget()
         base = self._base
-        embeds = base._embed_tokens(input_ids, validate_input_ids=True)
-        embeds = base._inject_audio_features(embeds, audio_features, input_ids == base.audio_token_id)
+        if audio_features is None:
+            # Text-only verification of the new word and old punctuation.
+            # Check both IDs together without two separate GPU reductions.
+            size = int(base.config.text_config.vocab_size)
+            if input_ids.shape != (1, 2) or any(
+                    not 0 <= t < size or t == base.audio_token_id for t in input_ids.tolist()[0]):
+                raise ValueError("Invalid text continuation")
+        embeds = base._embed_tokens(input_ids, validate_input_ids=audio_features is not None)
+        if audio_features is not None:
+            embeds = base._inject_audio_features(embeds, audio_features, input_ids == base.audio_token_id)
         hidden = base.model(inputs_embeds=embeds, position_ids=position_ids,
                             attention_mask='causal', cache=cache)
         return self._filter(base.lm_head(hidden[:, -output_tail:, :]))

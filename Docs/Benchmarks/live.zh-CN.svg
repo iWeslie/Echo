@@ -1,0 +1,243 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1410" viewBox="0 0 1280 1410" role="img">
+<title>实时听写 · 停止听写到文字稳定</title><desc>Echo 在文本编辑中只松键，40/40 句完整写入，其中 39 句逐字一致。中位数 87 毫秒，P95 为 231 毫秒。松手即按回车，40/40 句完整写入并换行，中位数 83 毫秒，P95 为 244 毫秒。</desc>
+<g font-family="-apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif">
+<defs><linearGradient id="tint" x2="1" y2="0.5"><stop stop-color="#ffe4ea"/><stop offset="1" stop-color="#fff5f4"/></linearGradient></defs>
+<rect x="1" y="1" width="1278.00" height="1408" rx="30" fill="#ffffff" stroke="#dae4f1" stroke-width="2"/>
+<text x="44" y="64" text-anchor="start" font-size="39" font-weight="700" fill="#172338">实时听写</text>
+<text x="1236" y="62" text-anchor="end" font-size="29" font-weight="560" fill="#475972">停止听写到文字稳定</text>
+<path d="M44 91h1192" stroke="#dae4f1" stroke-width="2"/>
+<text x="44" y="139" text-anchor="start" font-size="23" font-weight="450" fill="#475972">应用</text>
+<text x="256" y="139" text-anchor="start" font-size="23" font-weight="450" fill="#475972">模式</text>
+<text x="487.0" y="139" text-anchor="middle" font-size="20" font-weight="480" fill="#475972">0s</text>
+<text x="540.8344685122831" y="139" text-anchor="middle" font-size="20" font-weight="480" fill="#475972">0.1s</text>
+<text x="607.377531126037" y="139" text-anchor="middle" font-size="20" font-weight="480" fill="#475972">0.5s</text>
+<text x="657.2395371234309" y="139" text-anchor="middle" font-size="20" font-weight="480" fill="#475972">1s</text>
+<text x="727.7550622520739" y="139" text-anchor="middle" font-size="20" font-weight="480" fill="#475972">2s</text>
+<text x="827.4790742468617" y="139" text-anchor="middle" font-size="20" font-weight="480" fill="#475972">4s</text>
+<text x="904.0" y="139" text-anchor="middle" font-size="20" font-weight="480" fill="#475972">6s</text>
+<circle cx="969.00" cy="130" r="7" fill="#172338"/>
+<text x="1059" y="139" text-anchor="end" font-size="25" font-weight="600" fill="#172338">中位数</text>
+<rect x="1168" y="118" width="4.00" height="24" rx="2" fill="#172338" stroke="none" stroke-width="2"/>
+<text x="1236" y="139" text-anchor="end" font-size="25" font-weight="600" fill="#172338">P95</text>
+<rect x="18" y="163" width="1244.00" height="228" rx="20" fill="url(#tint)" stroke="none" stroke-width="2"/>
+<text x="44" y="218" text-anchor="start" font-size="43" font-weight="740" fill="#cb203f">Echo</text>
+<text x="44" y="276" text-anchor="start" font-size="24" font-weight="600" fill="#9d2944">本机识别 · M4</text>
+<text x="256" y="214" text-anchor="start" font-size="26" font-weight="620" fill="#9d2944">只松开地球键</text>
+<rect x="487" y="203" width="417.00" height="4" rx="2" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="537.2382614050288" y="201" width="31.52" height="8" rx="4" fill="#f76b82" stroke="none" stroke-width="2"/>
+<circle cx="537.24" cy="205" r="9" fill="#cb203f"/>
+<rect x="565.260539660034" y="191" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="566.760539660034" y="192" width="4.00" height="26" rx="2" fill="#cb203f" stroke="none" stroke-width="2"/>
+<text x="1059" y="217" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">87 ms</text>
+<text x="1236" y="217" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">231 ms</text>
+<text x="256" y="275" text-anchor="start" font-size="26" font-weight="620" fill="#9d2944">松手即按回车</text>
+<rect x="487" y="264" width="417.00" height="4" rx="2" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="536.0446485918699" y="262" width="35.09" height="8" rx="4" fill="#f76b82" stroke="none" stroke-width="2"/>
+<circle cx="536.04" cy="266" r="9" fill="#cb203f"/>
+<rect x="567.636747075817" y="252" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="569.136747075817" y="253" width="4.00" height="26" rx="2" fill="#cb203f" stroke="none" stroke-width="2"/>
+<text x="1059" y="278" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">83 ms</text>
+<text x="1236" y="278" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">244 ms</text>
+<rect x="44" y="301" width="1192.00" height="2" rx="1" fill="#f5ccd3" stroke="none" stroke-width="2"/>
+<text x="44" y="340" text-anchor="start" font-size="32" font-weight="720" fill="#cb203f">40 / 40</text>
+<text x="256" y="337" text-anchor="start" font-size="24" font-weight="640" fill="#9d2944">立即回车后，完整写入并换行一次</text>
+<text x="1236" y="337" text-anchor="end" font-size="23" font-weight="540" fill="#9d2944">39 句逐字一致  ·  1 句仅首字母变为大写</text>
+<text x="44" y="374" text-anchor="start" font-size="22" font-weight="500" fill="#9d2944">模拟松开地球键到「文本编辑」窗口文字稳定  ·  每组各 20 句普通话和英文  ·  只松键时 40/40 句完整</text>
+<rect x="18" y="411" width="1244.00" height="132" rx="20" fill="#eff9f8" stroke="none" stroke-width="2"/>
+<text x="44" y="466" text-anchor="start" font-size="27" font-weight="650" fill="#006c68">手机听写 · 单次样例</text>
+<text x="390" y="466" text-anchor="start" font-size="26" font-weight="610" fill="#172338">微信输入法</text>
+<text x="544" y="466" text-anchor="start" font-size="30" font-weight="670" fill="#006c68">1.08 秒</text>
+<text x="734" y="466" text-anchor="start" font-size="26" font-weight="610" fill="#172338">豆包输入法</text>
+<text x="888" y="466" text-anchor="start" font-size="30" font-weight="670" fill="#006c68">2.05 秒</text>
+<text x="44" y="512" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Founder Park 团队测试  ·  语音结束到文字稳定  ·  每款各一例，无中位数和 P95  ·  2025 年 11 月</text>
+<text x="44" y="600" text-anchor="start" font-size="28" font-weight="650" fill="#5a43c2">Voxt 团队测试</text>
+<text x="1236" y="600" text-anchor="end" font-size="23" font-weight="500" fill="#475972">松键到最后一次写入  ·  普通话 83 段、英文 67 段  ·  2026 年 12 月</text>
+<rect x="20" y="627" width="1240.00" height="50" rx="10" fill="#f7f6fc" stroke="none" stroke-width="2"/>
+<text x="44" y="661" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Voxt</text>
+<text x="256" y="661" text-anchor="start" font-size="23" font-weight="450" fill="#475972">本机 · 仅识别</text>
+<rect x="487" y="650" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="647" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="647" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="647" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="647" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="647" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="548.3807380209786" y="648" width="16.63" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="548.38" cy="652" r="7" fill="#5a43c2"/>
+<rect x="561.5135565142367" y="638" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="563.0135565142367" y="639" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="661" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">130 ms</text>
+<text x="1236" y="661" text-anchor="end" font-size="25" font-weight="540" fill="#172338">210 ms</text>
+<text x="44" y="713" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Wispr Flow</text>
+<text x="256" y="713" text-anchor="start" font-size="23" font-weight="450" fill="#475972">云端</text>
+<rect x="487" y="702" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="699" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="699" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="699" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="699" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="699" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="628.4115801481619" y="700" width="35.51" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="628.41" cy="704" r="7" fill="#5a43c2"/>
+<rect x="660.4181166528742" y="690" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="661.9181166528742" y="691" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="713" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">690 ms</text>
+<text x="1236" y="713" text-anchor="end" font-size="25" font-weight="540" fill="#172338">1,080 ms</text>
+<rect x="20" y="731" width="1240.00" height="50" rx="10" fill="#f7f6fc" stroke="none" stroke-width="2"/>
+<text x="44" y="765" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Voxt</text>
+<text x="256" y="765" text-anchor="start" font-size="23" font-weight="450" fill="#475972">本机 · Qwen3-4B</text>
+<rect x="487" y="754" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="751" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="751" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="751" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="751" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="751" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="638.3122103466868" y="752" width="58.57" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="638.31" cy="756" r="7" fill="#5a43c2"/>
+<rect x="693.3853973005268" y="742" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="694.8853973005268" y="743" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="765" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">790 ms</text>
+<text x="1236" y="765" text-anchor="end" font-size="25" font-weight="540" fill="#172338">1,520 ms</text>
+<text x="44" y="817" text-anchor="start" font-size="25" font-weight="600" fill="#172338">VoiceInk</text>
+<text x="256" y="817" text-anchor="start" font-size="23" font-weight="450" fill="#475972">本机 · Qwen3-4B</text>
+<rect x="487" y="806" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="803" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="803" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="803" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="803" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="803" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.5482623606358" y="804" width="51.36" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="726.55" cy="808" r="7" fill="#5a43c2"/>
+<rect x="774.4054485567433" y="794" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="775.9054485567433" y="795" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="817" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">1,980 ms</text>
+<text x="1236" y="817" text-anchor="end" font-size="25" font-weight="540" fill="#172338">2,920 ms</text>
+<rect x="20" y="835" width="1240.00" height="50" rx="10" fill="#f7f6fc" stroke="none" stroke-width="2"/>
+<text x="44" y="869" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Typeless</text>
+<text x="256" y="869" text-anchor="start" font-size="23" font-weight="450" fill="#475972">云端</text>
+<rect x="487" y="858" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="855" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="855" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="855" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="855" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="855" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="748.5269393389522" y="856" width="124.81" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="748.53" cy="860" r="7" fill="#5a43c2"/>
+<rect x="869.8349906493069" y="846" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="871.3349906493069" y="847" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="869" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">2,360 ms</text>
+<text x="1236" y="869" text-anchor="end" font-size="25" font-weight="540" fill="#172338">5,150 ms</text>
+<text x="44" y="948" text-anchor="start" font-size="28" font-weight="650" fill="#5a43c2">Talkify 团队测试</text>
+<text x="1236" y="948" text-anchor="end" font-size="23" font-weight="500" fill="#475972">停止到文字稳定  ·  同一句英文重复 20 次  ·  M4 Max  ·  2026 年 8 月</text>
+<rect x="20" y="975" width="1240.00" height="50" rx="10" fill="#f7f6fc" stroke="none" stroke-width="2"/>
+<text x="44" y="1009" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Talkify</text>
+<text x="256" y="1009" text-anchor="start" font-size="23" font-weight="450" fill="#475972">SpeechAnalyzer</text>
+<rect x="487" y="998" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="995" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="995" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="995" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="995" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="995" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="546.7053138338624" y="996" width="3.99" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="546.71" cy="1000" r="7" fill="#5a43c2"/>
+<rect x="547.1978021598861" y="986" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="548.6978021598861" y="987" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="1009" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">123 ms</text>
+<text x="1236" y="1009" text-anchor="end" font-size="25" font-weight="540" fill="#172338">140 ms</text>
+<text x="44" y="1061" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Spokenly</text>
+<text x="256" y="1061" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Parakeet V3</text>
+<rect x="487" y="1050" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="1047" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="1047" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="1047" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="1047" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="1047" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="561.0101580865762" y="1048" width="3.82" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="561.01" cy="1052" r="7" fill="#5a43c2"/>
+<rect x="561.327588296182" y="1038" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="562.827588296182" y="1039" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="1061" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">189 ms</text>
+<text x="1236" y="1061" text-anchor="end" font-size="25" font-weight="540" fill="#172338">209 ms</text>
+<rect x="20" y="1079" width="1240.00" height="50" rx="10" fill="#f7f6fc" stroke="none" stroke-width="2"/>
+<text x="44" y="1113" text-anchor="start" font-size="25" font-weight="600" fill="#172338">superwhisper</text>
+<text x="256" y="1113" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Standard EN</text>
+<rect x="487" y="1102" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="1099" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="1099" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="1099" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="1099" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="1099" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="566.1201870574129" y="1100" width="5.49" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="566.12" cy="1104" r="7" fill="#5a43c2"/>
+<rect x="568.1075085320446" y="1090" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="569.6075085320446" y="1091" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="1113" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">216 ms</text>
+<text x="1236" y="1113" text-anchor="end" font-size="25" font-weight="540" fill="#172338">247 ms</text>
+<text x="44" y="1165" text-anchor="start" font-size="25" font-weight="600" fill="#172338">VoiceInk</text>
+<text x="256" y="1165" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Parakeet V3</text>
+<rect x="487" y="1154" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="1151" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="1151" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="1151" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="1151" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="1151" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="583.9020433221095" y="1152" width="3.96" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="583.90" cy="1156" r="7" fill="#5a43c2"/>
+<rect x="584.3588444312148" y="1142" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="585.8588444312148" y="1143" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="1165" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">324 ms</text>
+<text x="1236" y="1165" text-anchor="end" font-size="25" font-weight="540" fill="#172338">351 ms</text>
+<rect x="20" y="1183" width="1240.00" height="50" rx="10" fill="#f7f6fc" stroke="none" stroke-width="2"/>
+<text x="44" y="1217" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Wispr Flow</text>
+<text x="256" y="1217" text-anchor="start" font-size="23" font-weight="450" fill="#475972">云端</text>
+<rect x="487" y="1206" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="1203" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="1203" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="1203" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="1203" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="1203" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="617.430596487174" y="1204" width="11.29" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="617.43" cy="1208" r="7" fill="#5a43c2"/>
+<rect x="625.2186632028399" y="1194" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="626.7186632028399" y="1195" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="1217" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">587 ms</text>
+<text x="1236" y="1217" text-anchor="end" font-size="25" font-weight="540" fill="#172338">693 ms</text>
+<text x="44" y="1269" text-anchor="start" font-size="25" font-weight="600" fill="#172338">Aqua Voice</text>
+<text x="256" y="1269" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Avalon · 云端</text>
+<rect x="487" y="1258" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="1255" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="1255" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="1255" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="1255" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="1255" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="622.1234435618039" y="1256" width="23.85" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="622.12" cy="1260" r="7" fill="#5a43c2"/>
+<rect x="642.4712804251133" y="1246" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="643.9712804251133" y="1247" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="1269" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">630 ms</text>
+<text x="1236" y="1269" text-anchor="end" font-size="25" font-weight="540" fill="#172338">872 ms</text>
+<rect x="20" y="1287" width="1240.00" height="50" rx="10" fill="#f7f6fc" stroke="none" stroke-width="2"/>
+<text x="44" y="1321" text-anchor="start" font-size="25" font-weight="600" fill="#172338">MacWhisper</text>
+<text x="256" y="1321" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Large v3 Turbo</text>
+<rect x="487" y="1310" width="417.00" height="4" rx="2" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="1307" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="1307" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="1307" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="1307" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="1307" width="2.00" height="10" rx="1" fill="#e4e0f6" stroke="none" stroke-width="2"/>
+<rect x="669.4821731019225" y="1308" width="6.02" height="8" rx="4" fill="#9983e9" stroke="none" stroke-width="2"/>
+<circle cx="669.48" cy="1312" r="7" fill="#5a43c2"/>
+<rect x="671.9975304878024" y="1298" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="673.4975304878024" y="1299" width="4.00" height="26" rx="2" fill="#5a43c2" stroke="none" stroke-width="2"/>
+<text x="1059" y="1321" text-anchor="end" font-size="26" font-weight="650" fill="#5a43c2">1,149 ms</text>
+<text x="1236" y="1321" text-anchor="end" font-size="25" font-weight="540" fill="#172338">1,226 ms</text>
+<text x="44" y="1373" text-anchor="start" font-size="23" font-weight="450" fill="#475972">时间轴使用平方根刻度，放大一秒内的差异。不同组的语音、硬件和输入方式不同，请在组内比较。</text>
+</g></svg>

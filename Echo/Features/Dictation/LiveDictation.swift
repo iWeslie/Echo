@@ -235,6 +235,19 @@ struct TrackedTextRevision {
     expectedValue = value
     self.range = range
   }
+  /// TextEdit can capitalize the first word on a space, even after a successful read.
+  /// Require an exact document match apart from one owned ASCII initial.
+  static func acceptingInitialCapital(_ value: String, expected: String, owned: NSRange) -> Self? {
+    guard owned.length > 0, value.utf16.count == expected.utf16.count,
+      let span = Range(owned, in: expected), let first = expected[span].first,
+      first.isASCII, first.isLowercase
+    else { return nil }
+    var capitalized = expected
+    capitalized.replaceSubrange(span.lowerBound...span.lowerBound, with: first.uppercased())
+    guard value.utf16.elementsEqual(capitalized.utf16) else { return nil }
+    return Self(value: value, range: owned)
+  }
+
   /// Before any dictation has been written, accept an editor's asynchronous
   /// value refresh only at a collapsed caret. This inserts without overwriting.
   func startingAtCurrentCaret(value: String, selection: NSRange) -> Self? {
@@ -416,6 +429,10 @@ struct PendingDictationWrite {
       return .applied(revision)
     }
     if value.utf16.elementsEqual(before.expectedValue.utf16) { return .waiting }
+    if allowsIntermediateKeyboardInput,
+      let revision = TrackedTextRevision.acceptingInitialCapital(value, expected: expected, owned: owned) {
+      return .applied(revision)
+    }
     if allowsIntermediateKeyboardInput,
       let edit = Range(mutation.editRange, in: before.expectedValue) {
       let prefix = String(before.expectedValue[..<edit.lowerBound])
@@ -807,6 +824,7 @@ final class DictationCaretInteractions: @unchecked Sendable {
   var observation: [String: Int] { failureObservation.merging(timings) { _, timing in timing } }
   private var pending: PendingDictationWrite?
   private var pendingTrace = true
+  private var capitalizedInitial: Character?
   private var failed = false
   private var pendingDiverged = false
   private var divergentReads = 0
@@ -896,6 +914,10 @@ final class DictationCaretInteractions: @unchecked Sendable {
       guard case .value(let value) = snapshot else { continue }
       switch pending.acknowledge(value) {
       case .applied(let confirmed):
+        if let span = Range(confirmed.range, in: confirmed.expectedValue),
+          confirmed.expectedValue[span].first != pending.mutation.replacement.first {
+          capitalizedInitial = pending.mutation.replacement.first
+        }
         revision = confirmed; self.pending = nil; hasConfirmed = true
         if pendingDiverged {
           recoveredWrites += 1;failureObservation["recovered_writes"]=recoveredWrites
@@ -974,8 +996,32 @@ final class DictationCaretInteractions: @unchecked Sendable {
       let fresh = TrackedTextRevision(value: value, range: NSRange(location: 0, length: 0)) {
       revision = fresh
     }
+    if hasConfirmed, !value.utf16.elementsEqual(revision.expectedValue.utf16),
+      let adjusted = TrackedTextRevision.acceptingInitialCapital(value,
+        expected: revision.expectedValue, owned: revision.range),
+      let span = Range(revision.range, in: revision.expectedValue) {
+      capitalizedInitial = revision.expectedValue[span].first
+      revision = adjusted
+    }
+    // Keep an observed capital while the same word is being dictated. Undoing
+    // it at release would backspace the entire sentence, only for the editor
+    // to capitalize it again. A new first word still uses the recognizer's case.
+    var replacement = text
+    if let initial = capitalizedInitial, text.first == initial,
+      let span = Range(revision.range, in: value) {
+      var candidate = text
+      candidate.replaceSubrange(text.startIndex...text.startIndex, with: initial.uppercased())
+      let firstWord = value[span].prefix(while: { $0.isLetter })
+      if firstWord.utf16.elementsEqual(candidate.prefix(while: { $0.isLetter }).utf16) {
+        replacement = candidate
+      } else {
+        capitalizedInitial = nil
+      }
+    } else {
+      capitalizedInitial = nil
+    }
     let firstKeyboardWrite = !hasSent
-    guard let mutation = revision.mutation(currentValue: value, replacement: text,
+    guard let mutation = revision.mutation(currentValue: value, replacement: replacement,
       preserveSuffix: false, preservePrefix: !firstKeyboardWrite) else {
       return block("target_value_changed", actual: value)
     }
