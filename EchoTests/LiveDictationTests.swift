@@ -754,15 +754,29 @@ extension LiveDictationTests {
     XCTAssertEqual(editor.deletions, 0)
   }
 
-  @MainActor func testEditorCapitalDoesNotForceCaseOnTheFinalRecognition() async throws {
+  @MainActor func testFinalLowercaseHypothesisDoesNotEraseAnAutoCapitalizedSentence() async throws {
     let editor = CaretEditorFixture(prefix: "", suffix: "")
     let writer = try editor.writer()
     let start = await writer.update("remind me")
     editor.value = "Remind me"
     let continued = await writer.update("remind me to")
+    let last = await writer.update("remind me to call.")
     let final = await writer.update("remind me to call.", finalizing: true)
-    XCTAssertTrue(start && continued && final)
-    XCTAssertEqual(editor.value, "remind me to call.")
+    XCTAssertTrue(start && continued && last && final)
+    XCTAssertEqual(editor.value, "Remind me to call.")
+    XCTAssertEqual(editor.typed, ["remind me", " to", " call."])
+    XCTAssertEqual(editor.deletions, 0)
+  }
+
+  @MainActor func testDifferentFirstWordDoesNotInheritTheCapital() async throws {
+    let editor = CaretEditorFixture(prefix: "", suffix: "")
+    let writer = try editor.writer()
+    let started = await writer.update("move the")
+    editor.value = "Move the"
+    let revised = await writer.update("move the app")
+    let final = await writer.update("macOS apps", finalizing: true)
+    XCTAssertTrue(started && revised && final)
+    XCTAssertEqual(editor.value, "macOS apps")
   }
 
   @MainActor func testCapitalizationCannotExcuseAnUnrelatedEdit() async throws {

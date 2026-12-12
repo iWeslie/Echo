@@ -1003,11 +1003,20 @@ final class DictationCaretInteractions: @unchecked Sendable {
       capitalizedInitial = revision.expectedValue[span].first
       revision = adjusted
     }
-    // Preserve the editor's initial during streaming so each partial only types
-    // the changed tail. The final recognition still determines the exact case.
+    // Keep an observed capital while the same word is being dictated. Undoing
+    // it at release would backspace the entire sentence, only for the editor
+    // to capitalize it again. A new first word still uses the recognizer's case.
     var replacement = text
-    if !finalizing, let initial = capitalizedInitial, text.first == initial {
-      replacement.replaceSubrange(text.startIndex...text.startIndex, with: initial.uppercased())
+    if let initial = capitalizedInitial, text.first == initial,
+      let span = Range(revision.range, in: value) {
+      var candidate = text
+      candidate.replaceSubrange(text.startIndex...text.startIndex, with: initial.uppercased())
+      let firstWord = value[span].prefix(while: { $0.isLetter })
+      if firstWord.utf16.elementsEqual(candidate.prefix(while: { $0.isLetter }).utf16) {
+        replacement = candidate
+      } else {
+        capitalizedInitial = nil
+      }
     } else {
       capitalizedInitial = nil
     }
