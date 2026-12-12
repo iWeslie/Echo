@@ -1,16 +1,28 @@
-# When does the last word appear?
+# Live dictation on Mac
 
-[English README](../../README.md) · [中文首页](../../README.zh-CN.md) · [English models](README.md) · [Chinese models](Mandarin.md)
+[English README](../../README.md) · [中文首页](../../README.zh-CN.md) · [中文图表](live.zh-CN.svg)
 
-During live dictation you can see a word before you release the key. An app can still change it afterward. The charts distinguish three things you might want to know.
+**When can I press Return?** With Echo’s default hold shortcut, release Globe and press Return straight away. While the last words are still changing, Echo can queue Return and subsequent keys for up to about a second. Your app handles the keystroke. [See the shortcut behavior and limits](../Dictation.md).
 
-- **Model time** starts with a complete recording already in memory and ends when the warmed recognizer returns text. The blue bars show the median for each model in Echo. Total time adds up all the calls in that test.
-- **Final insertion time** starts when you release the key and ends with the last edit in the destination app. The purple dots mark the median. The vertical ticks mark the 95th percentile, the time by which 95% of the samples had finished.
-- **Live feedback** describes what you can see while speaking. A partially written sentence can change before it settles.
+![Echo returns partial text while you speak. The purple bars show a separate study of final editor writes in four other apps.](live.svg)
 
-## Published Mac app measurements
+## When does Echo return text?
 
-The [SGLang Omni team’s Voxt evaluation](https://www.sglang.io/blog/voxt-dictation) from December 9, 2026 used 150 AASR-Bench recordings, 83 in Mandarin and 67 in English. The researchers replayed speech in real time and recorded the last editor write. The figures below pool the languages. The authors develop Voxt. They identify an M5 Max for Voxt, VoiceInk and Wispr Flow and describe a replay of the same set for Typeless.
+The [October 20, 2026 engineering run](https://github.com/iWeslie/Echo/blob/50d9eb50052f113b2eeaa352e8ad24ce53c5e63f/Docs/Engineering/Dictation/continuous-word-latency.md#L18-L52) used a warmed, local 8-bit Qwen3 ASR 1.7B model. Seven synthetic Mandarin and mixed Mandarin–English inputs lasted 6.76 to 81.91 seconds. The [runner](https://github.com/iWeslie/Echo/blob/50d9eb50052f113b2eeaa352e8ad24ce53c5e63f/Tools/asr_continuous_acceptance.py#L112-L150) delivered 20 ms frames at speech speed.
+
+| What the engine reported | How we measured it | Result |
+|---|---|---:|
+| Text while speaking | Trials with at least one nonempty partial before the stop signal | 7 of 7 |
+| First partial | Stream start to first nonempty text, which can still change | 379 ms median |
+| Final text | Stop signal to final engine result | 378 ms median, 190–480 ms range |
+
+The two intervals start at different points in the sentence. Do not add them. This small, earlier test excludes the microphone, physical key events, editor writes and Return handling. It has no recorded hardware profile. It cannot tell you when a message will be sent.
+
+[Download the seven rows](streaming.csv). Each row contains audio length in seconds, two elapsed times in milliseconds and the number of partial responses before stop. The file contains no speech or transcript. Run `python3 Docs/Benchmarks/plot.py` from the repository root to regenerate both charts from these rows and the published figures below.
+
+## When does the last edit land?
+
+The [Voxt developers’ Mac study](https://www.sglang.io/blog/voxt-dictation) of December 9, 2026 measured **key release to final write in the editor**. It pooled 83 Mandarin and 67 English utterances from AASR-Bench. The team replayed them through a virtual microphone on an M5 Max for Voxt, Wispr Flow and VoiceInk. Typeless received the same set. P95 is the time by which 95% of trials had finished.
 
 | App | Configuration | Median | P95 |
 |---|---|---:|---:|
@@ -20,20 +32,34 @@ The [SGLang Omni team’s Voxt evaluation](https://www.sglang.io/blog/voxt-dicta
 | VoiceInk | Local Whisper Large v3 Turbo and Qwen3-4B revision | 1.98 s | 2.92 s |
 | Typeless | Cloud | 2.36 s | 5.15 s |
 
-These selected configurations differ in how much they edit a transcript. For example, the two Voxt rows show the effect of adding a local revision pass. The times include any network waits during the measured interval. The study does not isolate network latency or include Echo or Doubao Input Method. You cannot subtract Echo’s model time from an app’s final insertion time to estimate a speed advantage.
+The two Voxt configurations illustrate the cost of a separate editing pass. Network requests during the measured interval contribute to the total. The study does not isolate network time. Echo, WeChat Input and Doubao did not participate. Their dashes mean no matched result is available.
 
-## Chinese dictation while speaking
+## Which modes work offline?
 
-In a [June 2026 Mac comparison](https://www.leikeji.com/article/77175), Leikeji observed that Doubao’s live text trailed the speaker by about two Chinese characters during a passage. The reviewer did not time the last edit. Echo’s **Insert as You Speak** can also update earlier words. There is no shared timing measurement for these two live modes.
+The chart describes the selected dictation modes. Setup, model downloads, updates and optional cloud features may need a connection.
 
-The [chart renderer](plot.py) contains the five published pairs of times. Running the local chart scripts redraws them alongside Echo’s CSV results. It does not rerun third-party apps.
+| Product | Evidence for the mode shown |
+|---|---|
+| **Echo** | [Download recognition and voice detection once](../Dictation.md). Both run on the Mac. |
+| WeChat Input | [Section 1.6 of Tencent’s input method policy](https://wxkeyboardcms-1258476243.file.myqcloud.com/page/article/index/11.html) describes server processing. A [Mac review](https://finance.sina.com.cn/wm/2026-03-24/doc-inhsarqu1739856.shtml) shows text appearing while the speaker talks. |
+| Doubao IME | [Mac features](https://shurufa.doubao.com/pc) include dialects. [Sections 1.2 and 2.3](https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/wave_ime/ime_privacy_policy.html) describe an optional offline pack and cloud processing. Check your version for the pack. [Leikeji](https://www.leikeji.com/article/77175) observed live revisions, without timing the last edit. |
+| Typeless and Wispr Flow | [Typeless data controls](https://www.typeless.com/data-controls) and [Wispr Flow’s connectivity guide](https://docs.wisprflow.ai/articles/4048537120) describe cloud recognition. |
+| Voxt and VoiceInk | The [study](https://www.sglang.io/blog/voxt-dictation) used local recognition and, where indicated, a local revision model. |
+| Aqua Voice | [Realtime Mode](https://aquavoice.com/realtime) provides live feedback. The [Mac download page](https://aquavoice.com/download) describes its connection requirement. |
+| Apple Dictation | [Apple’s Mac guide](https://support.apple.com/en-gb/guide/mac-help/mh40584/mac) explains how to check the language and whether the device can process speech locally. |
+| Superwhisper and FluidVoice | [Superwhisper](https://superwhisper.com/models) and [FluidVoice](https://github.com/altic-dev/FluidVoice) offer downloadable local models. |
+| Qwen IME | [The input method policy](https://terms.alicdn.com/legal-agreement/terms/privacy_policy_full/20260616185525912/20260616185525912.html) describes server processing for voice input and editing. Echo runs the Qwen3 ASR model locally. |
+| Sogou IME | [Mac release notes](https://pinyin.sogou.com/mac/update_log.php) document voice input. We could not verify offline availability. |
+
+For a different question, the [English](README.md) and [Chinese](Mandarin.md) developer tests compare how long local models take to process complete audio clips. Those times do not measure live input.
 
 ## 中文读图指南
 
-听写时，看到第一个字、松开地球键和最后一次文字修改常常发生在不同的时刻。
+**松手后能不能马上按回车？** 默认长按地球键听写时可以。即使最后几个字还在处理，Echo 也能暂存回车和后续按键，最多约一秒。[查看生效条件和超时处理](../Dictation.zh-CN.md)。
 
-- **蓝色条形**显示 Echo 把整段录音交给已预热模型后，等到模型返回文字的耗时中位数。「累计」是这批录音每次模型调用的时间之和。
-- **紫色圆点和竖线**分别表示松键到最后一次写入的中位数和第 95 百分位。以 Typeless 为例，这批样本有一半在 2.36 秒内完成，95% 在 5.15 秒内完成。
-- **边说边输入**关注说话时已经能看到哪些文字。[雷科技的 Mac 评测](https://www.leikeji.com/article/77175)观察到，豆包输入法在一段口述中大约落后两个字，后文也会影响先前的识别结果。这个观察无法换算成松键后的毫秒数。
+- **说话时多久能得到文字？** 2026 年 10 月的 7 组测试按正常语速每 20 毫秒送入一帧合成语音。每组都在停止前返回了文字，首次返回的中位耗时为 379 毫秒。后面的内容可能改变前面的字。
+- **说完后引擎还要多久？** 从停止输入到最终文字，中位数为 378 毫秒，范围约 190 至 480 毫秒。两项数据起点不同，不能相加。该测试只测引擎，没有测实际按键、编辑器写入或消息发送。
+- **松手后多久写完？** 紫色条形来自 [Voxt 团队的 Mac 测试](https://www.sglang.io/blog/voxt-dictation)。他们合并统计 83 段普通话和 67 段英文。Typeless 的中位数为 2.36 秒，95% 的样本在 5.15 秒内完成。该测试没有覆盖 Echo、微信输入法或豆包，无法用上面的引擎时间直接排名。
+- **断网后还能用吗？** Echo 下载模型后在本机识别。[微信输入法隐私政策第 1.6 节](https://wxkeyboardcms-1258476243.file.myqcloud.com/page/article/index/11.html)说明语音会上传服务器实时处理。[豆包输入法](https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/wave_ime/ime_privacy_policy.html)区分云端识别和离线语音包，后者需确认所用版本支持并已启用。
 
-上表来自 [Voxt 开发团队的应用测试](https://www.sglang.io/blog/voxt-dictation)。他们实时回放了 83 段普通话和 67 段英文，合并统计最终写入时间。部分配置还会润色文字。测试期间的网络等待包含在总耗时里，无法单独推断网络延迟。该测试没有覆盖 Echo 和豆包输入法，两者都没有可直接加入该排名的数据。
+[查看中文对比图](live.zh-CN.svg) · [下载 7 组测试数据](streaming.csv) · [中文模型测试](Mandarin.md)

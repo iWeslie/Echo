@@ -1,4 +1,4 @@
-# English transcription benchmark
+# English model benchmark
 
 [Back to Echo](../../README.md) · [Chinese benchmark](Mandarin.md)
 
@@ -12,9 +12,11 @@
 
 **Scope.** The [LibriSpeech sample](https://huggingface.co/datasets/hf-internal-testing/librispeech_asr_dummy) contains 481 seconds of clean read English from a single speaker across three chapters. The mean clip length was 6.59 seconds. This is a small sanity check. It says little about other accents, conversational speech, Mandarin, mixed languages or background noise. It does not measure a cloud service. The original reports did not record the host chip, memory or OS version. Compare models within this run only.
 
-The model calls for all 73 recordings took 9.5 seconds in total for Parakeet, 75.8 seconds for Whisper Turbo and 117.5 seconds for Whisper Large. These totals exclude time between calls. The [Mac app comparison](MacApps.md) explains the separate study under the blue bars.
+The model calls for all 73 recordings took 9.5 seconds in total for Parakeet, 75.8 seconds for Whisper Turbo and 117.5 seconds for Whisper Large. These totals exclude time between calls. See the [live dictation comparison](MacApps.md) for streaming and editor timings.
 
-![Times and normalized word error rates for the three English models, followed by published app timings](english.svg)
+![Times and normalized word error rates for the three English models](english.svg)
+
+[查看中文版图表](english.zh-CN.svg)
 
 ## Measurement
 

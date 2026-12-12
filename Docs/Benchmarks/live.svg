@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1297" viewBox="0 0 1280 1297" role="img">
+<title>Live dictation on Mac</title><desc>Echo streaming engine measurements and separate Mac app insertion results.</desc>
+<g font-family="-apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif">
+<defs><linearGradient id="tint" x2="1" y2="0.5"><stop stop-color="#e6f4ff"/><stop offset="0.52" stop-color="#f0f1ff"/><stop offset="1" stop-color="#fff0f8"/></linearGradient></defs>
+<rect x="1" y="1" width="1278.00" height="1295" rx="30" fill="#ffffff" stroke="#dae4f1" stroke-width="2"/>
+<rect x="18" y="18" width="1244.00" height="271" rx="22" fill="url(#tint)" stroke="none" stroke-width="2"/>
+<text x="47" y="76" text-anchor="start" font-size="43" font-weight="730" fill="#172338">Echo</text>
+<text x="188" y="74" text-anchor="start" font-size="34" font-weight="650" fill="#125fce">Speak offline. Let go and press Return.</text>
+<text x="48" y="158" text-anchor="start" font-size="47" font-weight="670" fill="#172338">7 / 7</text>
+<text x="48" y="201" text-anchor="start" font-size="25" font-weight="500" fill="#475972">Text returned before stop</text>
+<text x="426" y="158" text-anchor="start" font-size="47" font-weight="670" fill="#172338">379 ms</text>
+<text x="426" y="201" text-anchor="start" font-size="25" font-weight="500" fill="#475972">First partial · median</text>
+<text x="844" y="158" text-anchor="start" font-size="47" font-weight="670" fill="#172338">378 ms</text>
+<text x="844" y="201" text-anchor="start" font-size="25" font-weight="500" fill="#475972">Stop to final · median</text>
+<text x="48" y="257" text-anchor="start" font-size="23" font-weight="450" fill="#475972">Echo engine only  ·  7 real-time synthetic replays  ·  Excludes Mac key events and editor writes</text>
+<text x="44" y="342" text-anchor="start" font-size="32" font-weight="650" fill="#172338">Live dictation on Mac</text>
+<text x="1236" y="340" text-anchor="end" font-size="26" font-weight="630" fill="#5a43c2">Key release to final write</text>
+<text x="44" y="388" text-anchor="start" font-size="22" font-weight="530" fill="#475972">App</text>
+<text x="269" y="388" text-anchor="start" font-size="22" font-weight="530" fill="#475972">Recognition</text>
+<text x="505" y="388" text-anchor="start" font-size="22" font-weight="530" fill="#475972">Mode or feature</text>
+<text x="1094" y="388" text-anchor="end" font-size="22" font-weight="500" fill="#475972">Median</text>
+<text x="1236" y="388" text-anchor="end" font-size="22" font-weight="500" fill="#475972">P95</text>
+<rect x="22" y="402" width="1236.00" height="52" rx="12" fill="#e8f3ff" stroke="none" stroke-width="2"/>
+<text x="44" y="437" text-anchor="start" font-size="25" font-weight="680" fill="#125fce">Echo</text>
+<text x="269" y="437" text-anchor="start" font-size="23" font-weight="560" fill="#007569">On device</text>
+<text x="505" y="437" text-anchor="start" font-size="23" font-weight="550" fill="#125fce">Live text · Queued Return</text>
+<text x="1094" y="437" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<text x="1236" y="437" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<text x="44" y="491" text-anchor="start" font-size="25" font-weight="580" fill="#172338">WeChat Input</text>
+<text x="269" y="491" text-anchor="start" font-size="23" font-weight="560" fill="#475972">Cloud</text>
+<text x="505" y="491" text-anchor="start" font-size="23" font-weight="430" fill="#172338">Live text on Mac</text>
+<text x="1094" y="491" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<text x="1236" y="491" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<rect x="22" y="510" width="1236.00" height="52" rx="9" fill="#f7f9fc" stroke="none" stroke-width="2"/>
+<text x="44" y="545" text-anchor="start" font-size="25" font-weight="580" fill="#172338">Doubao IME</text>
+<text x="269" y="545" text-anchor="start" font-size="23" font-weight="560" fill="#475972">Cloud or pack¹</text>
+<text x="505" y="545" text-anchor="start" font-size="23" font-weight="430" fill="#172338">Live text · Dialects</text>
+<text x="1094" y="545" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<text x="1236" y="545" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<text x="44" y="599" text-anchor="start" font-size="25" font-weight="580" fill="#172338">Typeless</text>
+<text x="269" y="599" text-anchor="start" font-size="23" font-weight="560" fill="#475972">Cloud</text>
+<text x="505" y="599" text-anchor="start" font-size="23" font-weight="430" fill="#172338">Contextual transcription</text>
+<rect x="810" y="583" width="160.00" height="13" rx="6" fill="#e9e6f7" stroke="none" stroke-width="2"/>
+<rect x="810" y="583" width="160.00" height="13" rx="6" fill="#7860dc" stroke="none" stroke-width="2"/>
+<text x="1094" y="599" text-anchor="end" font-size="24" font-weight="620" fill="#5a43c2">2.36 s</text>
+<text x="1236" y="599" text-anchor="end" font-size="24" font-weight="500" fill="#172338">5.15 s</text>
+<rect x="22" y="618" width="1236.00" height="52" rx="9" fill="#f7f9fc" stroke="none" stroke-width="2"/>
+<text x="44" y="653" text-anchor="start" font-size="25" font-weight="580" fill="#172338">Wispr Flow</text>
+<text x="269" y="653" text-anchor="start" font-size="23" font-weight="560" fill="#475972">Cloud</text>
+<text x="505" y="653" text-anchor="start" font-size="23" font-weight="430" fill="#172338">Cloud dictation</text>
+<rect x="810" y="637" width="160.00" height="13" rx="6" fill="#e9e6f7" stroke="none" stroke-width="2"/>
+<rect x="810" y="637" width="46.78" height="13" rx="6" fill="#7860dc" stroke="none" stroke-width="2"/>
+<text x="1094" y="653" text-anchor="end" font-size="24" font-weight="620" fill="#5a43c2">0.69 s</text>
+<text x="1236" y="653" text-anchor="end" font-size="24" font-weight="500" fill="#172338">1.08 s</text>
+<text x="44" y="707" text-anchor="start" font-size="25" font-weight="580" fill="#172338">Voxt</text>
+<text x="269" y="707" text-anchor="start" font-size="23" font-weight="560" fill="#007569">On device</text>
+<text x="505" y="707" text-anchor="start" font-size="23" font-weight="430" fill="#172338">Recognition only</text>
+<rect x="810" y="691" width="160.00" height="13" rx="6" fill="#e9e6f7" stroke="none" stroke-width="2"/>
+<rect x="810" y="691" width="8.81" height="13" rx="6" fill="#7860dc" stroke="none" stroke-width="2"/>
+<text x="1094" y="707" text-anchor="end" font-size="24" font-weight="620" fill="#5a43c2">0.13 s</text>
+<text x="1236" y="707" text-anchor="end" font-size="24" font-weight="500" fill="#172338">0.21 s</text>
+<rect x="22" y="726" width="1236.00" height="52" rx="9" fill="#f7f9fc" stroke="none" stroke-width="2"/>
+<text x="44" y="761" text-anchor="start" font-size="25" font-weight="580" fill="#172338">Voxt</text>
+<text x="269" y="761" text-anchor="start" font-size="23" font-weight="560" fill="#007569">On device</text>
+<text x="505" y="761" text-anchor="start" font-size="23" font-weight="430" fill="#172338">Qwen3-4B revision</text>
+<rect x="810" y="745" width="160.00" height="13" rx="6" fill="#e9e6f7" stroke="none" stroke-width="2"/>
+<rect x="810" y="745" width="53.56" height="13" rx="6" fill="#7860dc" stroke="none" stroke-width="2"/>
+<text x="1094" y="761" text-anchor="end" font-size="24" font-weight="620" fill="#5a43c2">0.79 s</text>
+<text x="1236" y="761" text-anchor="end" font-size="24" font-weight="500" fill="#172338">1.52 s</text>
+<text x="44" y="815" text-anchor="start" font-size="25" font-weight="580" fill="#172338">VoiceInk</text>
+<text x="269" y="815" text-anchor="start" font-size="23" font-weight="560" fill="#007569">On device</text>
+<text x="505" y="815" text-anchor="start" font-size="23" font-weight="430" fill="#172338">Qwen3-4B revision</text>
+<rect x="810" y="799" width="160.00" height="13" rx="6" fill="#e9e6f7" stroke="none" stroke-width="2"/>
+<rect x="810" y="799" width="134.24" height="13" rx="6" fill="#7860dc" stroke="none" stroke-width="2"/>
+<text x="1094" y="815" text-anchor="end" font-size="24" font-weight="620" fill="#5a43c2">1.98 s</text>
+<text x="1236" y="815" text-anchor="end" font-size="24" font-weight="500" fill="#172338">2.92 s</text>
+<rect x="22" y="834" width="1236.00" height="52" rx="9" fill="#f7f9fc" stroke="none" stroke-width="2"/>
+<text x="44" y="869" text-anchor="start" font-size="25" font-weight="580" fill="#172338">Aqua Voice</text>
+<text x="269" y="869" text-anchor="start" font-size="23" font-weight="560" fill="#475972">Cloud</text>
+<text x="505" y="869" text-anchor="start" font-size="23" font-weight="430" fill="#172338">Realtime Mode</text>
+<text x="1094" y="869" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<text x="1236" y="869" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<text x="44" y="923" text-anchor="start" font-size="25" font-weight="580" fill="#172338">Apple Dictation</text>
+<text x="269" y="923" text-anchor="start" font-size="23" font-weight="560" fill="#475972">Varies¹</text>
+<text x="505" y="923" text-anchor="start" font-size="23" font-weight="430" fill="#172338">Built into macOS</text>
+<text x="1094" y="923" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<text x="1236" y="923" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<rect x="22" y="942" width="1236.00" height="52" rx="9" fill="#f7f9fc" stroke="none" stroke-width="2"/>
+<text x="44" y="977" text-anchor="start" font-size="25" font-weight="580" fill="#172338">Superwhisper</text>
+<text x="269" y="977" text-anchor="start" font-size="23" font-weight="560" fill="#007569">On device</text>
+<text x="505" y="977" text-anchor="start" font-size="23" font-weight="430" fill="#172338">Local model selected</text>
+<text x="1094" y="977" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<text x="1236" y="977" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<text x="44" y="1031" text-anchor="start" font-size="25" font-weight="580" fill="#172338">FluidVoice</text>
+<text x="269" y="1031" text-anchor="start" font-size="23" font-weight="560" fill="#007569">On device</text>
+<text x="505" y="1031" text-anchor="start" font-size="23" font-weight="430" fill="#172338">Local model selected</text>
+<text x="1094" y="1031" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<text x="1236" y="1031" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<rect x="22" y="1050" width="1236.00" height="52" rx="9" fill="#f7f9fc" stroke="none" stroke-width="2"/>
+<text x="44" y="1085" text-anchor="start" font-size="25" font-weight="580" fill="#172338">Qwen IME</text>
+<text x="269" y="1085" text-anchor="start" font-size="23" font-weight="560" fill="#475972">Cloud</text>
+<text x="505" y="1085" text-anchor="start" font-size="23" font-weight="430" fill="#172338">Dictation and revision</text>
+<text x="1094" y="1085" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<text x="1236" y="1085" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<text x="44" y="1139" text-anchor="start" font-size="25" font-weight="580" fill="#172338">Sogou IME</text>
+<text x="269" y="1139" text-anchor="start" font-size="23" font-weight="560" fill="#475972">Unverified</text>
+<text x="505" y="1139" text-anchor="start" font-size="23" font-weight="430" fill="#172338">Mac voice input</text>
+<text x="1094" y="1139" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<text x="1236" y="1139" text-anchor="end" font-size="25" font-weight="500" fill="#475972">—</text>
+<path d="M44 1167h1192" stroke="#dae4f1" stroke-width="2"/>
+<text x="44" y="1205" text-anchor="start" font-size="22" font-weight="450" fill="#475972">Purple bars show median time in the Voxt team’s 150-utterance Mac test (Dec 2026).</text>
+<text x="44" y="1239" text-anchor="start" font-size="22" font-weight="450" fill="#475972">Dashes mark apps outside that test. Echo’s engine times exclude typing into the app.</text>
+<text x="44" y="1273" text-anchor="start" font-size="22" font-weight="450" fill="#475972">¹ Check Mac settings for Apple and offline pack availability for Doubao. Local models need setup.</text>
+</g></svg>
