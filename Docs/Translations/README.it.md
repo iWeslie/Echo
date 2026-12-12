@@ -65,11 +65,13 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Quanto è veloce la dettatura?
 
-Su un Mac M4, il tempo mediano dal rilascio simulato del tasto Globo all’ultima modifica in un campo AppKit è stato di 83 ms (P95 337 ms). Abbiamo usato 40 frasi senza pausa finale. I dati delle altre app provengono da test separati.
+Su un Mac con chip M4, senza premere Invio, in TextEdit sono comparse per intero 36 delle 40 frasi lette da una voce sintetica. Solo per queste frasi complete abbiamo calcolato il tempo dal rilascio simulato del tasto Globo fino a quando il testo ha smesso di cambiare. La mediana è stata di 82 ms (P95 di 338 ms).
 
-[![Confronto e fonti · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+In una seconda prova abbiamo premuto Invio appena rilasciato il tasto Globo. In 35 casi su 40, il contenuto di TextEdit corrispondeva esattamente alla trascrizione finale seguita da un solo ritorno a capo. Le altre app sono state testate separatamente.
 
-[Confronto e fonti](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
+[![Confronto e fonti · Echo · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+
+[Confronto e fonti](../Benchmarks/MacApps.md) · [CSV · 80 prove](../Benchmarks/textedit.csv)
 
 <a name="privacy"></a>
 

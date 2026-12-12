@@ -25,7 +25,7 @@
 
 Click in a chat, a note or an email. Hold the **Globe key (Fn)** and Echo types at the cursor as you speak. With the models installed, you can turn off Wi-Fi and keep going. No account, subscription or cloud API key required.
 
-**You can press Return while Echo finishes the last word.** With the default shortcut, Echo can hold Return and subsequent keys for up to a second while it finishes typing, then pass them to the app in order. The app decides whether Return sends a message or starts a new line.
+**You can press Return while Echo finishes the last word.** With the default shortcut, Echo can hold Return and subsequent keys for up to a second while it finishes typing, then pass them to the app in order. Your app decides whether Return sends a message or starts a new line. [Check the last words before sending.](#benchmarks)
 
 ![Illustration of Echo typing a film edit into an email and a reply into a chat](Docs/Showcase/in-apps.png)
 
@@ -35,17 +35,15 @@ Click in a chat, a note or an email. Hold the **Globe key (Fn)** and Echo types 
 
 ## How long until the last word lands?
 
-**83 ms median from simulated Globe release to the last edit.** On an M4 Mac, Echo dictated 20 Mandarin and 20 English sentences into an AppKit text view using synthetic speech. With no pause at the end of speech, the 95th percentile was **337 ms**. In 13 trials, the text was complete before release.
+**82 ms median from simulated Globe release to stable text in TextEdit.** In a test with synthetic speech on an M4 Mac, **36 of 40** sentences reached the editor in full. Of those, 12 were already on screen at release and 95% were complete within **338 ms**.
 
-[![Echo on M4. Immediate release to last text change took a median of 83 ms, with a P95 of 337 ms. Separate tests cover Typeless, Wispr Flow, WeChat Input and Doubao.](Docs/Benchmarks/live.svg)](Docs/Benchmarks/MacApps.md)
+[![Echo in TextEdit. 36 of 40 complete, median 82 ms and P95 338 ms for complete trials. Separate Mac studies include Typeless and Wispr Flow.](Docs/Benchmarks/live.svg)](Docs/Benchmarks/MacApps.md)
 
-**Why does the second row say 0 ms?** When we added a 120 ms pause before release, 29 of 40 sentences needed no more edits. Echo can still be checking the ending. These in-process tests exclude physical key events, cross-app delivery and display refresh.
+**What if I press Return immediately?** We replayed the same 20 Mandarin and 20 English sentences. **35/40** matched Echo’s final transcript followed by one line break. Five English drafts were cut short. Four of those also stopped early without Return. We reproduced a conflict with automatic capitalization in TextEdit. Check the text before sending.
 
-**Offline on your Mac.** Once you have the models, Echo works without a connection. [Typeless](https://www.typeless.com/data-controls) and [WeChat Input](https://wxkeyboardcms-1258476243.file.myqcloud.com/page/article/index/11.html) use servers. [Doubao IME](https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/wave_ime/ime_privacy_policy.html) offers an offline pack on supported versions.
+Echo works offline after model setup. [Typeless](https://www.typeless.com/data-controls) and [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) use servers. The [Voxt](https://www.sglang.io/blog/voxt-dictation) and [Talkify](https://github.com/tornikegomareli/talkify-latency-bench/blob/main/RESULTS.md) teams used different hardware, speech samples and timing methods. Compare results within each study.
 
-The [Voxt](https://www.sglang.io/blog/voxt-dictation) and [Talkify](https://github.com/tornikegomareli/talkify-latency-bench/blob/main/RESULTS.md) teams ran separate Mac studies. [Founder Park](https://hub.baai.ac.cn/view/50742) timed WeChat Input and Doubao on mobile. Compare results within each study.
-
-[Methods and sources](Docs/Benchmarks/MacApps.md) · [80 measurements](Docs/Benchmarks/editor.csv) · [Test sentences](Docs/Benchmarks/prompts.csv)
+[Methods and sources](Docs/Benchmarks/MacApps.md) · [80 TextEdit trials](Docs/Benchmarks/textedit.csv) · [Synthetic speech prompts](Docs/Benchmarks/prompts.csv)
 
 <a name="setup"></a>
 

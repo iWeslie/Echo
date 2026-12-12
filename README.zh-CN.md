@@ -25,7 +25,7 @@
 
 点进聊天框、备忘录或邮件，按住**地球键**（Fn）说话，文字就会跟着出现在光标处。模型下载好后，断开 Wi-Fi 也能继续听写。无需注册账号、订阅或配置云端 API 密钥。
 
-**最后几个字还在处理，也可以先按回车。** 使用默认的长按快捷键时，Echo 会暂存回车和紧随其后的按键，等写入结束再按顺序交给当前应用，最多等约一秒。回车是发送消息还是换行，由应用决定。
+**最后几个字还在处理，也可以先按回车。** 使用默认的长按快捷键时，Echo 会暂存回车和紧随其后的按键，等写入结束再按顺序交给当前应用，最多等约一秒。回车是发送消息还是换行，由应用决定。[发送前先确认句尾完整。](#benchmarks)
 
 ![邮件和聊天输入示意，邮件草稿里写了剪辑意见，聊天框里正在回复朋友](Docs/Showcase/in-apps.zh-CN.png)
 
@@ -35,17 +35,17 @@
 
 ## 松开地球键，最后一个字还要等多久？
 
-**说完就松键，等到文字稳定的中位时间为 83 毫秒，P95 约为 337 毫秒。** 我们在 M4 Mac 上用 20 句普通话、20 句英文合成语音测试，从模拟松开地球键计时，直到 AppKit 输入框最后一次改字。40 句里有 13 句在松键前就已写完。
+**从模拟松开地球键到「文本编辑」窗口里的文字稳定，中位数为 82 毫秒。** 在 M4 Mac 上，40 句合成语音中有 **36 句完整写入**。这 36 句里有 12 句在松键前已经上屏，P95 为 **338 毫秒**。
 
-[![Echo 在 M4 上立即松键到最后一次改字的中位数为 83 毫秒，P95 为 337 毫秒。另列 Typeless、微信输入法、豆包等产品的独立测试。](Docs/Benchmarks/live.zh-CN.svg)](Docs/Benchmarks/MacApps.md)
+[![Echo 在「文本编辑」中完整写入 36/40 句，完整样本中位数为 82 毫秒，P95 为 338 毫秒。另列微信输入法、豆包输入法的手机测试以及 Typeless 等产品的 Mac 测试。](Docs/Benchmarks/live.zh-CN.svg)](Docs/Benchmarks/MacApps.md)
 
-**为什么第二行是 0 毫秒？** 同样的 40 句话，说完停 120 毫秒再松键，有 29 句已经写完，松键后无需再等文字变化。Echo 此时可能还在核对句尾。测试使用同进程输入框，未计入实体按键、跨应用写入和屏幕刷新。
+**松手就按回车，会漏字吗？** 用同一批语音再测一遍，**35/40 句**与 Echo 的最终识别结果完全一致，末尾各换行一次。普通话 20 句全部写完，英文有 5 句截断，其中 4 句在不按回车时也出现了截断。复测时发现，编辑器自动把首字母改成大写，可能让 Echo 停止写入。发消息前请先核对句尾。
 
-**断网也能继续听写。** Echo 下载模型后在本机识别。[微信输入法](https://wxkeyboardcms-1258476243.file.myqcloud.com/page/article/index/11.html)和 [Typeless](https://www.typeless.com/data-controls) 在服务器上处理语音。[豆包输入法](https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/wave_ime/ime_privacy_policy.html)的离线语音包能否使用取决于所装版本。
+**微信输入法和豆包输入法**的数字来自 [Founder Park 团队的手机测试](https://hub.baai.ac.cn/view/50742)，每款各一个样例，从说完话计到文字稳定。[Voxt](https://www.sglang.io/blog/voxt-dictation) 和 [Talkify](https://github.com/tornikegomareli/talkify-latency-bench/blob/main/RESULTS.md) 团队分别做了 Mac 测试。设备、语料和计时方式不同，建议在组内比较。
 
-[Voxt](https://www.sglang.io/blog/voxt-dictation) 和 [Talkify](https://github.com/tornikegomareli/talkify-latency-bench/blob/main/RESULTS.md) 团队分别做了 Mac 测试。[Founder Park](https://hub.baai.ac.cn/view/50742) 的微信和豆包数据来自手机，计时从说完话开始。各组条件不同，耗时只适合在组内比较。
+**断网也能继续听写。** Echo 下载模型后在本机识别。[微信输入法](https://wxkeyboardcms-1258476243.file.myqcloud.com/page/article/index/11.html)和 [Typeless](https://www.typeless.com/data-controls) 在服务器上处理语音。[豆包输入法](https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/wave_ime/ime_privacy_policy.html)的离线语音包视版本而定。
 
-[测试方法与来源](Docs/Benchmarks/MacApps.md) · [80 次测试明细](Docs/Benchmarks/editor.csv) · [测试用句](Docs/Benchmarks/prompts.csv)
+[测试方法与来源](Docs/Benchmarks/MacApps.md) · [80 次跨应用明细](Docs/Benchmarks/textedit.csv) · [测试用句](Docs/Benchmarks/prompts.csv)
 
 <a name="setup"></a>
 

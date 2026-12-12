@@ -65,11 +65,13 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## 音声入力の速さは？
 
-M4 Mac で 40 文を使い、発話直後に地球儀キーを離す操作をシミュレートしました。AppKit の入力欄で最後に文字が変わるまでの中央値は 83 ミリ秒、95 パーセンタイルは 337 ミリ秒でした。他のアプリの数値は別の試験によるものです。
+M4 搭載の Mac で 40 文の合成音声を使い、Return キーを押さずに試したところ、36 文が「テキストエディット」に最後まで入力されました。この 36 文だけを対象に、地球儀キーを離す操作をシミュレートしてから文字が変化しなくなるまでの時間を集計しました。中央値は 82 ミリ秒、95 パーセンタイルは 338 ミリ秒でした。
 
-[![比較方法と出典 · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+別のテストでは、地球儀キーを離した直後に Return キーを押しました。40 回中 35 回、入力欄の内容が最終認識結果の末尾に改行を 1 つ加えたものと完全に一致しました。他のアプリの数値はそれぞれ別のテストで測定されたものです。
 
-[比較方法と出典](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
+[![比較方法と出典 · Echo · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+
+[比較方法と出典](../Benchmarks/MacApps.md) · [CSV · 全 80 回](../Benchmarks/textedit.csv)
 
 <a name="privacy"></a>
 

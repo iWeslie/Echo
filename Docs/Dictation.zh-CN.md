@@ -50,6 +50,8 @@
 
 从松开地球键开始，最多等约一秒。即使编辑器还没写完，超时也会放行。遇到错误、再次按下地球键或键盘监听中断，按键可能提前放行。请让光标留在同一个输入框。其他快捷键或切换式触发的行为可能不同。
 
+**发送前先检查句尾。** 在[「文本编辑」测试](Benchmarks/MacApps.md)中，松键后立即按回车的 40 句里有 5 句只写出了一部分。不按回车时也发生过截断。遇到这种情况，请先到「听写」页核对完整识别结果。
+
 [按键处理](https://github.com/iWeslie/Echo/blob/50d9eb50052f113b2eeaa352e8ad24ce53c5e63f/Echo/Services/System/SystemServices.swift#L442-L514) · [结束暂存的时机](https://github.com/iWeslie/Echo/blob/50d9eb50052f113b2eeaa352e8ad24ce53c5e63f/Echo/App/AppState.swift#L783-L847) · [顺序、超时与回放测试](https://github.com/iWeslie/Echo/blob/50d9eb50052f113b2eeaa352e8ad24ce53c5e63f/EchoTests/HotkeyTests.swift#L783-L833)
 
 ## 常见问题

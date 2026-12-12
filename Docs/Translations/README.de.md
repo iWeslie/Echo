@@ -65,11 +65,13 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Wie schnell ist die Diktierfunktion?
 
-Auf einem M4 Mac vergingen zwischen dem simulierten Loslassen der Globustaste und der letzten Änderung im AppKit-Textfeld im Median 83 ms (P95 337 ms). Wir testeten 40 Sätze ohne Pause am Ende. Die anderen Apps wurden separat getestet.
+Auf einem Mac mit M4 erschienen ohne Eingabetaste 36 von 40 synthetisch gesprochenen Sätzen vollständig in TextEdit. Nur für diese vollständigen Eingaben haben wir die Zeit vom simulierten Loslassen der Globustaste bis zur letzten Textänderung ausgewertet. Der Median betrug 82 ms (P95 338 ms).
 
-[![Vergleich und Quellen · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+In einem zweiten Test drückten wir unmittelbar nach dem Loslassen die Eingabetaste. In 35 von 40 Fällen stand in TextEdit genau der erkannte Text mit einem abschließenden Zeilenumbruch. Die anderen Apps wurden separat getestet.
 
-[Vergleich und Quellen](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
+[![Vergleich und Quellen · Echo · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+
+[Vergleich und Quellen](../Benchmarks/MacApps.md) · [CSV · 80 Durchläufe](../Benchmarks/textedit.csv)
 
 <a name="privacy"></a>
 

@@ -65,11 +65,13 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Hoe snel werkt dicteren?
 
-Op een Mac met M4 simuleerden we bij 40 zinnen het loslaten van de wereldboltoets direct na het spreken. De mediaan tot de laatste wijziging in een AppKit-tekstveld was 83 ms (P95 337 ms). De andere apps zijn apart getest.
+Op een Mac met M4 verschenen zonder op Return te drukken 36 van de 40 synthetisch uitgesproken zinnen volledig in Teksteditor. Alleen voor die volledige zinnen berekenden we de tijd tussen het gesimuleerde loslaten van de wereldboltoets en de laatste tekstwijziging. De mediaan was 82 ms (P95 338 ms).
 
-[![Vergelijking en bronnen · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+In een aparte test drukten we direct na het loslaten op Return. In 35 van de 40 gevallen kwam de tekst exact overeen met de definitieve transcriptie, gevolgd door één regeleinde. De andere apps zijn apart getest.
 
-[Vergelijking en bronnen](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
+[![Vergelijking en bronnen · Echo · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+
+[Vergelijking en bronnen](../Benchmarks/MacApps.md) · [CSV · 80 metingen](../Benchmarks/textedit.csv)
 
 <a name="privacy"></a>
 

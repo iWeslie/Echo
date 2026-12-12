@@ -65,11 +65,13 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Độ trễ khi nhập bằng giọng nói là bao lâu?
 
-Trên Mac M4, chúng tôi mô phỏng thao tác thả phím quả địa cầu ngay khi nói xong từng câu trong 40 câu. Thời gian trung vị đến lần sửa cuối trong ô AppKit là 83 mili giây (P95 337 mili giây). Các ứng dụng khác được đo trong những thử nghiệm riêng.
+Trên máy Mac M4, khi không nhấn Return, 36 trong số 40 câu đọc bằng giọng nói tổng hợp đã xuất hiện đầy đủ trong TextEdit. Chúng tôi chỉ tính thời gian từ lúc mô phỏng thao tác thả phím quả địa cầu đến khi văn bản ngừng thay đổi cho những câu được nhập đầy đủ. Trung vị là 82 mili giây (P95 là 338 mili giây).
 
-[![So sánh và nguồn dữ liệu · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+Trong một thử nghiệm riêng, chúng tôi nhấn Return ngay khi thả phím quả địa cầu. Trong 35 trên 40 lần thử, nội dung trong TextEdit khớp hoàn toàn với kết quả nhận dạng cuối cùng và có đúng một ký tự xuống dòng ở cuối. Các ứng dụng khác được thử nghiệm riêng.
 
-[So sánh và nguồn dữ liệu](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
+[![So sánh và nguồn dữ liệu · Echo · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+
+[So sánh và nguồn dữ liệu](../Benchmarks/MacApps.md) · [CSV · 80 lần thử](../Benchmarks/textedit.csv)
 
 <a name="privacy"></a>
 

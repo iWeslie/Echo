@@ -65,11 +65,13 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Dikte ne kadar hızlı?
 
-M4 işlemcili bir Mac’te 40 cümlenin her biri biter bitmez dünya tuşunun bırakılmasını simüle ettik. AppKit alanındaki son değişikliğe kadar geçen ortanca süre 83 ms idi (P95 337 ms). Diğer uygulamalar ayrı testlerde ölçüldü.
+M4 çipli bir Mac’te Return tuşuna basmadan yaptığımız testte sentetik sesle okunan 40 cümleden 36 tanesi TextEdit’e eksiksiz yazıldı. Yalnızca bu cümleler için dünya tuşunun bırakılmasını simüle ettiğimiz andan metnin son kez değiştiği ana kadar geçen süreyi hesapladık. Ortanca süre 82 ms oldu (P95 338 ms).
 
-[![Karşılaştırma ve kaynaklar · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+Ayrı bir testte dünya tuşunu bırakır bırakmaz Return tuşuna bastık. 40 denemenin 35 tanesinde metin, ses tanıma sisteminin nihai çıktısıyla bire bir eşleşti ve sonunda tek bir satır sonu vardı. Diğer uygulamalar ayrı ayrı test edildi.
 
-[Karşılaştırma ve kaynaklar](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
+[![Karşılaştırma ve kaynaklar · Echo · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+
+[Karşılaştırma ve kaynaklar](../Benchmarks/MacApps.md) · [CSV · 80 deneme](../Benchmarks/textedit.csv)
 
 <a name="privacy"></a>
 

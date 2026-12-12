@@ -65,11 +65,13 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Seberapa cepat dikte di Echo?
 
-Pada Mac M4, kami menyimulasikan pelepasan tombol Globe tepat setelah 40 kalimat selesai diucapkan. Median waktu hingga perubahan terakhir di kolom AppKit adalah 83 milidetik (P95 337 milidetik). Aplikasi lain diuji secara terpisah.
+Pada Mac M4, 36 dari 40 kalimat dengan suara sintetis muncul secara lengkap di TextEdit tanpa menekan Return. Hanya kalimat yang tampil lengkap yang kami gunakan untuk menghitung waktu dari simulasi pelepasan tombol Globe hingga teks berhenti berubah. Mediannya 82 milidetik (P95 338 milidetik).
 
-[![Perbandingan dan sumber · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+Dalam pengujian terpisah, kami menekan Return begitu tombol Globe dilepas. Dalam 35 dari 40 percobaan, isi TextEdit sama persis dengan hasil transkripsi akhir yang diikuti satu karakter baris baru. Aplikasi lain diuji secara terpisah.
 
-[Perbandingan dan sumber](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
+[![Perbandingan dan sumber · Echo · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+
+[Perbandingan dan sumber](../Benchmarks/MacApps.md) · [CSV · 80 percobaan](../Benchmarks/textedit.csv)
 
 <a name="privacy"></a>
 

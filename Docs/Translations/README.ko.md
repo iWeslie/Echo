@@ -65,11 +65,13 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## 받아쓰기는 얼마나 빠른가요?
 
-M4 Mac에서 40개 문장의 발화가 끝나자마자 지구본 키를 떼는 동작을 시뮬레이션했습니다. AppKit 입력란의 마지막 변경까지 걸린 시간은 중앙값 83밀리초, 95백분위수 337밀리초였습니다. 다른 앱의 수치는 별도 테스트에서 나온 결과입니다.
+M4 Mac에서 Return 키를 누르지 않고 테스트한 결과, 합성 음성 40문장 중 36문장이 텍스트 편집기에 끝까지 입력됐습니다. 완전히 입력된 문장만 대상으로 지구본 키를 떼는 동작을 시뮬레이션한 시점부터 텍스트가 더 이상 바뀌지 않을 때까지 걸린 시간을 집계했습니다. 중앙값은 82밀리초, 95백분위수는 338밀리초였습니다.
 
-[![비교 방법 및 출처 · Echo · WeChat Input · Doubao · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+별도 테스트에서는 지구본 키를 떼자마자 Return 키를 눌렀습니다. 40회 중 35회는 입력된 내용이 최종 인식 결과 끝에 줄바꿈을 한 번 추가한 내용과 정확히 일치했습니다. 다른 앱의 수치는 별도 테스트에서 나온 결과입니다.
 
-[비교 방법 및 출처](../Benchmarks/MacApps.md) · [CSV](../Benchmarks/editor.csv)
+[![비교 방법 및 출처 · Echo · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
+
+[비교 방법 및 출처](../Benchmarks/MacApps.md) · [CSV · 총 80회](../Benchmarks/textedit.csv)
 
 <a name="privacy"></a>
 
