@@ -90,9 +90,10 @@ def textedit_timings():
     with (HERE / "textedit.csv").open(encoding="utf-8") as file:
         for row in csv.DictReader(file):
             key, enter = row["case"], int(row["immediate_return"])
-            if key in groups[enter] or row["document_match"] not in ("0", "1"):
+            checks = (row["document_match"], row["initial_capital_only"])
+            if key in groups[enter] or checks not in (("1", "0"), ("0", "1"), ("0", "0")):
                 raise ValueError(f"Invalid document check for {key}")
-            if row["document_match"] == "1":
+            if "1" in checks:
                 signed, wait = float(row["signed_final_frame_ms"]), float(row["wait_ms"])
                 if not isfinite(signed) or wait != max(0, signed) or int(row["line_breaks"]) != enter:
                     raise ValueError(f"Invalid frame timing or newline count for {key}")
@@ -110,19 +111,24 @@ def textedit_timings():
     for key in expected:
         if groups[0][key]["pcm_ms"] != groups[1][key]["pcm_ms"]:
             raise ValueError(f"Audio duration differs for {key}")
-    times = sorted(float(r["wait_ms"]) for r in groups[0].values() if r["document_match"] == "1")
-    matches = sum(int(r["document_match"]) for r in groups[1].values())
-    if not times:
-        raise ValueError("No complete transcripts to time")
-    return median(times), times[ceil(0.95 * len(times)) - 1], matches, len(groups[1]), len(times)
+
+    def summary(group):
+        times = sorted(float(r["wait_ms"]) for r in group.values() if r["wait_ms"])
+        if not times:
+            raise ValueError("No complete transcripts to time")
+        exact = sum(int(r["document_match"]) for r in group.values())
+        return len(times), exact, median(times), times[ceil(0.95 * len(times)) - 1]
+
+    return len(expected), summary(groups[0]), summary(groups[1])
 
 
-def live_chart(zh, p50_ms, p95_ms, success, total, complete):
-    """TextEdit frame latency and the number of exact matches after immediate Return."""
-    if not (isfinite(p50_ms) and isfinite(p95_ms) and 0 <= p50_ms <= p95_ms):
-        raise ValueError("Invalid TextEdit latency percentiles")
-    if not (0 < complete <= total and 0 <= success <= total):
-        raise ValueError("Invalid Return check counts")
+def live_chart(zh, total, release, with_return):
+    """Both rows time stable text. The Return row also requires one trailing newline."""
+    complete, release_exact, p50_ms, p95_ms = release
+    success, return_exact, return_median, return_p95 = with_return
+    for count, exact, middle, high in (release, with_return):
+        if not (0 <= exact <= count <= total and 0 <= middle <= high and isfinite(high)):
+            raise ValueError("Invalid TextEdit counts or latency percentiles")
 
     def t(en, cn):
         return cn if zh else en
@@ -148,10 +154,10 @@ def live_chart(zh, p50_ms, p95_ms, success, total, complete):
     red, muted_red = "#cb203f", "#9d2944"
     heading = t("Mac dictation", "实时听写")
     metric = t("Stop to final text", "停止听写到文字稳定")
-    desc = t(f"Echo in TextEdit. {complete} of {total} transcripts complete. Median for those trials {p50_ms:.0f} ms, P95 {p95_ms:.0f} ms. "
-             f"{success} of {total} immediate Return checks passed. Each Mac study used its own setup.",
-             f"Echo 有 {complete}/{total} 句完整写入文本编辑，耗时中位数为 {p50_ms:.0f} 毫秒，P95 为 {p95_ms:.0f} 毫秒。"
-             f"松手即按回车的核对通过 {success}/{total} 次。手机单例与各组 Mac 测试分开列出。")
+    desc = t(f"Echo in TextEdit. Release only, {complete}/{total} complete ({release_exact} exact), median {p50_ms:.0f} ms, P95 {p95_ms:.0f} ms. "
+             f"With immediate Return, {success}/{total} complete ({return_exact} exact), median {return_median:.0f} ms, P95 {return_p95:.0f} ms.",
+             f"Echo 在文本编辑中只松键，{complete}/{total} 句完整写入，其中 {release_exact} 句逐字一致。中位数 {p50_ms:.0f} 毫秒，P95 为 {p95_ms:.0f} 毫秒。"
+             f"松手即按回车，{success}/{total} 句完整写入并换行，中位数 {return_median:.0f} 毫秒，P95 为 {return_p95:.0f} 毫秒。")
     mobile_height = 152 if zh else 0
     height = 1258 + mobile_height
     fig = Figure(heading + " · " + metric, desc, height)
@@ -200,18 +206,25 @@ def live_chart(zh, p50_ms, p95_ms, success, total, complete):
     right(1236, 139, "P95", INK, 25, 600)
 
     box(18, 163, 1244, 228, 20, "url(#tint)")
-    text(44, 225, "Echo", 46, red, 740)
-    text(256, 221, t("Local · M4", "本机识别 · M4"), 26, muted_red, 620)
-    track(212, p50_ms / 1000, p95_ms / 1000, echo=True)
-    for x, ms in [(1059, p50_ms), (1236, p95_ms)]:
-        right(x, 225, f"{ms:.0f} ms", red, 37, 720)
-    text(44, 275, t(f"{complete} / {total} complete  ·  Simulated Globe release to stable text in TextEdit  ·  Complete trials only",
-                    f"{complete} / {total} 句完整写入  ·  从模拟松开地球键到「文本编辑」窗口文字稳定  ·  仅统计完整写入的耗时"), 23, muted_red, 500)
+    text(44, 218, "Echo", 43, red, 740)
+    text(44, 276, t("Local · M4", "本机识别 · M4"), 24, muted_red, 600)
+    for y, mode, data in (
+        (205, t("Release only", "只松开地球键"), release),
+        (266, t("Instant Return", "松手即按回车"), with_return),
+    ):
+        _, _, middle, high = data
+        text(256, y + 9, mode, 26, muted_red, 620)
+        track(y, middle / 1000, high / 1000, echo=True)
+        for x, ms in [(1059, middle), (1236, high)]:
+            right(x, y + 12, f"{ms:.0f} ms", red, 35, 720)
     box(44, 301, 1192, 2, 1, "#f5ccd3")
-    text(44, 360, f"{success} / {total}", 36, red, 720)
-    text(256, 357, t("Return at release", "松手即按回车"), 25, muted_red, 660)
-    right(1236, 357, t("Final transcript followed by exactly one line break",
-                       "「文本编辑」中的文字与最终识别结果一致，末尾换行一次"), muted_red, 23, 500)
+    text(44, 340, f"{success} / {total}", 32, red, 720)
+    text(256, 337, t("Complete with one line break", "立即回车后，完整写入并换行一次"), 24, muted_red, 640)
+    right(1236, 337, t(f"{return_exact} exact  ·  {success - return_exact} auto-capitalized",
+                       f"{return_exact} 句逐字一致  ·  {success - return_exact} 句仅首字母变为大写"), muted_red, 23, 540)
+    text(44, 374, t(f"Simulated Globe release to stable text in TextEdit  ·  {complete}/{total} complete without Return",
+                    f"模拟松开地球键到「文本编辑」窗口文字稳定  ·  每组各 20 句普通话和英文  ·  只松键时 {complete}/{total} 句完整"),
+         22, muted_red, 500)
 
     # Founder Park, first published Nov 27, 2025. One mobile example per input method.
     # https://hub.baai.ac.cn/view/50742

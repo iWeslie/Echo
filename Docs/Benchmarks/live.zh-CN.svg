@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1410" viewBox="0 0 1280 1410" role="img">
-<title>实时听写 · 停止听写到文字稳定</title><desc>Echo 有 36/40 句完整写入文本编辑，耗时中位数为 82 毫秒，P95 为 338 毫秒。松手即按回车的核对通过 35/40 次。手机单例与各组 Mac 测试分开列出。</desc>
+<title>实时听写 · 停止听写到文字稳定</title><desc>Echo 在文本编辑中只松键，40/40 句完整写入，其中 39 句逐字一致。中位数 190 毫秒，P95 为 396 毫秒。松手即按回车，40/40 句完整写入并换行，中位数 143 毫秒，P95 为 562 毫秒。</desc>
 <g font-family="-apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif">
 <defs><linearGradient id="tint" x2="1" y2="0.5"><stop stop-color="#ffe4ea"/><stop offset="1" stop-color="#fff5f4"/></linearGradient></defs>
 <rect x="1" y="1" width="1278.00" height="1408" rx="30" fill="#ffffff" stroke="#dae4f1" stroke-width="2"/>
@@ -20,25 +20,39 @@
 <rect x="1168" y="118" width="4.00" height="24" rx="2" fill="#172338" stroke="none" stroke-width="2"/>
 <text x="1236" y="139" text-anchor="end" font-size="25" font-weight="600" fill="#172338">P95</text>
 <rect x="18" y="163" width="1244.00" height="228" rx="20" fill="url(#tint)" stroke="none" stroke-width="2"/>
-<text x="44" y="225" text-anchor="start" font-size="46" font-weight="740" fill="#cb203f">Echo</text>
-<text x="256" y="221" text-anchor="start" font-size="26" font-weight="620" fill="#9d2944">本机识别 · M4</text>
-<rect x="487" y="210" width="417.00" height="4" rx="2" fill="#f4c6ce" stroke="none" stroke-width="2"/>
-<rect x="539.8344685122831" y="207" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
-<rect x="606.377531126037" y="207" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
-<rect x="656.2395371234309" y="207" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
-<rect x="726.7550622520739" y="207" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
-<rect x="826.4790742468617" y="207" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
-<rect x="535.8127549007429" y="208" width="50.19" height="8" rx="4" fill="#f76b82" stroke="none" stroke-width="2"/>
-<circle cx="535.81" cy="212" r="9" fill="#cb203f"/>
-<rect x="582.5050857481574" y="198" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
-<rect x="584.0050857481574" y="199" width="4.00" height="26" rx="2" fill="#cb203f" stroke="none" stroke-width="2"/>
-<text x="1059" y="225" text-anchor="end" font-size="37" font-weight="720" fill="#cb203f">82 ms</text>
-<text x="1236" y="225" text-anchor="end" font-size="37" font-weight="720" fill="#cb203f">338 ms</text>
-<text x="44" y="275" text-anchor="start" font-size="23" font-weight="500" fill="#9d2944">36 / 40 句完整写入  ·  从模拟松开地球键到「文本编辑」窗口文字稳定  ·  仅统计完整写入的耗时</text>
+<text x="44" y="218" text-anchor="start" font-size="43" font-weight="740" fill="#cb203f">Echo</text>
+<text x="44" y="276" text-anchor="start" font-size="24" font-weight="600" fill="#9d2944">本机识别 · M4</text>
+<text x="256" y="214" text-anchor="start" font-size="26" font-weight="620" fill="#9d2944">只松开地球键</text>
+<rect x="487" y="203" width="417.00" height="4" rx="2" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="561.1319397004422" y="201" width="33.01" height="8" rx="4" fill="#f76b82" stroke="none" stroke-width="2"/>
+<circle cx="561.13" cy="205" r="9" fill="#cb203f"/>
+<rect x="590.6460111530056" y="191" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="592.1460111530056" y="192" width="4.00" height="26" rx="2" fill="#cb203f" stroke="none" stroke-width="2"/>
+<text x="1059" y="217" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">190 ms</text>
+<text x="1236" y="217" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">396 ms</text>
+<text x="256" y="275" text-anchor="start" font-size="26" font-weight="620" fill="#9d2944">松手即按回车</text>
+<rect x="487" y="264" width="417.00" height="4" rx="2" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="551.2690892556445" y="262" width="63.31" height="8" rx="4" fill="#f76b82" stroke="none" stroke-width="2"/>
+<circle cx="551.27" cy="266" r="9" fill="#cb203f"/>
+<rect x="611.0795127244182" y="252" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="612.5795127244182" y="253" width="4.00" height="26" rx="2" fill="#cb203f" stroke="none" stroke-width="2"/>
+<text x="1059" y="278" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">143 ms</text>
+<text x="1236" y="278" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">562 ms</text>
 <rect x="44" y="301" width="1192.00" height="2" rx="1" fill="#f5ccd3" stroke="none" stroke-width="2"/>
-<text x="44" y="360" text-anchor="start" font-size="36" font-weight="720" fill="#cb203f">35 / 40</text>
-<text x="256" y="357" text-anchor="start" font-size="25" font-weight="660" fill="#9d2944">松手即按回车</text>
-<text x="1236" y="357" text-anchor="end" font-size="23" font-weight="500" fill="#9d2944">「文本编辑」中的文字与最终识别结果一致，末尾换行一次</text>
+<text x="44" y="340" text-anchor="start" font-size="32" font-weight="720" fill="#cb203f">40 / 40</text>
+<text x="256" y="337" text-anchor="start" font-size="24" font-weight="640" fill="#9d2944">立即回车后，完整写入并换行一次</text>
+<text x="1236" y="337" text-anchor="end" font-size="23" font-weight="540" fill="#9d2944">39 句逐字一致  ·  1 句仅首字母变为大写</text>
+<text x="44" y="374" text-anchor="start" font-size="22" font-weight="500" fill="#9d2944">模拟松开地球键到「文本编辑」窗口文字稳定  ·  每组各 20 句普通话和英文  ·  只松键时 40/40 句完整</text>
 <rect x="18" y="411" width="1244.00" height="132" rx="20" fill="#eff9f8" stroke="none" stroke-width="2"/>
 <text x="44" y="466" text-anchor="start" font-size="27" font-weight="650" fill="#006c68">手机听写 · 单次样例</text>
 <text x="390" y="466" text-anchor="start" font-size="26" font-weight="610" fill="#172338">微信输入法</text>
