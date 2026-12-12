@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="418" viewBox="0 0 1200 418" role="img">
+<title>English speech recognition · Median decode time</title>
+<rect width="1200" height="418" rx="28" fill="#101825"/>
+<g font-family="Inter, -apple-system, system-ui, sans-serif" fill="#f3f7ff">
+<text x="44" y="66" font-size="35" font-weight="650">English speech recognition</text>
+<text x="44" y="108" font-size="22" fill="#bbc9de">73 clips from one reader   ·   Warm model   ·   Capture and text insertion excluded</text>
+<path d="M44 140 H1156" stroke="#334359"/>
+<text x="388" y="184" font-size="21" fill="#bdc9df">Median decode time</text>
+<text x="1156" y="184" font-size="21" fill="#bdc9df" text-anchor="end">Normalized WER</text>
+<text x="44" y="234" font-size="24" font-weight="550">Parakeet TDT 0.6B v2</text>
+<rect x="388" y="215" width="472" height="18" rx="9" fill="#26354a"/>
+<rect x="388" y="215" width="35.66" height="18" rx="9" fill="#69ccfa"/>
+<text x="990" y="234" text-anchor="end" font-size="24">118 ms</text>
+<text x="1156" y="234" text-anchor="end" font-size="24">2.65%</text>
+<text x="44" y="299" font-size="24" font-weight="550">Whisper Large v3 Turbo</text>
+<rect x="388" y="280" width="472" height="18" rx="9" fill="#26354a"/>
+<rect x="388" y="280" width="306.71" height="18" rx="9" fill="#69ccfa"/>
+<text x="990" y="299" text-anchor="end" font-size="24">1,015 ms</text>
+<text x="1156" y="299" text-anchor="end" font-size="24">3.76%</text>
+<text x="44" y="364" font-size="24" font-weight="550">Whisper Large v3</text>
+<rect x="388" y="345" width="472" height="18" rx="9" fill="#26354a"/>
+<rect x="388" y="345" width="472.00" height="18" rx="9" fill="#69ccfa"/>
+<text x="990" y="364" text-anchor="end" font-size="24">1,562 ms</text>
+<text x="1156" y="364" text-anchor="end" font-size="24">3.85%</text>
+</g></svg>
