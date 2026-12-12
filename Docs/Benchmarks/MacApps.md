@@ -2,30 +2,60 @@
 
 [English README](../../README.md) · [中文首页](../../README.zh-CN.md) · [中文图表](live.zh-CN.svg)
 
-**When can I press Return?** With Echo’s default hold shortcut, release Globe and press Return straight away. While the last words are still changing, Echo can queue Return and subsequent keys for up to about a second. Your app handles the keystroke. [See the shortcut behavior and limits](../Dictation.md).
+**When can I press Return?** Echo can queue Return while it finishes a sentence. In our TextEdit test, 35 of 40 immediate Return trials produced the full transcript followed by one line break. Incomplete drafts also occurred in 4 of 40 trials without Return. Check the last words before sending a message. [Shortcut behavior and limits](../Dictation.md)
 
-![Echo on M4, two separate Mac studies and a mobile example. Dots show medians and ticks show P95.](live.svg)
+![Echo in TextEdit on M4, plus two independent Mac studies. Dots show medians and ticks show P95.](live.svg)
 
-## Echo on M4
+## Echo in TextEdit
 
-**The median wait for the last edit was 83 ms when we simulated Globe release at the end of speech.** In 13 of 40 trials the text was already complete. With 120 ms of silence before release, 29 sentences were already complete. A zero means the editor needed no further changes after release. Echo can still be checking the sentence at that point.
+**82 ms median, 338 ms P95** from simulated Globe release to stable text in a separate TextEdit process. These times cover the **36 of 40** release-only trials that matched the recognizer’s final text. In 12 of those, the last visible change came before release. Incomplete drafts have no completion time and stay in the denominator for the text checks.
 
-| Pause before release | Speech | Already complete | Median | P95 | Longest |
-|---:|---|---:|---:|---:|---:|
-| 0 ms | All | 13 / 40 | 83 ms | 337 ms | 474 ms |
-| 0 ms | Mandarin | 5 / 20 | 117 ms | 307 ms | 337 ms |
-| 0 ms | English | 8 / 20 | 54 ms | 359 ms | 474 ms |
-| 120 ms | All | 29 / 40 | 0 ms | 109 ms | 216 ms |
-| 120 ms | Mandarin | 14 / 20 | 0 ms | 109 ms | 134 ms |
-| 120 ms | English | 15 / 20 | 0 ms | 68 ms | 216 ms |
+| Action | Speech | Exact match | Already visible | Median | P95 | Longest |
+|---|---|---:|---:|---:|---:|---:|
+| Release only | All | 36 / 40 | 12 | 82 ms | 338 ms | 385 ms |
+| Release only | Mandarin | 20 / 20 | 7 | 78 ms | 298 ms | 338 ms |
+| Release only | English | 16 / 20 | 5 | 88 ms | 385 ms | 385 ms |
+| Immediate Return | All | 35 / 40 | 10 | 91 ms | 398 ms | 531 ms |
+| Immediate Return | Mandarin | 20 / 20 | 5 | 108 ms | 345 ms | 531 ms |
+| Immediate Return | English | 15 / 20 | 5 | 51 ms | 398 ms | 398 ms |
 
-**What we timed.** We measured the time from a simulated Globe release to the last change in a real, in-process AppKit text view. This includes late corrections and punctuation. It excludes a physical keyboard, microphone, system event delivery, the trip to a different app through Accessibility and display refresh. Your editor can add delay. The test did not press Return or time delivery of a message.
+**What happened to Return?** We queued a simulated Return within 0.15 ms of release. The test bridge posted it to TextEdit a median of **274 ms** after release (P95 **475 ms**). [Echo’s queue](../Dictation.md) waits for the recognizer even when the words look complete. This time measures key dispatch. No messages were sent.
 
-**Why a message can take longer.** The last change can come from an interim result. Echo can keep working after that, even if the final result matches exactly. In the immediate-release run, the median time until Echo left the recording state was 334 ms. We checked this state about every 2 ms. The [Return queue](../Dictation.md) can hold a keystroke during that interval.
+**What went missing?** All 40 Return trials ended in a single newline. In five cases only part of the English transcript appeared before it. The writer reported a change or mismatch when it read back the text. Echo still had the complete recognition result. All 40 pairs had identical final recognizer output. One sentence was cut short only in the Return condition. A single pair cannot establish what caused the difference.
 
-[80 trial measurements](editor.csv) · [Test sentences and warmups](prompts.csv) · [Chart code](plot.py)
+| Incomplete drafts | Prompt IDs |
+|---|---|
+| In both trials | `en03`, `en04`, `en06`, `en18` |
+| Only with Return | `en08` |
+| Only without Return | — |
 
-### Test setup
+**Why did the writer stop?** In a separate diagnostic replay, TextEdit changed `move the` to `Move the` between two reads. The same capitalization change occurred with `did you` and `remind me`. [Echo’s writer](https://github.com/iWeslie/Echo/blob/11d1cc5037e8ca8f6e086cadd127c6f7918575ed/Echo/Features/Dictation/LiveDictation.swift#L973-L984) stopped when the document differed from the text it expected. All three phrases reproduced this behavior with and without Return. Both replays of `en08` completed, so the cause of that original failure remains open. These diagnostic runs are outside the 80 trials.
+
+**Recognition and insertion are different checks.** A match requires the exact text that Echo recognized, including punctuation, with one trailing newline only in the Return condition. In both runs, `en02` began with “我” instead of “I”. That recognition error remains in the timing sample. We ignored punctuation, spacing and case only when comparing speech recognition with the prompt.
+
+[80 trials in 40 pairs](textedit.csv) · [Sentences and warmups](prompts.csv) · [Chart code](plot.py)
+
+### How we timed the window
+
+- **Test setup.** Apple M4, 32 GB, macOS 27.2.1, December 12, 2026. A temporary Debug host used [Echo source 11d1cc5](https://github.com/iWeslie/Echo/tree/11d1cc5037e8ca8f6e086cadd127c6f7918575ed) and the local models described below. An isolated background TextEdit instance opened a blank plain-text document. The test cleared and verified it between trials.
+- **Audio and keys.** After two warmups, we replayed each of the 40 synthetic prompts twice at speech speed, in 20 ms frames, with no added pause at the end. Odd-numbered prompts ran without Return first. Even-numbered prompts ran with Return first. The largest scheduling delay for a chunk was 158 ms. The longest replay overran the audio duration by 57 ms. Timing began at simulated release, after the last audio chunk. We supplied Return down and up directly to [Echo’s key queue](https://github.com/iWeslie/Echo/blob/11d1cc5037e8ca8f6e086cadd127c6f7918575ed/Echo/Services/System/SystemServices.swift#L446-L520).
+- **Cross-app writes.** Echo’s streaming writer sent Unicode events, corrections and any queued Return through a helper targeted to the TextEdit process. The writer checked the test document’s text through Accessibility. We compared the document with the final transcript about 350 and 500 ms after Echo left the recording state. The verification time is outside the latency measurement.
+- **Visible text.** ScreenCaptureKit sampled only the test window at up to 60 frames per second. We used the frame display timestamp and the release timestamp on the same monotonic clock. We compared dark pixels in the text area, including punctuation, with the final frame. We counted the first frame that stayed within eight pixels of that final mask, allowing for slight differences in font rendering. Window frames have about 17 ms resolution at best.
+- **Limits.** The helper adds overhead and bypasses foreground app selection and global key delivery. The recording measures the composited window. Physical switch travel, microphone capture, panel response and the installed Release build were outside this test. Results can vary with editor settings, language, machine load and speech.
+- **CSV.** `signed_final_frame_ms` is the frame timestamp minus release time. A negative value means writing finished early. `wait_ms` is the remaining wait, bounded below by zero. Both fields are blank on incomplete trials. The median averages the middle pair for even counts. P95 uses nearest rank among complete trials. Fewer than 95% of attempts completed in either group, so an all-attempt completion P95 is unavailable. `return_posted_ms` records dispatch to TextEdit, including when a draft was incomplete.
+
+## Earlier in-process measurements
+
+An earlier run used an AppKit text view inside the test process and did not press Return. It excludes cross-app delivery and display refresh. **83 ms** was the median remaining wait for the last edit with no added pause. With 120 ms of silence, **29 of 40** sentences were already written at release. The last edit occurred a median of **58 ms before release**. The other 11 sentences took a median of **68 ms after release**.
+
+| Pause before release | Already complete | P95 remaining wait | Longest wait |
+|---|---:|---:|---:|
+| None | 13 / 40 | 337 ms | 474 ms |
+| 120 ms | 29 / 40 | 109 ms | 216 ms |
+
+[80 in-process measurements](editor.csv)
+
+### Earlier test setup
 
 - **Mac and software.** Apple M4, 32 GB, macOS 27.2.1, December 12, 2026. A temporary Debug test host used Echo [source snapshot e1c9f12](https://github.com/iWeslie/Echo/tree/e1c9f12a1e64b328d908f27d382167520dd89885) and its local Python 3.12.16 engine, MLX 0.32.4 and mlx-qwen3-asr 0.4.4. The test adapters ran only in the isolated host.
 - **Recognition.** Qwen3 ASR 1.7B, 8-bit, and Silero VAD. Both languages ran with the default Chinese and mixed English setting. We used live insertion, the default bounded second pass, no custom words, and no separate language model for rewriting.
@@ -36,7 +66,7 @@
 
 The chart uses a square-root axis to separate short waits. Read the dots for medians and the ticks for P95.
 
-Run `python3 Docs/Benchmarks/plot.py` from the repository root to verify the sample counts and redraw the two language versions from the CSV and published numbers. This step does not run the apps.
+Run `python3 Docs/Benchmarks/plot.py` from the repository root to check the paired TextEdit records and redraw both charts. The command uses the recorded CSV and published numbers without running the apps.
 
 ## Published Mac results
 
@@ -109,11 +139,18 @@ The two intervals start at different points in the sentence. Do not add them. Th
 
 ## 中文读图指南
 
-**说完就松开地球键，文字多久写完？** 在 M4、32 GB、macOS 27.2.1 上，用 20 句普通话、20 句英文测试，松键后等待的中位数为 **83 毫秒**，P95 为 **337 毫秒**。有 13 句在松键前已经写完。相同语音停 120 毫秒再松键，有 29 句提前写完，中位数为 **0 毫秒**，P95 为 **109 毫秒**。
+**「文本编辑」跨应用实测。** M4 Mac 上，模拟松开地球键后不按回车，36/40 句完整写入。其中 12 句在松手前已经写完，完整样本等待文字稳定的中位数为 **82 毫秒**，P95 为 **338 毫秒**。截断的句子没有完整上屏时间，明细表里保留空值。
 
-- **计时范围**。用程序模拟松开地球键，记录同一进程中 AppKit 输入框最后一次实际改字的时间，包括修改标点。提前完成的样本，松键后等待按 0 计。未计入实体按键、跨应用写入和显示器刷新。应用还可能继续检查句尾，立即松键时，退出听写状态的中位耗时为 334 毫秒。[回车暂存的工作方式](../Dictation.zh-CN.md)。
-- **测试条件**。两组都使用 8 位 Qwen3 ASR 1.7B 和 Silero VAD。将中英文合成语音按正常速度每 20 毫秒送入一次。每轮预热两句，正式测试共 80 次。每次输入框最终文字都与引擎输出一致，两轮都识别错了一句英文（en02），已保留在统计中。
-- **Mac 参考数据**。紫色圆点和竖线分别代表中位数和 P95。[Voxt 团队](https://www.sglang.io/blog/voxt-dictation)使用 150 段中英文语音，[Talkify 团队](https://github.com/tornikegomareli/talkify-latency-bench/blob/main/RESULTS.md)用同一句英文测了 20 次。三组设备、音频和操作方式不同，请在各自组内比较。
-- **微信和豆包**。[Founder Park](https://hub.baai.ac.cn/view/50742)测的是手机上从语音结束到文字稳定的一个例子，微信输入法约 1.08 秒，豆包约 2.05 秒。未找到两者在 Mac 上从松键到最后一次写入的同口径数据。
+**松手马上按回车。** 同一批合成语音再测一次，普通话 20/20 句、英文 15/20 句与最终识别结果完全一致。40 次都有一次末尾换行，5 句英文只写出了一部分。不按回车时也有 4 句截断，不能只凭这轮结果把截断归因于回车。程序在松键后 0.15 毫秒内模拟按下回车，Echo 将回车交给「文本编辑」的中位耗时为 **274 毫秒**，P95 为 **475 毫秒**。[回车暂存机制](../Dictation.zh-CN.md)
 
-[中文对比图](live.zh-CN.svg) · [80 次测试明细](editor.csv) · [测试用句](prompts.csv) · [中文模型测试](Mandarin.md)
+**英文为什么会截断？** 另做诊断时，「文本编辑」在两次回读之间把 `move the` 改成了 `Move the`。Echo 发现文稿和预期文字不一致，停止了后续写入。另两句也复现了首字母变大写的问题，按不按回车都会发生。仅在回车组截断的 `en08` 在复测时两次都写完了，原始失败仍计入统计。
+
+**怎么测。** 20 句普通话、20 句英文，每句各测两次，交替安排先后顺序。测试宿主用本机模型实时识别，向独立运行的「文本编辑」后台窗口发送文字、退格和暂存的回车。两轮的识别结果逐句相同，其中一句英文的首词识别有误，已保留在统计中。通过辅助功能核对测试文稿，按每秒最多 60 帧记录文字区域，取最后一次改字后保持稳定的首帧。容许最多 8 个像素的字形渲染差异。计时包括测试转发开销，未测实体按键、麦克风、全局事件监听和显示面板响应。正式安装版的前台操作仍需另测。
+
+**为什么旧图出现过零毫秒？** 旧实验在同一进程测输入框改字。说完停 120 毫秒再松键，40 句中有 29 句提前完成，最后一次改字的中位时间在松键前约 58 毫秒。剩下的 11 句，松键后等待的中位数约 68 毫秒。旧图把提前完成的样本按剩余等待为零计算。
+
+**微信和豆包。** [Founder Park 团队](https://hub.baai.ac.cn/view/50742)在手机上测了从语音结束到文字稳定的单个样例，微信输入法约 1.08 秒，豆包输入法约 2.05 秒。未找到两者在 Mac 上从松键到文字稳定的同口径数据。
+
+**Mac 参考数据。** [Voxt 团队](https://www.sglang.io/blog/voxt-dictation)使用 150 段中英文语音，[Talkify 团队](https://github.com/tornikegomareli/talkify-latency-bench/blob/main/RESULTS.md)用同一句英文测了 20 次。设备、音频和操作方式不同，请在各自组内比较。
+
+[中文对比图](live.zh-CN.svg) · [跨应用明细](textedit.csv) · [同进程明细](editor.csv) · [测试用句](prompts.csv) · [中文模型测试](Mandarin.md)

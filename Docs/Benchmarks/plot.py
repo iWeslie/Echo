@@ -83,31 +83,47 @@ def chart(rows, *, chinese_audio, zh):
     fig.save(key, zh)
 
 
-def editor_timings():
-    """Each pause has one trial per prompt. Negative signed times mean already written."""
-    expected = {f"{language}{i:02}" for language in ("zh", "en") for i in range(1, 21)}
-    groups = {0: {}, 120: {}}
-    with (HERE / "editor.csv").open(encoding="utf-8") as file:
+def textedit_timings():
+    """Summarize the release-only runs and check the paired Return runs separately."""
+    expected = {f"{lang}{n:02}" for lang in ("zh", "en") for n in range(1, 21)}
+    groups = {0: {}, 1: {}}
+    with (HERE / "textedit.csv").open(encoding="utf-8") as file:
         for row in csv.DictReader(file):
-            group = groups[int(row["pause_ms"])]
-            key = row["case"]
-            ms = float(row["release_to_last_edit_ms"])
-            signed = float(row["signed_last_edit_ms"])
-            if key in group or not isfinite(signed) or ms != max(0, signed):
-                raise ValueError(f"Invalid editor timing for {key}")
-            group[key] = ms
+            key, enter = row["case"], int(row["immediate_return"])
+            if key in groups[enter] or row["document_match"] not in ("0", "1"):
+                raise ValueError(f"Invalid document check for {key}")
+            if row["document_match"] == "1":
+                signed, wait = float(row["signed_final_frame_ms"]), float(row["wait_ms"])
+                if not isfinite(signed) or wait != max(0, signed) or int(row["line_breaks"]) != enter:
+                    raise ValueError(f"Invalid frame timing or newline count for {key}")
+            elif row["signed_final_frame_ms"] or row["wait_ms"]:
+                raise ValueError(f"Incomplete text has no final frame for {key}")
+            request, posted = row["return_requested_ms"], row["return_posted_ms"]
+            if enter:
+                if not 0 <= float(request) <= float(posted) or not isfinite(float(posted)):
+                    raise ValueError(f"Invalid Return timing for {key}")
+            elif request or posted:
+                raise ValueError(f"Unexpected Return for {key}")
+            groups[enter][key] = row
+    if any(group.keys() != expected for group in groups.values()):
+        raise ValueError("Expected 20 Mandarin and 20 English trials in each group")
+    for key in expected:
+        if groups[0][key]["pcm_ms"] != groups[1][key]["pcm_ms"]:
+            raise ValueError(f"Audio duration differs for {key}")
+    times = sorted(float(r["wait_ms"]) for r in groups[0].values() if r["document_match"] == "1")
+    matches = sum(int(r["document_match"]) for r in groups[1].values())
+    if not times:
+        raise ValueError("No complete transcripts to time")
+    return median(times), times[ceil(0.95 * len(times)) - 1], matches, len(groups[1]), len(times)
 
-    def summary(group):
-        if group.keys() != expected:
-            raise ValueError("Expected 20 Chinese and 20 English trials per condition")
-        times = sorted(group.values())
-        return median(times), times[ceil(0.95 * len(times)) - 1]
 
-    return summary(groups[0]), summary(groups[120])
+def live_chart(zh, p50_ms, p95_ms, success, total, complete):
+    """TextEdit frame latency and the number of exact matches after immediate Return."""
+    if not (isfinite(p50_ms) and isfinite(p95_ms) and 0 <= p50_ms <= p95_ms):
+        raise ValueError("Invalid TextEdit latency percentiles")
+    if not (0 < complete <= total and 0 <= success <= total):
+        raise ValueError("Invalid Return check counts")
 
-
-def live_chart(zh, immediate, paused):
-    """Echo uses simulated releases. Published results come from a separate test."""
     def t(en, cn):
         return cn if zh else en
 
@@ -129,13 +145,15 @@ def live_chart(zh, immediate, paused):
         ("Aqua Voice", t("Avalon · Cloud", "Avalon · 云端"), 0.630, 0.872),
         ("MacWhisper", "Large v3 Turbo", 1.149, 1.226),
     ]
-    p50_ms, p95_ms = immediate
     red, muted_red = "#cb203f", "#9d2944"
-    heading = t("Mac dictation", "Mac 实时听写")
-    metric = t("Stop to last text edit", "停止听写到输入框最后一次变化")
-    desc = t(f"Echo median {p50_ms:.0f} ms, P95 {p95_ms:.0f} ms. Other Mac and mobile studies use different tests.",
-             f"Echo 中位数 {p50_ms:.0f} 毫秒，P95 为 {p95_ms:.0f} 毫秒。下方为不同条件的 Mac 和手机测试。")
-    height = 1572
+    heading = t("Mac dictation", "实时听写")
+    metric = t("Stop to final text", "停止听写到文字稳定")
+    desc = t(f"Echo in TextEdit. {complete} of {total} transcripts complete. Median for those trials {p50_ms:.0f} ms, P95 {p95_ms:.0f} ms. "
+             f"{success} of {total} immediate Return checks passed. Each Mac study used its own setup.",
+             f"Echo 有 {complete}/{total} 句完整写入文本编辑，耗时中位数为 {p50_ms:.0f} 毫秒，P95 为 {p95_ms:.0f} 毫秒。"
+             f"松手即按回车的核对通过 {success}/{total} 次。手机单例与各组 Mac 测试分开列出。")
+    mobile_height = 152 if zh else 0
+    height = 1258 + mobile_height
     fig = Figure(heading + " · " + metric, desc, height)
     text, right, box = fig.text, fig.right, fig.box
     fig.svg.append('<defs><linearGradient id="tint" x2="1" y2="0.5">'
@@ -182,20 +200,30 @@ def live_chart(zh, immediate, paused):
     right(1236, 139, "P95", INK, 25, 600)
 
     box(18, 163, 1244, 228, 20, "url(#tint)")
-    text(44, 217, "Echo", 44, red, 740)
-    text(256, 213, t("Release at end", "说完即松键"), 26, muted_red, 620)
-    track(204, p50_ms / 1000, p95_ms / 1000, echo=True)
+    text(44, 225, "Echo", 46, red, 740)
+    text(256, 221, t("Local · M4", "本机识别 · M4"), 26, muted_red, 620)
+    track(212, p50_ms / 1000, p95_ms / 1000, echo=True)
     for x, ms in [(1059, p50_ms), (1236, p95_ms)]:
-        right(x, 217, f"{ms:.0f} ms", red, 37, 720)
-    text(44, 278, t("Offline · M4", "离线 · M4"), 24, muted_red, 590)
-    text(256, 278, t("Pause 120 ms", "停 120 ms 再松键"), 24, muted_red, 530)
-    track(270, paused[0] / 1000, paused[1] / 1000, echo=True)
-    for x, ms in [(1059, paused[0]), (1236, paused[1])]:
-        right(x, 279, f"{ms:.0f} ms", red, 29, 660)
-    text(44, 330, t("Simulated Globe release to last edit in an AppKit field  ·  20 Mandarin + 20 English per row",
-                    "模拟松开地球键，计时到 AppKit 输入框最后一次变化  ·  每行各测 20 句普通话、20 句英文"), 23, muted_red, 520)
-    text(44, 365, t("0 ms means the text was complete at release. Excludes cross-app delivery and display refresh.",
-                    "松键前已写完的样本计为 0 毫秒。未计入跨应用写入和屏幕刷新。"), 22, muted_red, 460)
+        right(x, 225, f"{ms:.0f} ms", red, 37, 720)
+    text(44, 275, t(f"{complete} / {total} complete  ·  Simulated Globe release to stable text in TextEdit  ·  Complete trials only",
+                    f"{complete} / {total} 句完整写入  ·  从模拟松开地球键到「文本编辑」窗口文字稳定  ·  仅统计完整写入的耗时"), 23, muted_red, 500)
+    box(44, 301, 1192, 2, 1, "#f5ccd3")
+    text(44, 360, f"{success} / {total}", 36, red, 720)
+    text(256, 357, t("Return at release", "松手即按回车"), 25, muted_red, 660)
+    right(1236, 357, t("Final transcript followed by exactly one line break",
+                       "「文本编辑」中的文字与最终识别结果一致，末尾换行一次"), muted_red, 23, 500)
+
+    # Founder Park, first published Nov 27, 2025. One mobile example per input method.
+    # https://hub.baai.ac.cn/view/50742
+    if zh:
+        teal = "#006c68"
+        box(18, 411, 1244, 132, 20, "#eff9f8")
+        text(44, 466, "手机听写 · 单次样例", 27, teal, 650)
+        text(390, 466, "微信输入法", 26, INK, 610)
+        text(544, 466, "1.08 秒", 30, teal, 670)
+        text(734, 466, "豆包输入法", 26, INK, 610)
+        text(888, 466, "2.05 秒", 30, teal, 670)
+        text(44, 512, "Founder Park 团队测试  ·  语音结束到文字稳定  ·  每款各一例，无中位数和 P95  ·  2025 年 11 月", 23, GRAY)
 
     def study(top, title, caption, rows):
         text(44, top, title, 28, PURPLE, 650)
@@ -210,33 +238,18 @@ def live_chart(zh, immediate, paused):
             right(1059, y + 9, f"{p50*1000:,.0f} ms", PURPLE, 26, 650)
             right(1236, y + 9, f"{p95*1000:,.0f} ms", INK, 25, 540)
 
-    study(448, t("Voxt study", "Voxt 团队测试"),
+    study(448 + mobile_height, t("Voxt study", "Voxt 团队测试"),
           t("Key release to final edit  ·  83 Mandarin + 67 English  ·  Dec 2026",
             "松键到最后一次写入  ·  普通话 83 段、英文 67 段  ·  2026 年 12 月"), apps)
-    study(796, t("Talkify study", "Talkify 团队测试"),
+    study(796 + mobile_height, t("Talkify study", "Talkify 团队测试"),
           t("Stop to final text  ·  One English phrase × 20  ·  M4 Max  ·  Aug 2026",
             "停止到文字稳定  ·  同一句英文重复 20 次  ·  M4 Max  ·  2026 年 8 月"), short_phrase)
-    text(44, 1233, t("Square-root time scale  ·  Audio and equipment differ. Compare results within each study.",
+    text(44, 1221 + mobile_height, t("Square-root time scale  ·  Audio and equipment differ. Compare results within each study.",
                      "时间轴使用平方根刻度，放大一秒内的差异。不同组的语音、硬件和输入方式不同，请在组内比较。"), 23, GRAY)
-    fig.divider(1266)
-    text(44, 1321, t("Chinese input methods", "中文输入法"), 29, INK, 650)
-    right(1236, 1320, t("No equivalent Mac timing found", "未找到同口径的 Mac 数据"), GRAY, 23)
-    text(44, 1370, t("Mac   ·   WeChat Input uses the cloud. Doubao offers an offline pack on supported versions.",
-                    "Mac 端   ·   微信输入法在云端识别，豆包输入法的离线语音包视版本而定。"), 24, GRAY)
-    # Founder Park, first published Nov 27, 2025. One mobile example per input method.
-    # https://hub.baai.ac.cn/view/50742
-    teal = "#006c68"
-    box(18, 1419, 1244, 127, 20, "#eff9f8")
-    text(44, 1468, t("Mobile example", "移动端单例"), 28, teal, 650)
-    text(280, 1468, t("WeChat Input   1.08 s", "微信输入法   1.08 秒"), 26, INK, 610)
-    text(610, 1468, t("Doubao IME   2.05 s", "豆包输入法   2.05 秒"), 26, INK, 610)
-    right(1236, 1467, t("Founder Park  ·  Nov 2025", "Founder Park  ·  2025 年 11 月"), teal, 23, 540)
-    text(44, 1516, t("One example per app  ·  End of speech to stable text  ·  No P95 reported",
-                     "说完到文字稳定  ·  每款输入法各一个样例  ·  未报告 P95"), 23, GRAY)
     fig.save("live", zh)
 
 
 if __name__ == "__main__":
-    timings = editor_timings()
+    timings = textedit_timings()
     for language in (False, True):
         live_chart(language, *timings)
