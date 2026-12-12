@@ -1,9 +1,4 @@
-<p align="center">
-  <a href="../../Docs/Showcase/icon.png"><picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/echo-dark.png">
-    <img src="../../Docs/Showcase/echo.png" width="368" alt="Biểu tượng Echo với các lớp sóng âm chồng lên nhau">
-  </picture></a>
-</p>
+<p align="center"><img src="../../Docs/Showcase/icon.png" width="198" alt="Biểu tượng Echo với các lớp sóng âm chồng lên nhau"></p>
 <h1 align="center">Echo</h1>
 <p align="center">
   <strong>Nhập văn bản bằng giọng nói ngay trên máy Mac dùng chip Apple silicon</strong><br>

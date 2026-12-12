@@ -1,9 +1,4 @@
-<p align="center">
-  <a href="../../Docs/Showcase/icon.png"><picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/echo-dark.png">
-    <img src="../../Docs/Showcase/echo.png" width="368" alt="ไอคอน Echo รูปคลื่นเสียงซ้อนกันหลายชั้น">
-  </picture></a>
-</p>
+<p align="center"><img src="../../Docs/Showcase/icon.png" width="198" alt="ไอคอน Echo รูปคลื่นเสียงซ้อนกันหลายชั้น"></p>
 <h1 align="center">Echo</h1>
 <p align="center">
   <strong>พิมพ์ด้วยเสียงบน Mac ที่ใช้ Apple silicon โดยประมวลผลในเครื่อง</strong><br>

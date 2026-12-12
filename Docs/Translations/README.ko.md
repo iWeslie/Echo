@@ -1,9 +1,4 @@
-<p align="center">
-  <a href="../../Docs/Showcase/icon.png"><picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/echo-dark.png">
-    <img src="../../Docs/Showcase/echo.png" width="368" alt="여러 겹의 파형으로 된 Echo 아이콘">
-  </picture></a>
-</p>
+<p align="center"><img src="../../Docs/Showcase/icon.png" width="198" alt="여러 겹의 파형으로 된 Echo 아이콘"></p>
 <h1 align="center">Echo</h1>
 <p align="center">
   <strong>Apple Silicon Mac에서 로컬로 실행되는 받아쓰기</strong><br>

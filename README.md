@@ -1,13 +1,8 @@
-<p align="center">
-  <a href="Docs/Showcase/icon.png"><picture>
-    <source media="(prefers-color-scheme: dark)" srcset="Docs/Showcase/echo-dark.png">
-    <img src="Docs/Showcase/echo.png" width="368" alt="Echo’s layered waveform icon">
-  </picture></a>
-</p>
+<p align="center"><img src="Docs/Showcase/icon.png" width="198" alt="Echo’s layered waveform icon"></p>
 <h1 align="center">Echo</h1>
 <p align="center">
   <strong>Offline dictation for Apple silicon Macs</strong><br>
-  Hold Fn to speak. Release to finish. Your words appear at the cursor.
+  Hold the Globe key (Fn) to speak. Your words appear at the cursor.
 </p>
 <p align="center">
   <a href="#setup">Get started</a> · <a href="Docs/Dictation.md">Dictation</a> · <a href="#benchmarks">Latency</a> · <a href="#privacy">Privacy</a> · <a href="Docs/BUILDING.md">Build from source</a><br>
@@ -19,25 +14,29 @@
   <a href="Docs/Translations/README.nl.md">Nederlands</a> · <a href="Docs/Translations/README.pl.md">Polski</a> · <a href="Docs/Translations/README.tr.md">Türkçe</a> · <a href="Docs/Translations/README.uk.md">Українська</a> · <a href="Docs/Translations/README.ru.md">Русский</a> · <a href="Docs/Translations/README.ar.md">العربية</a> · <a href="Docs/Translations/README.hi.md">हिन्दी</a> · <a href="Docs/Translations/README.id.md">Bahasa Indonesia</a> · <a href="Docs/Translations/README.vi.md">Tiếng Việt</a> · <a href="Docs/Translations/README.th.md">ไทย</a>
 </sub></p>
 
-[![Echo’s waveform responds to changing volume](Docs/Showcase/dictation.gif)](Docs/Showcase/tour.mp4)
+[![The Globe key lights up as a sentence appears above the Echo waveform](Docs/Showcase/dictation.gif)](Docs/Showcase/tour.mp4)
 
 <p align="center">
   <a href="Docs/Showcase/tour.mp4">▶ Watch the 19-second tour</a> · <a href="Docs/Showcase/echo.gif">Echo in motion</a><br>
-  <sub>Sample text and simulated microphone levels. The wave comes from Echo’s Metal renderer.</sub>
+  <sub>The animation uses sample text, simulated microphone levels and Echo’s Metal renderer.</sub>
 </p>
 
 ## Dictate in the app you already use
 
 **Once you download the models, you can dictate offline.** Your Mac runs speech recognition. No Echo account, subscription or cloud API key is required.
 
-Put the cursor in a message, a note or a draft. Hold **Fn** and speak. Echo types directly into compatible text fields across macOS, leaving your clipboard untouched. The waveform follows your voice and fades when you let go.
+Click in a message, note or email. Hold the **Globe key** to speak, then release it to finish. Echo types directly into compatible text fields across macOS and leaves your clipboard untouched.
+
+Switch from Notes to Mail and keep dictating. With history on, you can reopen the note about the ferry even after you’ve sent the email.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Docs/Showcase/history-dark.png">
   <img src="Docs/Showcase/history-light.png" alt="English dictation history with a note about recording the first ferry and sample messages from other apps" width="100%">
 </picture>
 
-The messages and app names above are examples. Some custom editors may block insertion. If a sentence goes missing, look for the recovery banner in **Dictation**. Avoid password fields.
+*The screenshots show Echo’s Mac interface with fictional entries and an added window frame.*
+
+Some custom editors may block insertion. If a sentence goes missing, look for the recovery banner in **Dictation**. Avoid password fields.
 
 <a name="setup"></a>
 
@@ -54,7 +53,7 @@ git clone https://github.com/iWeslie/Echo.git
 1. **Download two models.** Choose **Speech Recognition** and **Voice Activity Detection**. With the default Qwen3 ASR model, the pair needs about 2.5 GB. You only need the other models for additional features.
 2. **Grant access.** Enable Microphone, Input Monitoring and Accessibility in macOS Privacy & Security. These let Echo hear you, detect Fn and insert text.
 3. **Choose what you speak.** The app opens in English and also supports Simplified Chinese. The default recognizer handles Chinese with English mixed in. For English dictation, choose **Settings → Dictation → Recognition Language → English**.
-4. **Try it in TextEdit.** Open a blank document, hold Fn and say “Meet me at the west pier.” Release Fn and check the text at the cursor.
+4. **Try it in TextEdit.** Open a blank document, hold the Globe key and say “Meet me at the west pier.” Release the key and check the text at the cursor.
 
 ### Choose when the words appear
 
@@ -66,26 +65,28 @@ Find these options in **Settings → Dictation → Insert Text**. If you often d
 
 <a name="benchmarks"></a>
 
-## How fast does Echo transcribe a clip?
+## How fast is English recognition?
 
-73 English clips from one reader, 481 seconds in all. After warm-up, Parakeet took a median of 118 ms per clip. These timings exclude the microphone, model loading and insertion into the editor.
+On 73 English clips from one reader, Parakeet took a median of **118 ms** to transcribe a complete clip. The clips averaged 6.59 seconds. All three models ran locally after warm-up.
 
-[![On-device recognition · Parakeet 118 ms · Whisper Large v3 Turbo 1,015 ms · Whisper Large v3 1,562 ms](Docs/Benchmarks/english.svg)](Docs/Benchmarks/README.md)
+[![Median transcription time per clip for Parakeet 118 ms, Whisper Large v3 Turbo 1,015 ms and Whisper Large v3 1,562 ms](Docs/Benchmarks/english.svg)](Docs/Benchmarks/README.md)
 
-[Method and data](Docs/Benchmarks/README.md) · [CSV](Docs/Benchmarks/english.csv)
+The timer excludes recording, model loading and insertion into the editor. It cannot tell you how soon you’ll see text after releasing the key.
 
-## How Echo compares
+[English results and word error rates](Docs/Benchmarks/README.md) · [CSV](Docs/Benchmarks/english.csv) · [Chinese results](Docs/Benchmarks/Mandarin.md)
 
-In Echo, you can dictate offline and use **Read Aloud** to listen to a draft in your own voice. [FluidVoice](https://github.com/altic-dev/FluidVoice) also runs locally and supports macOS 15 or later. [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) offers cloud dictation and translation. The table covers speech recognition only.
+## Echo and Typeless on a Mac
 
-| Dictation service | Offline dictation |
+**Echo runs recognition on your Mac.** Once you have the models, you can keep dictating on a flight or a train without Wi-Fi. [Typeless](https://www.typeless.com/data-controls) processes speech and context in the cloud. Connection quality can affect how long you wait for a result. We haven’t measured the two apps side by side.
+
+| Dictation tool | Can I dictate offline? |
 |:---|:---|
-| **Echo** | **Works offline after model download** |
-| [Apple Dictation](https://support.apple.com/en-md/guide/mac-help/mh40584/mac) | Depends on Mac and language |
-| [Typeless](https://www.typeless.com/blog/typeless-vs-wispr-flow) | Requires internet |
-| [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) | Requires internet |
-| [Superwhisper](https://superwhisper.com/models) | Choose a local model |
-| [FluidVoice](https://github.com/altic-dev/FluidVoice) | Choose a local model |
+| **Echo** | **Yes, after downloading the recognition and voice activity models.** |
+| [Typeless](https://www.typeless.com/data-controls) | Cloud transcription needs an internet connection. |
+| [Apple Dictation](https://support.apple.com/en-md/guide/mac-help/mh40584/mac) | Depends on your Mac and language. |
+| [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) | Requires an internet connection. |
+| [Superwhisper](https://superwhisper.com/models) | Yes, with a local model. |
+| [FluidVoice](https://github.com/altic-dev/FluidVoice) | Yes, with a local model. |
 
 <a name="privacy"></a>
 
@@ -95,9 +96,13 @@ In Echo, you can dictate offline and use **Read Aloud** to listen to a draft in 
 
 ## Hear your draft in your own voice
 
-Download a speech synthesis model. No training is required to try a reference recording. In **Voices → Create Voice**, name your voice and record or import a clear clip you have permission to use. Enter exactly what the speaker said. In **Read Aloud**, select the voice, type your revised text and press **⌘ Return**.
+The note about the first ferry is now a three-paragraph story. Listen for where you’d take a breath, change a line and play it again.
 
-![The Fn shortcut in Dictation settings and an edited draft in Read Aloud](Docs/Showcase/workspace.png)
+1. Download a speech synthesis model. In **Voices → Create Voice**, record or import a clear clip you have permission to use.
+2. Name the voice and enter exactly what the speaker said. You can try it without training.
+3. In **Read Aloud**, select the voice, enter the revised draft and press **⌘ Return**.
+
+![A revised draft in Read Aloud with the Morning notes voice selected](Docs/Showcase/workspace.png)
 
 For longer recordings, use **Studio** to review individual clips before training. You can also use the voice in a local conversation with a downloaded chat model.
 

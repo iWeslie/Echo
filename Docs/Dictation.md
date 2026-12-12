@@ -25,6 +25,10 @@ In **Echo → Settings → Dictation**, choose **Recognition Language**. The app
 
 ## Write your first sentence
 
+Check **Settings → Dictation → Dictation Shortcut**. The steps below use the default Globe key.
+
+![Echo’s Dictation settings showing the Fn / Globe key shortcut](Showcase/shortcut.png)
+
 1. Click in a blank TextEdit document. Hold **Fn** (the Globe key).
 2. Say “Meet me at the west pier.” Watch Echo’s waveform respond.
 3. Release Fn. Keep the cursor in place while Echo finishes the sentence.

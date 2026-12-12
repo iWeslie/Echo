@@ -1,9 +1,4 @@
-<p align="center">
-  <a href="../../Docs/Showcase/icon.png"><picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/echo-dark.png">
-    <img src="../../Docs/Showcase/echo.png" width="368" alt="Echo’nun üst üste binen ses dalgalarından oluşan simgesi">
-  </picture></a>
-</p>
+<p align="center"><img src="../../Docs/Showcase/icon.png" width="198" alt="Echo’nun üst üste binen ses dalgalarından oluşan simgesi"></p>
 <h1 align="center">Echo</h1>
 <p align="center">
   <strong>Apple çipli Mac’lerde yerel dikte</strong><br>

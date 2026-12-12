@@ -1,9 +1,4 @@
-<p align="center">
-  <a href="../../Docs/Showcase/icon.png"><picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/echo-dark.png">
-    <img src="../../Docs/Showcase/echo.png" width="368" alt="أيقونة Echo على شكل موجات صوتية متراكبة">
-  </picture></a>
-</p>
+<p align="center"><img src="../../Docs/Showcase/icon.png" width="198" alt="أيقونة Echo على شكل موجات صوتية متراكبة"></p>
 <h1 align="center">Echo</h1>
 <p align="center">
   <strong>إملاء محلي على أجهزة Mac المزودة بشرائح Apple silicon</strong><br>

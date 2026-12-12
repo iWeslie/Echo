@@ -1,9 +1,4 @@
-<p align="center">
-  <a href="../../Docs/Showcase/icon.png"><picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../Docs/Showcase/echo-dark.png">
-    <img src="../../Docs/Showcase/echo.png" width="368" alt="Ícone do Echo com ondas sobrepostas">
-  </picture></a>
-</p>
+<p align="center"><img src="../../Docs/Showcase/icon.png" width="198" alt="Ícone do Echo com ondas sobrepostas"></p>
 <h1 align="center">Echo</h1>
 <p align="center">
   <strong>Ditado local para Macs com chip da Apple</strong><br>
