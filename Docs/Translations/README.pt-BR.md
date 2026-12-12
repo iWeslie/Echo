@@ -65,9 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Qual é a velocidade do ditado?
 
-Em um Mac com chip M4, sem pressionar Return, 36 das 40 frases lidas por uma voz sintética apareceram por inteiro no Editor de Texto. Calculamos apenas para essas frases completas o tempo entre a simulação de soltar a tecla Globo e a última alteração do texto. A mediana foi de 82 ms (P95 de 338 ms).
+Em um Mac com chip M4, testamos 20 frases em chinês e 20 em inglês com voz sintética. Sem pressionar Return, a mediana do tempo entre a simulação de soltar a tecla Globo e a última alteração do texto no Editor de Texto foi de 87 ms (P95 de 231 ms).
 
-Em outro teste, pressionamos Return assim que soltamos a tecla Globo. Em 35 de 40 tentativas, o texto correspondeu exatamente à transcrição final seguida de uma única quebra de linha. Os demais apps foram testados separadamente.
+No segundo teste, pressionamos Return assim que soltamos a tecla Globo. Todas as 40 frases apareceram por inteiro, cada uma com uma única quebra de linha no final.
+
+Em cada teste, 39 frases corresponderam à transcrição final caractere por caractere. Na outra frase, em inglês, o Editor de Texto apenas colocou a primeira letra em maiúscula automaticamente. Incluímos essa frase no cálculo dos tempos de ambos os testes. Os demais apps foram testados separadamente. Devido ao alto uso de memória, o Echo pulou a segunda verificação opcional nos 80 testes.
 
 [![Comparação e fontes · Echo · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 

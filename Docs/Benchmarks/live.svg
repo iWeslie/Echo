@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1258" viewBox="0 0 1280 1258" role="img">
-<title>Mac dictation · Stop to final text</title><desc>Echo in TextEdit. 36 of 40 transcripts complete. Median for those trials 82 ms, P95 338 ms. 35 of 40 immediate Return checks passed. Each Mac study used its own setup.</desc>
+<title>Mac dictation · Stop to final text</title><desc>Echo in TextEdit. Release only, 40/40 complete (39 exact), median 87 ms, P95 231 ms. With immediate Return, 40/40 complete (39 exact), median 83 ms, P95 244 ms.</desc>
 <g font-family="-apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif">
 <defs><linearGradient id="tint" x2="1" y2="0.5"><stop stop-color="#ffe4ea"/><stop offset="1" stop-color="#fff5f4"/></linearGradient></defs>
 <rect x="1" y="1" width="1278.00" height="1256" rx="30" fill="#ffffff" stroke="#dae4f1" stroke-width="2"/>
@@ -20,25 +20,39 @@
 <rect x="1168" y="118" width="4.00" height="24" rx="2" fill="#172338" stroke="none" stroke-width="2"/>
 <text x="1236" y="139" text-anchor="end" font-size="25" font-weight="600" fill="#172338">P95</text>
 <rect x="18" y="163" width="1244.00" height="228" rx="20" fill="url(#tint)" stroke="none" stroke-width="2"/>
-<text x="44" y="225" text-anchor="start" font-size="46" font-weight="740" fill="#cb203f">Echo</text>
-<text x="256" y="221" text-anchor="start" font-size="26" font-weight="620" fill="#9d2944">Local · M4</text>
-<rect x="487" y="210" width="417.00" height="4" rx="2" fill="#f4c6ce" stroke="none" stroke-width="2"/>
-<rect x="539.8344685122831" y="207" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
-<rect x="606.377531126037" y="207" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
-<rect x="656.2395371234309" y="207" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
-<rect x="726.7550622520739" y="207" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
-<rect x="826.4790742468617" y="207" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
-<rect x="535.8127549007429" y="208" width="50.19" height="8" rx="4" fill="#f76b82" stroke="none" stroke-width="2"/>
-<circle cx="535.81" cy="212" r="9" fill="#cb203f"/>
-<rect x="582.5050857481574" y="198" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
-<rect x="584.0050857481574" y="199" width="4.00" height="26" rx="2" fill="#cb203f" stroke="none" stroke-width="2"/>
-<text x="1059" y="225" text-anchor="end" font-size="37" font-weight="720" fill="#cb203f">82 ms</text>
-<text x="1236" y="225" text-anchor="end" font-size="37" font-weight="720" fill="#cb203f">338 ms</text>
-<text x="44" y="275" text-anchor="start" font-size="23" font-weight="500" fill="#9d2944">36 / 40 complete  ·  Simulated Globe release to stable text in TextEdit  ·  Complete trials only</text>
+<text x="44" y="218" text-anchor="start" font-size="43" font-weight="740" fill="#cb203f">Echo</text>
+<text x="44" y="276" text-anchor="start" font-size="24" font-weight="600" fill="#9d2944">Local · M4</text>
+<text x="256" y="214" text-anchor="start" font-size="26" font-weight="620" fill="#9d2944">Release only</text>
+<rect x="487" y="203" width="417.00" height="4" rx="2" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="200" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="537.2382614050288" y="201" width="31.52" height="8" rx="4" fill="#f76b82" stroke="none" stroke-width="2"/>
+<circle cx="537.24" cy="205" r="9" fill="#cb203f"/>
+<rect x="565.260539660034" y="191" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="566.760539660034" y="192" width="4.00" height="26" rx="2" fill="#cb203f" stroke="none" stroke-width="2"/>
+<text x="1059" y="217" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">87 ms</text>
+<text x="1236" y="217" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">231 ms</text>
+<text x="256" y="275" text-anchor="start" font-size="26" font-weight="620" fill="#9d2944">Instant Return</text>
+<rect x="487" y="264" width="417.00" height="4" rx="2" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="539.8344685122831" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="606.377531126037" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="656.2395371234309" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="726.7550622520739" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="826.4790742468617" y="261" width="2.00" height="10" rx="1" fill="#f4c6ce" stroke="none" stroke-width="2"/>
+<rect x="536.0446485918699" y="262" width="35.09" height="8" rx="4" fill="#f76b82" stroke="none" stroke-width="2"/>
+<circle cx="536.04" cy="266" r="9" fill="#cb203f"/>
+<rect x="567.636747075817" y="252" width="7.00" height="28" rx="3" fill="#ffffff" stroke="none" stroke-width="2"/>
+<rect x="569.136747075817" y="253" width="4.00" height="26" rx="2" fill="#cb203f" stroke="none" stroke-width="2"/>
+<text x="1059" y="278" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">83 ms</text>
+<text x="1236" y="278" text-anchor="end" font-size="35" font-weight="720" fill="#cb203f">244 ms</text>
 <rect x="44" y="301" width="1192.00" height="2" rx="1" fill="#f5ccd3" stroke="none" stroke-width="2"/>
-<text x="44" y="360" text-anchor="start" font-size="36" font-weight="720" fill="#cb203f">35 / 40</text>
-<text x="256" y="357" text-anchor="start" font-size="25" font-weight="660" fill="#9d2944">Return at release</text>
-<text x="1236" y="357" text-anchor="end" font-size="23" font-weight="500" fill="#9d2944">Final transcript followed by exactly one line break</text>
+<text x="44" y="340" text-anchor="start" font-size="32" font-weight="720" fill="#cb203f">40 / 40</text>
+<text x="256" y="337" text-anchor="start" font-size="24" font-weight="640" fill="#9d2944">Complete with one line break</text>
+<text x="1236" y="337" text-anchor="end" font-size="23" font-weight="540" fill="#9d2944">39 exact  ·  1 auto-capitalized</text>
+<text x="44" y="374" text-anchor="start" font-size="22" font-weight="500" fill="#9d2944">Simulated Globe release to stable text in TextEdit  ·  40/40 complete without Return</text>
 <text x="44" y="448" text-anchor="start" font-size="28" font-weight="650" fill="#5a43c2">Voxt study</text>
 <text x="1236" y="448" text-anchor="end" font-size="23" font-weight="500" fill="#475972">Key release to final edit  ·  83 Mandarin + 67 English  ·  Dec 2026</text>
 <rect x="20" y="475" width="1240.00" height="50" rx="10" fill="#f7f6fc" stroke="none" stroke-width="2"/>

@@ -2,47 +2,50 @@
 
 [English README](../../README.md) · [中文首页](../../README.zh-CN.md) · [中文图表](live.zh-CN.svg)
 
-**When can I press Return?** Echo can queue Return while it finishes a sentence. In our TextEdit test, 35 of 40 immediate Return trials produced the full transcript followed by one line break. Incomplete drafts also occurred in 4 of 40 trials without Return. Check the last words before sending a message. [Shortcut behavior and limits](../Dictation.md)
+**Did pressing Return immediately cut off the last words?** No words went missing in 40 TextEdit trials with immediate Return. Every sentence ended with one line break. TextEdit automatically capitalized the first letter of one English sentence. [How Echo queues Return](../Dictation.md)
 
-![Echo in TextEdit on M4, plus two independent Mac studies. Dots show medians and ticks show P95.](live.svg)
+![Echo in TextEdit on M4. Two red rows show stable text with and without immediate Return. Independent Mac studies follow.](live.svg)
 
 ## Echo in TextEdit
 
-**82 ms median, 338 ms P95** from simulated Globe release to stable text in a separate TextEdit process. These times cover the **36 of 40** release-only trials that matched the recognizer’s final text. In 12 of those, the last visible change came before release. Incomplete drafts have no completion time and stay in the denominator for the text checks.
+**87 ms median, 231 ms P95** from simulated Globe release to stable text in a separate TextEdit process. When we requested Return immediately, those figures were **83 ms** and **244 ms**. Both rows time the words on screen. We measured Return dispatch separately.
 
-| Action | Speech | Exact match | Already visible | Median | P95 | Longest |
-|---|---|---:|---:|---:|---:|---:|
-| Release only | All | 36 / 40 | 12 | 82 ms | 338 ms | 385 ms |
-| Release only | Mandarin | 20 / 20 | 7 | 78 ms | 298 ms | 338 ms |
-| Release only | English | 16 / 20 | 5 | 88 ms | 385 ms | 385 ms |
-| Immediate Return | All | 35 / 40 | 10 | 91 ms | 398 ms | 531 ms |
-| Immediate Return | Mandarin | 20 / 20 | 5 | 108 ms | 345 ms | 531 ms |
-| Immediate Return | English | 15 / 20 | 5 | 51 ms | 398 ms | 398 ms |
+| Action | Speech | Complete | Exact match | Already visible | Median | P95 | Longest |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Release only | All | 40 / 40 | 39 / 40 | 11 | 87 ms | 231 ms | 431 ms |
+| Release only | Mandarin | 20 / 20 | 20 / 20 | 6 | 75 ms | 231 ms | 253 ms |
+| Release only | English | 20 / 20 | 19 / 20 | 5 | 95 ms | 227 ms | 431 ms |
+| Immediate Return | All | 40 / 40 | 39 / 40 | 13 | 83 ms | 244 ms | 483 ms |
+| Immediate Return | Mandarin | 20 / 20 | 20 / 20 | 6 | 72 ms | 238 ms | 244 ms |
+| Immediate Return | English | 20 / 20 | 19 / 20 | 7 | 83 ms | 251 ms | 483 ms |
 
-**What happened to Return?** We queued a simulated Return within 0.15 ms of release. The test bridge posted it to TextEdit a median of **274 ms** after release (P95 **475 ms**). [Echo’s queue](../Dictation.md) waits for the recognizer even when the words look complete. This time measures key dispatch. No messages were sent.
+**Where did the extra capital come from?** In both runs of `en06`, TextEdit turned “remind me” into “Remind me”. All other characters matched. Both timings include this sentence. Restricting the calculation to the 39 exact matches per group gives a median and P95 of 86 ms / 253 ms without Return and 83 ms / 251 ms with Return.
 
-**What went missing?** All 40 Return trials ended in a single newline. In five cases only part of the English transcript appeared before it. The writer reported a change or mismatch when it read back the text. Echo still had the complete recognition result. All 40 pairs had identical final recognizer output. One sentence was cut short only in the Return condition. A single pair cannot establish what caused the difference.
+**When did Echo send Return?** The test requested Return within 0.07 ms of simulated release. Echo dispatched it to TextEdit a median of **232 ms** after release (P95 **352 ms**, maximum **412 ms**). [Echo’s queue](../Dictation.md) can wait for the recognizer after the text looks complete. We measured dispatch to the editor. No messages were sent.
 
-| Incomplete drafts | Prompt IDs |
-|---|---|
-| In both trials | `en03`, `en04`, `en06`, `en18` |
-| Only with Return | `en08` |
-| Only without Return | — |
+**What was Echo waiting for?** In the Return trials, Echo requested a stop a median of 1 ms after release and received the final transcript at 226 ms. From that final result to Return dispatch, the median gap was 2 ms. The draft can look complete while the recognizer is still processing the last audio. We measured each interval separately.
 
-**Why did the writer stop?** In a separate diagnostic replay, TextEdit changed `move the` to `Move the` between two reads. The same capitalization change occurred with `did you` and `remind me`. [Echo’s writer](https://github.com/iWeslie/Echo/blob/11d1cc5037e8ca8f6e086cadd127c6f7918575ed/Echo/Features/Dictation/LiveDictation.swift#L973-L984) stopped when the document differed from the text it expected. All three phrases reproduced this behavior with and without Return. Both replays of `en08` completed, so the cause of that original failure remains open. These diagnostic runs are outside the 80 trials.
+**Why did an earlier test show 82 ms?** That was the median for the 36 trials that finished without Return. Four incomplete documents had no final frame. The same 36 prompts took a median of 80 ms in this run. Machine load and editor response times varied between runs. This comparison cannot isolate the cost of the capitalization fix.
 
-**Recognition and insertion are different checks.** A match requires the exact text that Echo recognized, including punctuation, with one trailing newline only in the Return condition. In both runs, `en02` began with “我” instead of “I”. That recognition error remains in the timing sample. We ignored punctuation, spacing and case only when comparing speech recognition with the prompt.
+**What changed?** The [run before the capitalization fix](https://github.com/iWeslie/Echo/blob/365d7a7b4f557e0e61adb0ca1bab543eb7b9ea25/Docs/Benchmarks/textedit.csv) had four truncated drafts without Return and five with Return. The [updated writer](https://github.com/iWeslie/Echo/blob/4ff5a3564a702bc79f126bda5a132fbb5f7493d1/Echo/Features/Dictation/LiveDictation.swift) accepts a single lowercase ASCII initial becoming uppercase inside the text Echo just wrote. It keeps that capital while the same word remains. User input, focus changes and other edits still stop the writer. We used the same audio files and order for both versions. System load varied, so a change in timing alone cannot establish a speedup or slowdown.
+
+**Engine changes.** The [streaming decoder](https://github.com/iWeslie/Echo/blob/4ff5a3564a702bc79f126bda5a132fbb5f7493d1/Engine/echo/asr_acceleration.py) can check a new word and the previous punctuation in one pass. It reuses the punctuation only if the model predicts it again. The engine keeps all remaining audio when the key is released. The one-second Return timeout is unchanged.
+
+**Recognition workload.** The test requested two-pass recognition. Echo’s existing real-time guard skipped optional refinement in all 80 trials. macOS reported elevated memory pressure during testing. The streaming model processed the entire audio in every trial.
+
+**Transcription accuracy.** The reference for the insertion check is the recognizer’s output. The recognizer produced the same result for each pair. In both `en02` trials, it heard “我” instead of “I”. That recognition error remains in the sample. We ignored punctuation, spacing and case only when comparing speech recognition with the prompt.
 
 [80 trials in 40 pairs](textedit.csv) · [Sentences and warmups](prompts.csv) · [Chart code](plot.py)
 
 ### How we timed the window
 
-- **Test setup.** Apple M4, 32 GB, macOS 27.2.1, December 12, 2026. A temporary Debug host used [Echo source 11d1cc5](https://github.com/iWeslie/Echo/tree/11d1cc5037e8ca8f6e086cadd127c6f7918575ed) and the local models described below. An isolated background TextEdit instance opened a blank plain-text document. The test cleared and verified it between trials.
-- **Audio and keys.** After two warmups, we replayed each of the 40 synthetic prompts twice at speech speed, in 20 ms frames, with no added pause at the end. Odd-numbered prompts ran without Return first. Even-numbered prompts ran with Return first. The largest scheduling delay for a chunk was 158 ms. The longest replay overran the audio duration by 57 ms. Timing began at simulated release, after the last audio chunk. We supplied Return down and up directly to [Echo’s key queue](https://github.com/iWeslie/Echo/blob/11d1cc5037e8ca8f6e086cadd127c6f7918575ed/Echo/Services/System/SystemServices.swift#L446-L520).
+- **Test setup.** Apple M4, 32 GB, macOS 27.2.1, December 12, 2026. A temporary Debug host used [Echo source 4ff5a35](https://github.com/iWeslie/Echo/tree/4ff5a3564a702bc79f126bda5a132fbb5f7493d1) and the local models described below. An isolated background TextEdit instance opened a blank plain-text document. The test cleared and verified it between trials.
+- **Audio and keys.** After two warmups, we replayed each of the 40 synthetic prompts twice at speech speed, in 20 ms frames, with no added pause at the end. Odd-numbered prompts ran without Return first. Even-numbered prompts ran with Return first. The largest scheduling delay for a chunk was 30 ms. The longest replay overran the audio duration by 19 ms. Timing began at simulated release, after the last audio chunk. We supplied Return down and up directly to [Echo’s key queue](https://github.com/iWeslie/Echo/blob/4ff5a3564a702bc79f126bda5a132fbb5f7493d1/Echo/Services/System/SystemServices.swift#L446-L520).
 - **Cross-app writes.** Echo’s streaming writer sent Unicode events, corrections and any queued Return through a helper targeted to the TextEdit process. The writer checked the test document’s text through Accessibility. We compared the document with the final transcript about 350 and 500 ms after Echo left the recording state. The verification time is outside the latency measurement.
 - **Visible text.** ScreenCaptureKit sampled only the test window at up to 60 frames per second. We used the frame display timestamp and the release timestamp on the same monotonic clock. We compared dark pixels in the text area, including punctuation, with the final frame. We counted the first frame that stayed within eight pixels of that final mask, allowing for slight differences in font rendering. Window frames have about 17 ms resolution at best.
 - **Limits.** The helper adds overhead and bypasses foreground app selection and global key delivery. The recording measures the composited window. Physical switch travel, microphone capture, panel response and the installed Release build were outside this test. Results can vary with editor settings, language, machine load and speech.
-- **CSV.** `signed_final_frame_ms` is the frame timestamp minus release time. A negative value means writing finished early. `wait_ms` is the remaining wait, bounded below by zero. Both fields are blank on incomplete trials. The median averages the middle pair for even counts. P95 uses nearest rank among complete trials. Fewer than 95% of attempts completed in either group, so an all-attempt completion P95 is unavailable. `return_posted_ms` records dispatch to TextEdit, including when a draft was incomplete.
+- **CSV.** `signed_final_frame_ms` is the frame timestamp minus release time. A negative value means writing finished early. `wait_ms` is the remaining wait, bounded below by zero. A complete trial requires the full transcript and the expected number of line breaks. The CSV separates exact matches (`document_match`) from a single initial changing from lowercase to uppercase (`initial_capital_only`). Both fields are zero for any other difference, and such trials have no completion time. The median averages the middle pair for even counts. P95 uses nearest rank among complete trials. `return_posted_ms` records dispatch to TextEdit, measured from release.
+- **Timing fields.** `stop_request_ms` and `final_received_ms` use the simulated release as zero. `engine_tail_ms` starts after the engine drains its audio queue. It includes `second_pass_ms`. A value of 1 in `refinement_skipped` indicates that the real-time guard skipped optional review.
 
 ## Earlier in-process measurements
 
@@ -139,13 +142,19 @@ The two intervals start at different points in the sentence. Do not add them. Th
 
 ## 中文读图指南
 
-**「文本编辑」跨应用实测。** M4 Mac 上，模拟松开地球键后不按回车，36/40 句完整写入。其中 12 句在松手前已经写完，完整样本等待文字稳定的中位数为 **82 毫秒**，P95 为 **338 毫秒**。截断的句子没有完整上屏时间，明细表里保留空值。
+**松手马上按回车。** 40 句都完整写入，每句末尾换行一次。模拟松开地球键到「文本编辑」窗口文字稳定，中位数为 **83 毫秒**，P95 为 **244 毫秒**。只松键、不按回车时，也有 40 句完整写入，中位数为 **87 毫秒**，P95 为 **231 毫秒**。
 
-**松手马上按回车。** 同一批合成语音再测一次，普通话 20/20 句、英文 15/20 句与最终识别结果完全一致。40 次都有一次末尾换行，5 句英文只写出了一部分。不按回车时也有 4 句截断，不能只凭这轮结果把截断归因于回车。程序在松键后 0.15 毫秒内模拟按下回车，Echo 将回车交给「文本编辑」的中位耗时为 **274 毫秒**，P95 为 **475 毫秒**。[回车暂存机制](../Dictation.zh-CN.md)
+**回车什么时候生效？** 测试程序在松键后 0.07 毫秒内模拟按下回车。Echo 暂存回车，再交给「文本编辑」，从松键算起中位耗时 **232 毫秒**，P95 为 **352 毫秒**，最长 **412 毫秒**。窗口里的文字可能更早就稳定了。测试只在空白文档换行，没有发送消息。[回车暂存机制](../Dictation.zh-CN.md)
 
-**英文为什么会截断？** 另做诊断时，「文本编辑」在两次回读之间把 `move the` 改成了 `Move the`。Echo 发现文稿和预期文字不一致，停止了后续写入。另两句也复现了首字母变大写的问题，按不按回车都会发生。仅在回车组截断的 `en08` 在复测时两次都写完了，原始失败仍计入统计。
+**识别引擎改了什么？** 松键后的最后一批音频合并处理，保留全部采样。新词顶替原来的句尾标点时，模型可以在一轮计算里同时检查新词和标点。只有预测一致才沿用原标点。回车暂存的超时上限仍为一秒。
 
-**怎么测。** 20 句普通话、20 句英文，每句各测两次，交替安排先后顺序。测试宿主用本机模型实时识别，向独立运行的「文本编辑」后台窗口发送文字、退格和暂存的回车。两轮的识别结果逐句相同，其中一句英文的首词识别有误，已保留在统计中。通过辅助功能核对测试文稿，按每秒最多 60 帧记录文字区域，取最后一次改字后保持稳定的首帧。容许最多 8 个像素的字形渲染差异。计时包括测试转发开销，未测实体按键、麦克风、全局事件监听和显示面板响应。正式安装版的前台操作仍需另测。
+**回车在等什么？** 在回车组中，松键后到请求停止识别的中位耗时为 1 毫秒，到收到最终识别结果为 226 毫秒。从接收最终结果到发出回车，中位耗时为 2 毫秒。草稿看起来已经写完时，模型可能仍在处理最后一段声音。测试期间 macOS 报告内存压力偏高，原有的实时保护机制在全部 80 次测试中都跳过了可选的二次校正。流式模型仍然处理了全部音频。
+
+**之前的 82 毫秒怎么来的？** 旧版只松键组有 4 句没写完，无法确定最终画面，82 毫秒取自写完的 36 句。新版单看同样的 36 句，中位数为 80 毫秒。两轮的机器负载和编辑器响应耗时都不同，不能只凭差值判断修复大写问题的成本。
+
+**漏字和大小写分开核对。** [修复前](https://github.com/iWeslie/Echo/blob/365d7a7b4f557e0e61adb0ca1bab543eb7b9ea25/Docs/Benchmarks/textedit.csv)，只松键组有 4 句英文截断，立即回车组有 5 句。修复后，两组都未观察到截断。每组 39 句与识别结果逐字相同，另 1 句 `en06` 中的 `remind me` 被编辑器改成了 `Remind me`，耗时计入统计。两组的 `en02` 都把英文的 “I” 识别成了“我”，该错误也保留在样本里。
+
+**测试方法。** 在 M4 Mac 上，用同一批 20 句普通话、20 句英文合成语音，每句各测两次，交替安排先后顺序。本机模型实时识别，测试宿主向单独运行的「文本编辑」后台窗口发送文字、退格和暂存的回车。通过辅助功能核对测试文稿，每秒最多采集 60 帧，取文字区域与最终画面保持一致的首帧。容许最多 8 个像素的字形渲染差异。计时包括测试转发开销，未测实体按键、麦克风、全局事件监听和显示面板响应。正式安装版前台操作仍需另测。
 
 **为什么旧图出现过零毫秒？** 旧实验在同一进程测输入框改字。说完停 120 毫秒再松键，40 句中有 29 句提前完成，最后一次改字的中位时间在松键前约 58 毫秒。剩下的 11 句，松键后等待的中位数约 68 毫秒。旧图把提前完成的样本按剩余等待为零计算。
 

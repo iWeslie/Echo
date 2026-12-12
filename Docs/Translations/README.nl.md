@@ -65,9 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Hoe snel werkt dicteren?
 
-Op een Mac met M4 verschenen zonder op Return te drukken 36 van de 40 synthetisch uitgesproken zinnen volledig in Teksteditor. Alleen voor die volledige zinnen berekenden we de tijd tussen het gesimuleerde loslaten van de wereldboltoets en de laatste tekstwijziging. De mediaan was 82 ms (P95 338 ms).
+Op een Mac met M4 testten we 20 Chinese en 20 Engelse zinnen met een synthetische stem. Zonder op Return te drukken, maten we de tijd tussen het gesimuleerde loslaten van de wereldboltoets en de laatste tekstwijziging in Teksteditor. De mediaan was 87 ms (P95 231 ms).
 
-In een aparte test drukten we direct na het loslaten op Return. In 35 van de 40 gevallen kwam de tekst exact overeen met de definitieve transcriptie, gevolgd door één regeleinde. De andere apps zijn apart getest.
+In een tweede test drukten we direct na het loslaten op Return. Alle 40 zinnen verschenen volledig, elk met precies één regeleinde erachter.
+
+In elke test kwamen 39 zinnen teken voor teken overeen met de definitieve transcriptie. Bij de overgebleven Engelse zin maakte Teksteditor alleen van de eerste letter automatisch een hoofdletter. Die zin telt in beide tests mee voor de tijdmeting. De andere apps zijn apart getest. Door de hoge geheugendruk sloeg Echo in alle 80 tests de optionele tweede controle over.
 
 [![Vergelijking en bronnen · Echo · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
