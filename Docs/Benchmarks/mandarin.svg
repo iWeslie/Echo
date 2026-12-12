@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="418" viewBox="0 0 1200 418" role="img">
+<title>Chinese speech recognition · Median time per clip</title>
+<rect x="1" y="1" width="1198" height="416" rx="28" fill="#ffffff" stroke="#dce5ef" stroke-width="2"/>
+<g font-family="Inter, -apple-system, system-ui, sans-serif" fill="#18212e">
+<text x="44" y="66" font-size="35" font-weight="650">Chinese speech recognition</text>
+<text x="44" y="108" font-size="22" fill="#506176">167 recorded clips · Warm model · Capture and text insertion excluded</text>
+<path d="M44 140 H1156" stroke="#dce5ef"/>
+<text x="328" y="184" font-size="21" fill="#506176">Median time per clip</text>
+<text x="1156" y="184" font-size="21" fill="#506176" text-anchor="end">95th percentile</text>
+<text x="44" y="239" font-size="25" font-weight="550">Qwen3 ASR 0.6B</text>
+<rect x="328" y="220" width="472" height="18" rx="9" fill="#eaf0f6"/>
+<rect x="328" y="220" width="259.14" height="18" rx="9" fill="#2875ee"/>
+<text x="960" y="239" text-anchor="end" font-size="25">334.3 ms</text>
+<text x="1156" y="239" text-anchor="end" font-size="25">706.7 ms</text>
+<text x="44" y="307" font-size="25" font-weight="550">Qwen3 ASR 1.7B</text>
+<rect x="328" y="288" width="472" height="18" rx="9" fill="#eaf0f6"/>
+<rect x="328" y="288" width="472.00" height="18" rx="9" fill="#2875ee"/>
+<text x="960" y="307" text-anchor="end" font-size="25">608.9 ms</text>
+<text x="1156" y="307" text-anchor="end" font-size="25">1,195.4 ms</text>
+<path d="M44 342 H1156" stroke="#dce5ef"/>
+<text x="44" y="386" font-size="21" fill="#506176">Shorter bars mean faster transcription. Clips averaged 2.92 seconds.</text>
+</g></svg>

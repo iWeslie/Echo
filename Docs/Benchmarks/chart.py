@@ -45,21 +45,21 @@ def chart(rows, zh=False):
     svg = [
         '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="418" viewBox="0 0 1200 418" role="img">',
         f'<title>{heading} · {metric}</title>',
-        '<rect width="1200" height="418" rx="28" fill="#101825"/>',
-        '<g font-family="Inter, -apple-system, system-ui, sans-serif" fill="#f3f7ff">',
+        '<rect x="1" y="1" width="1198" height="416" rx="28" fill="#ffffff" stroke="#dce5ef" stroke-width="2"/>',
+        '<g font-family="Inter, -apple-system, system-ui, sans-serif" fill="#18212e">',
         f'<text x="44" y="66" font-size="35" font-weight="650">{heading}</text>',
-        f'<text x="44" y="108" font-size="22" fill="#bbc9de">{note}</text>',
-        '<path d="M44 140 H1156" stroke="#334359"/>',
-        f'<text x="388" y="184" font-size="21" fill="#bdc9df">{metric}</text>',
-        f'<text x="1156" y="184" font-size="21" fill="#bdc9df" text-anchor="end">{errors}</text>',
+        f'<text x="44" y="108" font-size="22" fill="#506176">{note}</text>',
+        '<path d="M44 140 H1156" stroke="#dce5ef"/>',
+        f'<text x="388" y="184" font-size="21" fill="#506176">{metric}</text>',
+        f'<text x="1156" y="184" font-size="21" fill="#506176" text-anchor="end">{errors}</text>',
     ]
     for i, (name, median, _, wer) in enumerate(rows):
         y = 234 + i * 65
         length = 472 * median / max(item[1] for item in rows)
         svg.extend([
             f'<text x="44" y="{y}" font-size="24" font-weight="550">{name}</text>',
-            f'<rect x="388" y="{y-19}" width="472" height="18" rx="9" fill="#26354a"/>',
-            f'<rect x="388" y="{y-19}" width="{length:.2f}" height="18" rx="9" fill="#69ccfa"/>',
+            f'<rect x="388" y="{y-19}" width="472" height="18" rx="9" fill="#eaf0f6"/>',
+            f'<rect x="388" y="{y-19}" width="{length:.2f}" height="18" rx="9" fill="#2875ee"/>',
             f'<text x="990" y="{y}" text-anchor="end" font-size="24">{median:,} ms</text>',
             f'<text x="1156" y="{y}" text-anchor="end" font-size="24">{wer:.2f}%</text>',
         ])

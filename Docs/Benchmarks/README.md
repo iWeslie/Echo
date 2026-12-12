@@ -1,5 +1,7 @@
 # English transcription benchmark
 
+[Back to Echo](../../README.md) · [Chinese benchmark](Mandarin.md)
+
 **How much time does a loaded model spend transcribing a complete clip?** Echo measured three English options on the same 73 clips in the same order. These figures describe a single recorded run on December 11, 2026. They cannot predict when a word will appear in an editor.
 
 | Model in Echo | Median per clip | 95th percentile | Normalized word errors | Word error rate |
