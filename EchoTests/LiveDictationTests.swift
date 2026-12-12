@@ -564,10 +564,11 @@ final class LiveDictationTests: XCTestCase {
     let store = AppState(dictationDiagnostics: DictationDiagnostics(directory: temporary))
     let systemChangeCount = NSPasteboard.general.changeCount
     store.retainUnwrittenDictation("第一段完整结果", issue: "输入区已变化")
-    store.retainUnwrittenDictation("第二段上下文修正结果", issue: "输入未完成")
+    let issue = "输入未完成"
+    store.retainUnwrittenDictation("第二段上下文修正结果", issue: issue)
     XCTAssertEqual(store.unwrittenDictation, "第一段完整结果\n\n第二段上下文修正结果")
     XCTAssertEqual(NSPasteboard.general.changeCount, systemChangeCount)
-    XCTAssertTrue(store.dictationQueueNotice?.contains("剪贴板没有改动") == true)
+    XCTAssertEqual(store.dictationQueueNotice, String(localized: "\(issue)，完整结果留在听写页，剪贴板没有改动。"))
   }
   func testPlaceholderValueIsNotCountedAsExistingDocumentText() throws {
     let placeholder = "Type your reply..."
@@ -712,6 +713,97 @@ final class SiriWaveIOS9Tests: XCTestCase {
         }
         return .value(self.value)
       }, type: { self.type($0) }, delete: { self.delete($0) }, event: { self.events.append($0) })
+  }
+}
+
+extension LiveDictationTests {
+  @MainActor func testLateInitialCapitalKeepsWritingOnlyTheNewTail() async throws {
+    let editor = CaretEditorFixture(prefix: "前文。 ", suffix: " 后文")
+    let writer = try editor.writer()
+    let started = await writer.update("move the")
+    XCTAssertTrue(started)
+    // TextEdit may capitalize the first word after it already confirmed the edit.
+    editor.value = "前文。 Move the 后文"
+    let continued = await writer.update("move the design")
+    XCTAssertTrue(continued)
+    let finished = await writer.update("Move the design review.", finalizing: true)
+    XCTAssertTrue(finished)
+    XCTAssertEqual(editor.typed, ["move the", " design", " review."])
+    XCTAssertEqual(editor.deletions, 0)
+    XCTAssertEqual(editor.value, "前文。 Move the design review. 后文")
+  }
+
+  @MainActor func testInitialCapitalDuringAcknowledgementDoesNotResendTheDraft() async throws {
+    let editor = CaretEditorFixture(prefix: "", suffix: "")
+    let revision = try XCTUnwrap(TrackedTextRevision(value: "", range: NSRange(location: 0, length: 0)))
+    let writer = CaretOwnedDictationWriter(revision: revision, allowed: { true },
+      read: { .value(editor.value) }, type: { text in
+        let sent = editor.type(text)
+        if editor.value == "did you" { editor.value = "Did you" }
+        return sent
+      }, delete: { editor.delete($0) }, event: { editor.events.append($0) })
+    let start = await writer.update("did")
+    let second = await writer.update("did you")
+    XCTAssertTrue(start && second)
+    XCTAssertEqual(writer.revision.expectedValue, "Did you")
+    let end = await writer.update("did you bring")
+    let final = await writer.update("Did you bring it?", finalizing: true)
+    XCTAssertTrue(end && final)
+    XCTAssertEqual(editor.value, "Did you bring it?")
+    XCTAssertEqual(editor.typed, ["did", " you", " bring", " it?"])
+    XCTAssertEqual(editor.deletions, 0)
+  }
+
+  @MainActor func testEditorCapitalDoesNotForceCaseOnTheFinalRecognition() async throws {
+    let editor = CaretEditorFixture(prefix: "", suffix: "")
+    let writer = try editor.writer()
+    let start = await writer.update("remind me")
+    editor.value = "Remind me"
+    let continued = await writer.update("remind me to")
+    let final = await writer.update("remind me to call.", finalizing: true)
+    XCTAssertTrue(start && continued && final)
+    XCTAssertEqual(editor.value, "remind me to call.")
+  }
+
+  @MainActor func testCapitalizationCannotExcuseAnUnrelatedEdit() async throws {
+    for changed in ["X go now!", "x go Now!", "x Go now?", "x GO now!", "x Go later!", "x go now! "] {
+      let editor = CaretEditorFixture(prefix: "x ", suffix: "!")
+      let writer = try editor.writer()
+      let started = await writer.update("go now")
+      XCTAssertTrue(started)
+      editor.value = changed
+      let result = await writer.update("Go now please", finalizing: true)
+      XCTAssertFalse(result, changed)
+      XCTAssertEqual(editor.value, changed)
+      XCTAssertEqual(editor.deletions, 0)
+      XCTAssertEqual(editor.sends, 1)
+    }
+  }
+
+  @MainActor func testManualCapitalizationStillInvalidatesTheCaret() async throws {
+    let editor = CaretEditorFixture(prefix: "", suffix: "")
+    let writer = try editor.writer()
+    let started = await writer.update("send me")
+    XCTAssertTrue(started)
+    editor.interactions.invalidate()
+    editor.value = "Send me"
+    let final = await writer.update("Send me the report.", finalizing: true)
+    XCTAssertFalse(final)
+    XCTAssertEqual(writer.status, "caret_or_focus_changed")
+    XCTAssertEqual(editor.value, "Send me")
+    XCTAssertEqual(editor.sends, 1)
+    XCTAssertEqual(editor.deletions, 0)
+  }
+
+  func testCapitalAcknowledgementRequiresKeyboardInputAndARealChange() throws {
+    let old = try XCTUnwrap(TrackedTextRevision(value: "Move", range: NSRange(location: 0, length: 4)))
+    let mutation = try XCTUnwrap(old.mutation(currentValue: "Move", replacement: "move"))
+    let pending = PendingDictationWrite(before: old, mutation: mutation, issuedAt: 0, allowsIntermediateKeyboardInput: true)
+    guard case .waiting = pending.acknowledge("Move") else { return XCTFail("Unchanged selection") }
+    let empty = try XCTUnwrap(TrackedTextRevision(value: "", range: NSRange(location: 0, length: 0)))
+    let insert = try XCTUnwrap(empty.mutation(currentValue: "", replacement: "move"))
+    let direct = PendingDictationWrite(before: empty, mutation: insert, issuedAt: 0)
+    guard case .diverged = direct.acknowledge("Move") else { return XCTFail("Non-keyboard write") }
   }
 }
 
