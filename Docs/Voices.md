@@ -29,6 +29,24 @@ In **Read Aloud**, select **Qwen · Standard** and check the voice name. Replace
 
 Press **⌘ Return** to listen. Try moving the pause or changing a word, then play it again. The original reference stays the same.
 
+## Try a different delivery
+
+For expressive reading, download **Breeze** under **Settings → Models → Speech Synthesis**. [Breeze has noncommercial terms](Licenses/THIRD_PARTY.md). Stop playback, switch to **Breeze · Expressive** in **Read Aloud**, then choose your voice and **Emotion Control**.
+
+Try *Gentle* on “And there you were, waving from the bow.” Read it again with *Excited* or *Whisper*. Change one setting at a time so you can hear how it affects the same line. Add a direction such as “Start quietly. Let a smile come through on the last line.”
+
+![The same draft with Gentle selected and a direction below the ten emotion controls](Showcase/styles.png)
+
+## Review a voice one sentence at a time
+
+1. Expand **Lab** in the sidebar and open **Listening Review**. Click **+** and choose a voice and a preset script. Echo uses the current speech model and Breeze settings from **Read Aloud**.
+2. Click **Generate**. Once the review is ready, select **Play current sentence only** and click a sentence. Use the arrow keys to move between lines and Space to play or pause.
+3. Press **F** to flag a line and write down what you’d change. In the example, the reader needs to leave a little more space after the bell.
+
+![An example Listening Review with a simulated waveform, the third sentence selected and the fifth flagged](Showcase/review.png)
+
+The ferry story, waveform and timings illustrate a review. Choose one of the built-in scripts for your own test.
+
 ## If you get stuck
 
 - **Create is dimmed.** Check the name, audio and transcript. Third-party material also requires a usage acknowledgment.

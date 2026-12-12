@@ -31,7 +31,7 @@ Check **Settings → Dictation → Dictation Shortcut**. The steps below use the
 
 1. Click in a blank TextEdit document. Hold **Fn** (the Globe key).
 2. Say “Meet me at the west pier.” Watch Echo’s waveform respond.
-3. Release Fn. Keep the cursor in place while Echo finishes the sentence.
+3. Release Fn and press **Return** right away. Keep focus in TextEdit. The cursor should move to a new line after the sentence.
 4. To check offline use, disconnect from the network and try a fresh sentence. For example, “Bring the small recorder.”
 
 Under **Settings → Dictation → Insert Text**, choose when words appear.
@@ -41,6 +41,16 @@ Under **Settings → Dictation → Insert Text**, choose when words appear.
 | Insert as You Speak | Echo can revise earlier words as you continue. |
 | Insert Sentence by Sentence | Echo waits for a sentence boundary before inserting a stable phrase. |
 | After You Finish Speaking | Echo waits until you finish, useful in editors that struggle with live changes. |
+
+## What happens if I press Return immediately?
+
+With the default Globe key in hold mode, you can press **Return** as soon as you let go. In a compatible field, **Insert as You Speak** shows the draft while you talk. Echo may still be revising the ending when you release the key.
+
+If a session is still finishing, Echo briefly holds Return or keypad Enter and any keys you type after it. It passes those keys to the app in order when the final write finishes. The app decides what Return does. Try it in a blank document before using it in a chat that sends on Return.
+
+The wait ends about one second after you release Globe, even if a slow editor is still catching up. An error, another Globe press or an interruption to keyboard monitoring can end it earlier. Keep the same field focused. Other shortcut and toggle modes can behave differently.
+
+[How Echo handles the keys](https://github.com/iWeslie/Echo/blob/50d9eb50052f113b2eeaa352e8ad24ce53c5e63f/Echo/Services/System/SystemServices.swift#L442-L514) · [When Echo releases them](https://github.com/iWeslie/Echo/blob/50d9eb50052f113b2eeaa352e8ad24ce53c5e63f/Echo/App/AppState.swift#L783-L847) · [Tests for ordering, timeout and replay](https://github.com/iWeslie/Echo/blob/50d9eb50052f113b2eeaa352e8ad24ce53c5e63f/EchoTests/HotkeyTests.swift#L783-L833)
 
 ## If something goes wrong
 
