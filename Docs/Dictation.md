@@ -50,7 +50,7 @@ If a session is still finishing, Echo briefly holds Return or keypad Enter and a
 
 The wait ends about one second after you release Globe, even if a slow editor is still catching up. An error, another Globe press or an interruption to keyboard monitoring can end it earlier. Keep the same field focused. Other shortcut and toggle modes can behave differently.
 
-**Check the ending before sending.** In our [TextEdit test](Benchmarks/MacApps.md), 5 of 40 immediate Return trials left a partial draft. Some insertions stopped early even without Return. If that happens, check the full transcript in **Dictation** before trying again.
+**Check the ending before sending.** In our [TextEdit test](Benchmarks/MacApps.md), all 40 immediate Return trials produced the full transcript followed by one line break. TextEdit capitalized one initial. Other editors may behave differently. If an insertion stops early, check the full transcript in **Dictation**.
 
 [How Echo handles the keys](https://github.com/iWeslie/Echo/blob/50d9eb50052f113b2eeaa352e8ad24ce53c5e63f/Echo/Services/System/SystemServices.swift#L442-L514) · [When Echo releases them](https://github.com/iWeslie/Echo/blob/50d9eb50052f113b2eeaa352e8ad24ce53c5e63f/Echo/App/AppState.swift#L783-L847) · [Tests for ordering, timeout and replay](https://github.com/iWeslie/Echo/blob/50d9eb50052f113b2eeaa352e8ad24ce53c5e63f/EchoTests/HotkeyTests.swift#L783-L833)
 

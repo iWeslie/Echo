@@ -65,9 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Quelle est la rapidité de la dictée ?
 
-Sur un Mac M4, 36 des 40 phrases lues par une voix de synthèse se sont affichées en entier dans TextEdit sans appuyer sur Retour. Seules ces phrases complètes entrent dans le calcul du délai entre le relâchement simulé de la touche Globe et la stabilisation du texte. La médiane était de 82 ms (P95 de 338 ms).
+Sur un Mac M4, nous avons testé 20 phrases en chinois et 20 en anglais lues par une voix de synthèse. Sans appuyer sur Retour, le délai médian entre le relâchement simulé de la touche Globe et la stabilisation du texte dans TextEdit était de 190 ms (P95 de 396 ms).
 
-Lors d’un second test, nous avons appuyé sur Retour dès que nous avons relâché la touche Globe. Dans 35 essais sur 40, TextEdit contenait exactement la transcription finale suivie d’un seul saut de ligne. Les autres apps ont été testées séparément.
+Lors d’un second test, nous avons appuyé sur Retour dès que nous avons relâché la touche Globe. Les 40 phrases sont apparues en entier, chacune suivie d’un seul saut de ligne.
+
+Dans chaque série, 39 phrases correspondaient caractère pour caractère à la transcription finale. Pour la phrase restante, TextEdit a simplement mis une majuscule automatique au début d’une phrase en anglais. Le calcul des délais inclut cette phrase dans les deux séries. Les autres apps ont été testées séparément.
 
 [![Comparaison et sources · Echo · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 

@@ -35,11 +35,13 @@ Click in a chat, a note or an email. Hold the **Globe key (Fn)** and Echo types 
 
 ## How long until the last word lands?
 
-**82 ms median from simulated Globe release to stable text in TextEdit.** In a test with synthetic speech on an M4 Mac, **36 of 40** sentences reached the editor in full. Of those, 12 were already on screen at release and 95% were complete within **338 ms**.
+**190 ms median** from simulated Globe release to stable text in TextEdit on an M4 Mac. All 40 sentences reached the document in full. P95 was **396 ms**.
 
-[![Echo in TextEdit. 36 of 40 complete, median 82 ms and P95 338 ms for complete trials. Separate Mac studies include Typeless and Wispr Flow.](Docs/Benchmarks/live.svg)](Docs/Benchmarks/MacApps.md)
+[![Echo in TextEdit on M4. Median wait 190 ms after release or 143 ms with immediate Return. Both groups delivered all 40 sentences. Separate Mac studies include Typeless and Wispr Flow.](Docs/Benchmarks/live.svg)](Docs/Benchmarks/MacApps.md)
 
-**What if I press Return immediately?** We replayed the same 20 Mandarin and 20 English sentences. **35/40** matched Echo’s final transcript followed by one line break. Five English drafts were cut short. Four of those also stopped early without Return. We reproduced a conflict with automatic capitalization in TextEdit. Check the text before sending.
+**What if I press Return immediately?** In **40/40 trials**, TextEdit received the whole transcript followed by one line break. The text settled in **143 ms** at the median (P95 **562 ms**). Echo dispatched Return after a median of **389 ms**.
+
+We replayed the same 20 Mandarin and 20 English synthetic prompts in both tests. In each group, 39 transcripts matched exactly. In one, TextEdit capitalized the first letter of “remind me”. We included it in the timings.
 
 Echo works offline after model setup. [Typeless](https://www.typeless.com/data-controls) and [Wispr Flow](https://docs.wisprflow.ai/articles/4048537120) use servers. The [Voxt](https://www.sglang.io/blog/voxt-dictation) and [Talkify](https://github.com/tornikegomareli/talkify-latency-bench/blob/main/RESULTS.md) teams used different hardware, speech samples and timing methods. Compare results within each study.
 

@@ -65,9 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Độ trễ khi nhập bằng giọng nói là bao lâu?
 
-Trên máy Mac M4, khi không nhấn Return, 36 trong số 40 câu đọc bằng giọng nói tổng hợp đã xuất hiện đầy đủ trong TextEdit. Chúng tôi chỉ tính thời gian từ lúc mô phỏng thao tác thả phím quả địa cầu đến khi văn bản ngừng thay đổi cho những câu được nhập đầy đủ. Trung vị là 82 mili giây (P95 là 338 mili giây).
+Trên máy Mac M4, chúng tôi dùng giọng nói tổng hợp để đọc 20 câu tiếng Trung và 20 câu tiếng Anh. Khi không nhấn Return, thời gian trung vị từ lúc mô phỏng thao tác thả phím quả địa cầu đến khi văn bản trong cửa sổ TextEdit ngừng thay đổi là 190 mili giây (P95 là 396 mili giây).
 
-Trong một thử nghiệm riêng, chúng tôi nhấn Return ngay khi thả phím quả địa cầu. Trong 35 trên 40 lần thử, nội dung trong TextEdit khớp hoàn toàn với kết quả nhận dạng cuối cùng và có đúng một ký tự xuống dòng ở cuối. Các ứng dụng khác được thử nghiệm riêng.
+Trong lần thử thứ hai, chúng tôi nhấn Return ngay khi thả phím quả địa cầu. Cả 40 câu đều được nhập đầy đủ, mỗi câu có đúng một ký tự xuống dòng ở cuối.
+
+Trong mỗi đợt thử, 39 câu khớp từng ký tự với kết quả nhận dạng cuối cùng. Ở câu tiếng Anh còn lại, TextEdit chỉ tự động viết hoa chữ cái đầu tiên. Chúng tôi tính cả thời gian của câu này trong hai đợt thử. Các ứng dụng khác được thử nghiệm riêng.
 
 [![So sánh và nguồn dữ liệu · Echo · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 

@@ -65,9 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## ¿Cuánto tarda el dictado?
 
-En un Mac con chip M4, TextEdit recibió completas 36 de las 40 frases con voz sintética sin pulsar Retorno. Solo para esas frases calculamos el tiempo desde que simulamos soltar la tecla del globo hasta que el texto dejó de cambiar. La mediana fue de 82 ms (P95 de 338 ms).
+En un Mac con chip M4 probamos 20 frases en chino y 20 en inglés con voz sintética. Sin pulsar Retorno, la mediana desde que simulamos soltar la tecla del globo hasta que el texto dejó de cambiar en TextEdit fue de 190 ms (P95 de 396 ms).
 
-En otra prueba pulsamos Retorno en cuanto soltamos la tecla del globo. En 35 de 40 intentos, el texto coincidió exactamente con la transcripción final seguida de un único salto de línea. Las demás aplicaciones se probaron por separado.
+En una segunda prueba pulsamos Retorno en cuanto soltamos la tecla del globo. Las 40 frases se insertaron completas, cada una con un solo salto de línea al final.
+
+En cada prueba, 39 frases coincidieron carácter por carácter con la transcripción final. En la frase restante, TextEdit solo cambió automáticamente a mayúscula la primera letra de una frase en inglés. Incluimos esa frase al calcular los tiempos de ambas pruebas. Las demás aplicaciones se probaron por separado.
 
 [![Comparativa y fuentes · Echo · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 

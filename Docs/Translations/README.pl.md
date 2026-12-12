@@ -65,9 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Jak szybko działa dyktowanie?
 
-Na Macu z układem M4 bez naciskania Return w oknie TextEdit pojawiło się w całości 36 z 40 zdań odczytanych przez syntezator mowy. Tylko dla tych pełnych zdań obliczyliśmy czas od symulowanego zwolnienia klawisza z globusem do ostatniej zmiany tekstu. Mediana wyniosła 82 ms (P95 338 ms).
+Na Macu z układem M4 użyliśmy po 20 zdań po chińsku i po angielsku, odczytanych przez syntezator mowy. Bez naciskania Return mediana czasu od symulowanego zwolnienia klawisza z globusem do ostatniej zmiany tekstu w oknie TextEdit wyniosła 190 ms (P95 396 ms).
 
-W osobnym teście naciskaliśmy Return zaraz po zwolnieniu klawisza z globusem. W 35 z 40 prób tekst w edytorze był identyczny z końcowym wynikiem rozpoznawania mowy uzupełnionym o jeden znak nowego wiersza. Pozostałe aplikacje testowano oddzielnie.
+W drugim teście naciskaliśmy Return zaraz po zwolnieniu klawisza z globusem. Wszystkie 40 zdań pojawiło się w całości, każde z jednym znakiem nowego wiersza na końcu.
+
+W każdej serii 39 zdań zgadzało się znak po znaku z końcowym wynikiem rozpoznawania mowy. W pozostałym zdaniu po angielsku TextEdit jedynie automatycznie zmienił pierwszą literę na wielką. To zdanie uwzględniliśmy w pomiarach czasu w obu seriach. Pozostałe aplikacje testowano oddzielnie.
 
 [![Porównanie i źródła · Echo · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 

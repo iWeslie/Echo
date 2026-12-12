@@ -65,9 +65,11 @@ git clone https://github.com/iWeslie/Echo.git
 
 ## Dikte ne kadar hızlı?
 
-M4 çipli bir Mac’te Return tuşuna basmadan yaptığımız testte sentetik sesle okunan 40 cümleden 36 tanesi TextEdit’e eksiksiz yazıldı. Yalnızca bu cümleler için dünya tuşunun bırakılmasını simüle ettiğimiz andan metnin son kez değiştiği ana kadar geçen süreyi hesapladık. Ortanca süre 82 ms oldu (P95 338 ms).
+M4 çipli bir Mac’te sentetik sesle okunan 20 Çince ve 20 İngilizce cümle kullandık. Return tuşuna basmadan, dünya tuşunun bırakılmasını simüle ettiğimiz andan TextEdit penceresindeki son metin değişikliğine kadar geçen ortanca süre 190 ms oldu (P95 396 ms).
 
-Ayrı bir testte dünya tuşunu bırakır bırakmaz Return tuşuna bastık. 40 denemenin 35 tanesinde metin, ses tanıma sisteminin nihai çıktısıyla bire bir eşleşti ve sonunda tek bir satır sonu vardı. Diğer uygulamalar ayrı ayrı test edildi.
+İkinci testte dünya tuşunu bırakır bırakmaz Return tuşuna bastık. 40 cümlenin tamamı eksiksiz yazıldı ve her cümlenin sonunda tam bir kez yeni satıra geçildi.
+
+Her iki testte de 39 cümle nihai ses tanıma çıktısıyla karakter karakter eşleşti. Geriye kalan İngilizce cümlede TextEdit yalnızca ilk harfi otomatik olarak büyük harfe çevirdi. Bu cümleyi her iki testin süre hesabına da dahil ettik. Diğer uygulamalar ayrı ayrı test edildi.
 
 [![Karşılaştırma ve kaynaklar · Echo · Typeless · Wispr Flow](../Benchmarks/live.svg)](../Benchmarks/MacApps.md)
 
