@@ -1,6 +1,6 @@
 """Shared SVG renderer. Run directly to rebuild the live dictation comparisons."""
 import csv
-from math import isfinite
+from math import ceil, isfinite, sqrt
 from pathlib import Path
 from statistics import median
 from xml.sax.saxutils import escape
@@ -83,103 +83,160 @@ def chart(rows, *, chinese_audio, zh):
     fig.save(key, zh)
 
 
-def live_chart(zh):
-    """App timings are from SGLang Omni, Dec 9, 2026. See MacApps.md for sources."""
+def editor_timings():
+    """Each pause has one trial per prompt. Negative signed times mean already written."""
+    expected = {f"{language}{i:02}" for language in ("zh", "en") for i in range(1, 21)}
+    groups = {0: {}, 120: {}}
+    with (HERE / "editor.csv").open(encoding="utf-8") as file:
+        for row in csv.DictReader(file):
+            group = groups[int(row["pause_ms"])]
+            key = row["case"]
+            ms = float(row["release_to_last_edit_ms"])
+            signed = float(row["signed_last_edit_ms"])
+            if key in group or not isfinite(signed) or ms != max(0, signed):
+                raise ValueError(f"Invalid editor timing for {key}")
+            group[key] = ms
+
+    def summary(group):
+        if group.keys() != expected:
+            raise ValueError("Expected 20 Chinese and 20 English trials per condition")
+        times = sorted(group.values())
+        return median(times), times[ceil(0.95 * len(times)) - 1]
+
+    return summary(groups[0]), summary(groups[120])
+
+
+def live_chart(zh, immediate, paused):
+    """Echo uses simulated releases. Published results come from a separate test."""
     def t(en, cn):
         return cn if zh else en
 
-    with (HERE / "streaming.csv").open(encoding="utf-8") as file:
-        trials = list(csv.DictReader(file))
-    first = [float(row["first_partial_ms"]) for row in trials]
-    final = [float(row["stop_to_final_ms"]) for row in trials]
-    if len(trials) != 7 or not all(isfinite(v) and v > 0 for v in first + final):
-        raise ValueError("Expected the seven real-time replay measurements")
-    live = sum(int(row["partials_before_stop"]) > 0 for row in trials)
-
-    local = t("On device", "本机")
-    cloud = t("Cloud", "云端")
-    revision = t("Qwen3-4B revision", "Qwen3-4B 润色")
-    # Times are release to last editor write, in seconds. None means no matched trial.
-    # https://www.sglang.io/blog/voxt-dictation
-    rows = [
-        ("Echo", local, t("Live text · Queued Return", "边说边出字 · 回车暂存"), None),
-        (t("WeChat Input", "微信输入法"), cloud, t("Live text on Mac", "Mac 实时语音输入"), None),
-        (t("Doubao IME", "豆包输入法"), t("Cloud or pack¹", "云端或离线包¹"), t("Live text · Dialects", "实时输入 · 方言识别"), None),
-        ("Typeless", cloud, t("Contextual transcription", "结合上下文识别"), (2.36, 5.15)),
-        ("Wispr Flow", cloud, t("Cloud dictation", "云端听写"), (0.69, 1.08)),
-        ("Voxt", local, t("Recognition only", "仅识别"), (0.13, 0.21)),
-        ("Voxt", local, revision, (0.79, 1.52)),
-        ("VoiceInk", local, revision, (1.98, 2.92)),
-        ("Aqua Voice", cloud, t("Realtime Mode", "实时模式"), None),
-        (t("Apple Dictation", "Apple 听写"), t("Varies¹", "视设备和语言¹"), t("Built into macOS", "macOS 内置"), None),
-        ("Superwhisper", local, t("Local model selected", "选择本地模型"), None),
-        ("FluidVoice", local, t("Local model selected", "选择本地模型"), None),
-        (t("Qwen IME", "千问输入法"), cloud, t("Dictation and revision", "语音输入与润色"), None),
-        (t("Sogou IME", "搜狗输入法"), t("Unverified", "未核实"), t("Mac voice input", "Mac 语音输入"), None),
+    # Median and P95 in seconds. See MacApps.md and https://www.sglang.io/blog/voxt-dictation.
+    apps = [
+        ("Voxt", t("Local · ASR only", "本机 · 仅识别"), 0.13, 0.21),
+        ("Wispr Flow", t("Cloud", "云端"), 0.69, 1.08),
+        ("Voxt", t("Local · Qwen3-4B", "本机 · Qwen3-4B"), 0.79, 1.52),
+        ("VoiceInk", t("Local · Qwen3-4B", "本机 · Qwen3-4B"), 1.98, 2.92),
+        ("Typeless", t("Cloud", "云端"), 2.36, 5.15),
     ]
-    title = t("Live dictation on Mac", "Mac 实时听写对比")
-    desc = t("Echo streaming engine measurements and separate Mac app insertion results.",
-             "Echo 流式引擎数据和 Mac 应用最终写入时间的计时范围不同。")
-    footer = 396 + 54 * len(rows)
-    height = footer + 145
-    fig = Figure(title, desc, height)
+    # Stop to final text in a second study. https://github.com/tornikegomareli/talkify-latency-bench
+    short_phrase = [
+        ("Talkify", "SpeechAnalyzer", 0.123, 0.140),
+        ("Spokenly", "Parakeet V3", 0.189, 0.209),
+        ("superwhisper", "Standard EN", 0.216, 0.247),
+        ("VoiceInk", "Parakeet V3", 0.324, 0.351),
+        ("Wispr Flow", t("Cloud", "云端"), 0.587, 0.693),
+        ("Aqua Voice", t("Avalon · Cloud", "Avalon · 云端"), 0.630, 0.872),
+        ("MacWhisper", "Large v3 Turbo", 1.149, 1.226),
+    ]
+    p50_ms, p95_ms = immediate
+    red, muted_red = "#cb203f", "#9d2944"
+    heading = t("Mac dictation", "Mac 实时听写")
+    metric = t("Stop to last text edit", "停止听写到输入框最后一次变化")
+    desc = t(f"Echo median {p50_ms:.0f} ms, P95 {p95_ms:.0f} ms. Other Mac and mobile studies use different tests.",
+             f"Echo 中位数 {p50_ms:.0f} 毫秒，P95 为 {p95_ms:.0f} 毫秒。下方为不同条件的 Mac 和手机测试。")
+    height = 1572
+    fig = Figure(heading + " · " + metric, desc, height)
     text, right, box = fig.text, fig.right, fig.box
     fig.svg.append('<defs><linearGradient id="tint" x2="1" y2="0.5">'
-                   '<stop stop-color="#e6f4ff"/><stop offset="0.52" stop-color="#f0f1ff"/>'
-                   '<stop offset="1" stop-color="#fff0f8"/></linearGradient></defs>')
-    box(1, 1, 1278, height-2, 30, "#ffffff", LINE)
-    box(18, 18, 1244, 271, 22, "url(#tint)")
-    text(47, 76, "Echo", 43, INK, 730)
-    text(188, 74, t("Speak offline. Let go and press Return.", "离线听写，松手就能按回车。"), 34, BLUE, 650)
-    metrics = [
-        (48, f"{live} / {len(trials)}", t("Text returned before stop", "停止前已返回文字")),
-        (426, f"{median(first):.0f} ms", t("First partial · median", "首次返回文字中位数")),
-        (844, f"{median(final):.0f} ms", t("Stop to final · median", "停止至最终结果中位数")),
-    ]
-    for x, value, caption in metrics:
-        text(x, 158, value, 47, INK, 670)
-        text(x, 201, caption, 25, GRAY, 500)
-    text(48, 257, t("Echo engine only  ·  7 real-time synthetic replays  ·  Excludes Mac key events and editor writes",
-                    "仅测 Echo 引擎  ·  7 组实时回放的合成语音  ·  不含物理按键和编辑器写入"), 23, GRAY)
+                   '<stop stop-color="#ffe4ea"/><stop offset="1" stop-color="#fff5f4"/>'
+                   '</linearGradient></defs>')
+    box(1, 1, 1278, height - 2, 30, "#ffffff", LINE)
+    text(44, 64, heading, 39, INK, 700)
+    right(1236, 62, metric, GRAY, 29, 560)
+    fig.divider(91)
 
-    text(44, 342, title, 32, INK, 650)
-    right(1236, 340, t("Key release to final write", "松键至最后一次写入"), PURPLE, 26, 630)
-    for x, label in [(44, t("App", "应用")), (269, t("Recognition", "识别位置")), (505, t("Mode or feature", "模式或功能"))]:
-        text(x, 388, label, 22, GRAY, 530)
-    right(1094, 388, t("Median", "中位数"), GRAY, 22)
-    right(1236, 388, "P95", GRAY, 22)
-    max_p50 = max(pair[0] for *_, pair in rows if pair)
-    for index, (app, where, mode, times) in enumerate(rows):
-        y = 437 + 54 * index
-        if index == 0:
-            box(22, y-35, 1236, 52, 12, "#e8f3ff")
-        elif index % 2 == 0:
-            box(22, y-35, 1236, 52, 9, "#f7f9fc")
-        text(44, y, app, 25, BLUE if not index else INK, 680 if not index else 580)
-        text(269, y, where, 23, "#007569" if where == local else GRAY, 560)
-        text(505, y, mode, 23, BLUE if not index else INK, 550 if not index else 430)
-        if times is not None:
-            p50, p95 = times
-            box(810, y-16, 160, 13, 6, "#e9e6f7")
-            box(810, y-16, 160*p50/max_p50, 13, 6, "#7860dc")
-            right(1094, y, f"{p50:.2f} s", PURPLE, 24, 620)
-            right(1236, y, f"{p95:.2f} s", INK, 24)
-        else:
-            right(1094, y, "—", GRAY)
-            right(1236, y, "—", GRAY)
-    fig.divider(footer+15)
-    for i, line in enumerate([
-        t("Purple bars show median time in the Voxt team’s 150-utterance Mac test (Dec 2026).",
-          "紫色条形表示 Voxt 团队 2026 年 12 月 Mac 测试的上屏中位数，合并统计 150 段中英文语音。"),
-        t("Dashes mark apps outside that test. Echo’s engine times exclude typing into the app.",
-          "横线表示该项未参加这组测试。Echo 的引擎耗时与其他应用的最终写入时间不可直接排名。"),
-        t("¹ Check Mac settings for Apple and offline pack availability for Doubao. Local models need setup.",
-          "¹ Apple 听写视系统设置而定。豆包离线包以所用版本为准。本地模型需要先下载。"),
-    ]):
-        text(44, footer+53+34*i, line, 22, GRAY)
+    # A shared square-root axis gives subsecond results room while retaining zero.
+    # Only the endpoints encode values. Segment lengths are nonlinear.
+    start, width = 487, 417
+    ticks = (0, 0.1, 0.5, 1, 2, 4, 6)
+
+    def position(seconds):
+        if not 0 <= seconds <= ticks[-1]:
+            raise ValueError(f"Outside the chart scale: {seconds} s")
+        return start + width * sqrt(seconds / ticks[-1])
+
+    def dot(x, y, radius, color):
+        fig.svg.append(f'<circle cx="{x:.2f}" cy="{y}" r="{radius}" fill="{color}"/>')
+
+    def track(y, p50, p95, echo=False):
+        x1, x2 = position(p50), position(p95)
+        color = red if echo else PURPLE
+        faint = "#f4c6ce" if echo else "#e4e0f6"
+        box(start, y - 2, width, 4, 2, faint)
+        for tick in ticks[1:-1]:
+            box(position(tick) - 1, y - 5, 2, 10, 1, faint)
+        box(x1, y - 4, x2 - x1, 8, 4, "#f76b82" if echo else "#9983e9")
+        dot(x1, y, 9 if echo else 7, color)
+        # Outline the tick to preserve it when both values are close.
+        box(x2 - 3.5, y - 14, 7, 28, 3, "#ffffff")
+        box(x2 - 2, y - 13, 4, 26, 2, color)
+
+    text(44, 139, t("App", "应用"), 23, GRAY)
+    text(256, 139, t("Mode", "模式"), 23, GRAY)
+    for sec in ticks:
+        text(position(sec), 139, f"{sec}s", 20, GRAY, 480, "middle")
+    dot(969 if zh else 957, 130, 7, INK)
+    right(1059, 139, t("Median", "中位数"), INK, 25, 600)
+    box(1168, 118, 4, 24, 2, INK)
+    right(1236, 139, "P95", INK, 25, 600)
+
+    box(18, 163, 1244, 228, 20, "url(#tint)")
+    text(44, 217, "Echo", 44, red, 740)
+    text(256, 213, t("Release at end", "说完即松键"), 26, muted_red, 620)
+    track(204, p50_ms / 1000, p95_ms / 1000, echo=True)
+    for x, ms in [(1059, p50_ms), (1236, p95_ms)]:
+        right(x, 217, f"{ms:.0f} ms", red, 37, 720)
+    text(44, 278, t("Offline · M4", "离线 · M4"), 24, muted_red, 590)
+    text(256, 278, t("Pause 120 ms", "停 120 ms 再松键"), 24, muted_red, 530)
+    track(270, paused[0] / 1000, paused[1] / 1000, echo=True)
+    for x, ms in [(1059, paused[0]), (1236, paused[1])]:
+        right(x, 279, f"{ms:.0f} ms", red, 29, 660)
+    text(44, 330, t("Simulated Globe release to last edit in an AppKit field  ·  20 Mandarin + 20 English per row",
+                    "模拟松开地球键，计时到 AppKit 输入框最后一次变化  ·  每行各测 20 句普通话、20 句英文"), 23, muted_red, 520)
+    text(44, 365, t("0 ms means the text was complete at release. Excludes cross-app delivery and display refresh.",
+                    "松键前已写完的样本计为 0 毫秒。未计入跨应用写入和屏幕刷新。"), 22, muted_red, 460)
+
+    def study(top, title, caption, rows):
+        text(44, top, title, 28, PURPLE, 650)
+        right(1236, top, caption, GRAY, 23)
+        for i, (name, mode, p50, p95) in enumerate(rows):
+            y = top + 52 + 52 * i
+            if not i % 2:
+                box(20, y - 25, 1240, 50, 10, "#f7f6fc")
+            text(44, y + 9, name, 25, INK, 600)
+            text(256, y + 9, mode, 23, GRAY)
+            track(y, p50, p95)
+            right(1059, y + 9, f"{p50*1000:,.0f} ms", PURPLE, 26, 650)
+            right(1236, y + 9, f"{p95*1000:,.0f} ms", INK, 25, 540)
+
+    study(448, t("Voxt study", "Voxt 团队测试"),
+          t("Key release to final edit  ·  83 Mandarin + 67 English  ·  Dec 2026",
+            "松键到最后一次写入  ·  普通话 83 段、英文 67 段  ·  2026 年 12 月"), apps)
+    study(796, t("Talkify study", "Talkify 团队测试"),
+          t("Stop to final text  ·  One English phrase × 20  ·  M4 Max  ·  Aug 2026",
+            "停止到文字稳定  ·  同一句英文重复 20 次  ·  M4 Max  ·  2026 年 8 月"), short_phrase)
+    text(44, 1233, t("Square-root time scale  ·  Audio and equipment differ. Compare results within each study.",
+                     "时间轴使用平方根刻度，放大一秒内的差异。不同组的语音、硬件和输入方式不同，请在组内比较。"), 23, GRAY)
+    fig.divider(1266)
+    text(44, 1321, t("Chinese input methods", "中文输入法"), 29, INK, 650)
+    right(1236, 1320, t("No equivalent Mac timing found", "未找到同口径的 Mac 数据"), GRAY, 23)
+    text(44, 1370, t("Mac   ·   WeChat Input uses the cloud. Doubao offers an offline pack on supported versions.",
+                    "Mac 端   ·   微信输入法在云端识别，豆包输入法的离线语音包视版本而定。"), 24, GRAY)
+    # Founder Park, first published Nov 27, 2025. One mobile example per input method.
+    # https://hub.baai.ac.cn/view/50742
+    teal = "#006c68"
+    box(18, 1419, 1244, 127, 20, "#eff9f8")
+    text(44, 1468, t("Mobile example", "移动端单例"), 28, teal, 650)
+    text(280, 1468, t("WeChat Input   1.08 s", "微信输入法   1.08 秒"), 26, INK, 610)
+    text(610, 1468, t("Doubao IME   2.05 s", "豆包输入法   2.05 秒"), 26, INK, 610)
+    right(1236, 1467, t("Founder Park  ·  Nov 2025", "Founder Park  ·  2025 年 11 月"), teal, 23, 540)
+    text(44, 1516, t("One example per app  ·  End of speech to stable text  ·  No P95 reported",
+                     "说完到文字稳定  ·  每款输入法各一个样例  ·  未报告 P95"), 23, GRAY)
     fig.save("live", zh)
 
 
 if __name__ == "__main__":
+    timings = editor_timings()
     for language in (False, True):
-        live_chart(language)
+        live_chart(language, *timings)

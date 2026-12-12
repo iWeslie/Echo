@@ -1,0 +1,43 @@
+case,voice,prompt
+warmzh,Tingting,请在会议开始之前发一份新的日程表。
+warmen,Samantha,Here is a short sentence to warm up the local model.
+zh01,Tingting,明天早上七点，咱们在西码头见。
+en01,Samantha,Meet me at the west pier tomorrow morning.
+zh02,Tingting,我还有五分钟就到。
+en02,Samantha,I will be there in five minutes.
+zh03,Tingting,把下午的设计评审改到四点半，记得通知项目组。
+en03,Samantha,Move the design review to half past four and tell the team.
+zh04,Tingting,你今天带伞了吗？
+en04,Samantha,Did you bring an umbrella today?
+zh05,Tingting,第二段的开头有点长，可以删掉前两句。
+en05,Samantha,The second paragraph is too long. Cut the first two lines.
+zh06,Tingting,提醒我下班以后去超市买牛奶和鸡蛋。
+en06,Samantha,Remind me to pick up milk and eggs after work.
+zh07,Tingting,这个版本在没有网络的时候也能正常使用。
+en07,Samantha,This version works even when the network is down.
+zh08,Tingting,等我一下，我正在找那张照片。
+en08,Samantha,Give me a moment to find the photo.
+zh09,Tingting,新的图标看起来比昨天那版清楚多了。
+en09,Samantha,The new icon is much easier to see.
+zh10,Tingting,麻烦把修订后的文档发到我的邮箱，谢谢。
+en10,Samantha,Please email me the revised document.
+zh11,Tingting,我周五上午有空，下午要去机场接人。
+en11,Samantha,Friday morning works for me. I have to leave after lunch.
+zh12,Tingting,咖啡不用加糖。
+en12,Samantha,"No sugar in my coffee, please."
+zh13,Tingting,把这一行复制到表格最后，再检查一下总数。
+en13,Samantha,Move this row to the bottom and check the total again.
+zh14,Tingting,如果明天天气好，我们就沿着河边走回去。
+en14,Samantha,"If the weather is nice tomorrow, we can walk along the river."
+zh15,Tingting,请关掉会议室的灯。
+en15,Samantha,Please turn off the lights in the conference room.
+zh16,Tingting,今天的更新修复了一个偶尔会出现的显示问题。
+en16,Samantha,The latest update fixes a rare display issue.
+zh17,Tingting,我们先把第一版做完，再看看还缺什么。
+en17,Samantha,Let us finish the first draft and see what is missing.
+zh18,Tingting,到了以后给我发条消息。
+en18,Samantha,Send me a message when you get there.
+zh19,Tingting,报告里的数据已经核对过了，可以直接用。
+en19,Samantha,I checked the numbers in the report. They are ready to use.
+zh20,Tingting,这周末你想去海边还是去爬山？
+en20,Samantha,Would you like to go hiking or visit the beach this weekend?
