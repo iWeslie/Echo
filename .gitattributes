@@ -1,0 +1,5 @@
+# Measure product source, SDK and packaging. Exclude developer tools and
+# both test suites equally, without changing highlighting or review diffs.
+Tools/**        -linguist-detectable
+EchoTests/**    -linguist-detectable
+Engine/tests/** -linguist-detectable
